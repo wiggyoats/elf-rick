@@ -1,44 +1,44 @@
 // jules_imp_kernel_mod (lfric_atm): the implicit JULES surface scheme, ported for a domain with no land
 // points and no sea ice (the BOMEX case: open sea, flux_bc_opt = specified_scalars_tstar). Land points,
 // sea ice, coupled ocean points and the optional diagnostics throw.
-#include "physics/kernels/jules_imp.hpp"
+#include "interfaces/jules_interface/kernel/jules_imp.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 #include <algorithm>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_exp_types_mod.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/land_state.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/tilepts_jls.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/jules/surf_couple_implicit_mod.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/hoc/gen/ls_cld.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/gas_calc_all_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/rad_input_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/timestepping_config_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_exp_types_mod.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/land_state.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/tilepts_jls.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "jules/surf_couple_implicit_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/hoc/gen/ls_cld.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/gas_calc_all_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/rad_input_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/timestepping_config_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 // The land-only arguments (soil, snow, vegetation fields) are not used on the sea path.
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -931,7 +931,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
             ndf_sice = r.i4s("ndf_a4_sa_ie_ts"), ndf_2d = r.i4s("ndf_a1_te_se_tn"), ndf_soil = r.i4s("ndf_a5_sl_te"),
             ndf_smtile = r.i4s("ndf_a6_te_wr_et"), ndf_bl = r.i4s("ndf_ads7_bl_type_ind");
   // The columns are independent (the land points are compacted per call, and the no-land and land paths give the
-  // same values for sea points), so chunks of columns run in parallel (physics/column_chunks.hpp).
+  // same values for sea points), so chunks of columns run in parallel (support/column_chunks.hpp).
   for_column_chunks("jules_imp_chunks", ncol, [&](const int first, const int n) {
   jules_imp_code(
       r.i4s("nlayers_wetrho_in_w3"),

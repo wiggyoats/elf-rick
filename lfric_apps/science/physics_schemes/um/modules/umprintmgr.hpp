@@ -13,13 +13,13 @@ constexpr int prstatus_min = 1;
 constexpr int prstatus_normal = 2;
 constexpr int prstatus_oper = 3;
 constexpr int prstatus_diag = 4;
-inline int printstatus = prstatus_normal;
+extern int printstatus;  // prstatus_normal (host_module_variables.cpp)
 
 
 // (added for CoMorph) NEW_LINE("a")
 inline const std::string newline = "\n";
 
 // (added for UKCA) the message buffer umPrint is passed
-inline std::string ummessage;
+extern std::string ummessage;  // (host_module_variables.cpp)
 
 }  // namespace lfric::physics::umprintmgr

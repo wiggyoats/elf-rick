@@ -1,16 +1,17 @@
 // pc2_conv_coupling_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/pc2_conv_coupling.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_conv_coupling.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/device_physics.hpp"
-#include "physics/kernels/pc2_conv_coupling_cell.hpp"
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_device.hpp"
+#include "support/device_physics.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_conv_coupling_cell.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics {
 
@@ -93,7 +94,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   }
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp).
+  // parallel (support/column_chunks.hpp).
   for_column_chunks("pc2_conv_coupling_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     pc2_conv_coupling_code(r.i4s("nlayers_theta_latest"), n, r.r8("theta_latest_data"),
                            r.r8("mr_data"), r.r8("mr_1_data"), r.r8("liquid_fraction_data"),

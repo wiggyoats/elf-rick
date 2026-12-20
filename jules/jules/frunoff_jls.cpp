@@ -1,12 +1,12 @@
 // frunoff (JULES jules/science/soil/frunoff_jls_mod.f90).
-#include "physics/jules/frunoff_jls.hpp"
+#include "jules/frunoff_jls.hpp"
 
 #include <cmath>
 #include <limits>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
 
 namespace lfric::physics {
 

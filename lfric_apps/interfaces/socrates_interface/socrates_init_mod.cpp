@@ -1,19 +1,19 @@
 // socrates_init_mod (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/socrates_init_mod.hpp"
+#include "interfaces/socrates_interface/socrates_init_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/um/modules/cosp_config_mod.hpp"
-#include "physics/socrates/modules/radiation_config_mod_all.hpp"
-#include "physics/socrates/modules/radiative_gases_config_mod.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/socrates/rad_ccf.hpp"
-#include "physics/socrates/socrates_set_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "science/physics_schemes/um/modules/cosp_config_mod.hpp"
+#include "interfaces/socrates_interface/modules/radiation_config_mod_all.hpp"
+#include "interfaces/socrates_interface/modules/radiative_gases_config_mod.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "interfaces/socrates_interface/rad_ccf.hpp"
+#include "socrates/socrates_set_spectrum.hpp"
 
 namespace lfric::physics {
 

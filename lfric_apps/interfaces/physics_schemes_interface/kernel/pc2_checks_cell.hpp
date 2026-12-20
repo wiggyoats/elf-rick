@@ -6,9 +6,9 @@
 
 #include <cstdint>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/pc2_checks_col.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_checks_col.hpp"
 
 namespace lfric::physics {
 

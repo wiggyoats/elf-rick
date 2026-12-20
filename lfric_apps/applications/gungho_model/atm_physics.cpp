@@ -1,16 +1,16 @@
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "apps/gungho_model/chemistry_fields.hpp"
-#include "physics/kernels/flexchem_bs1999.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/nudging.hpp"
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/energy_correction.hpp"
-#include "physics/um/modules/level_heights_mod.hpp"
-#include "apps/gungho_model/leonard.hpp"
-#include "physics/um/modules/pc2_checks_options_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "apps/gungho_model/smagorinsky.hpp"
-#include "apps/gungho_model/start_dump.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "applications/gungho_model/chemistry_fields.hpp"
+#include "interfaces/physics_schemes_interface/kernel/flexchem_bs1999.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/nudging.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/energy_correction.hpp"
+#include "science/physics_schemes/um/modules/level_heights_mod.hpp"
+#include "applications/gungho_model/leonard.hpp"
+#include "science/physics_schemes/um/modules/pc2_checks_options_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "applications/gungho_model/smagorinsky.hpp"
+#include "applications/gungho_model/start_dump.hpp"
 #include "infrastructure/parallel.hpp"
 
 #include <set>
@@ -18,7 +18,7 @@
 #include <array>
 #include <cstdio>
 #include <cmath>
-#include "physics/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
 #include <fstream>
 #include <limits>
 #include <regex>
@@ -26,22 +26,22 @@
 #include <cstdlib>
 #include <stdexcept>
 
-#include "apps/gungho_model/physics.hpp"
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/socrates/modules/um_physics_init_mod.hpp"
-#include "physics/socrates/socrates_setup.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_psd_mod.hpp"
-#include "physics/um/modules/cderived_mod.hpp"
-#include "apps/gungho_model/column_physics.hpp"
-#include "infrastructure/fortran_format.hpp"
-#include "science/builtins.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/idealised.hpp"
-#include "science/operators.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "support/fortran.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "interfaces/socrates_interface/modules/um_physics_init_mod.hpp"
+#include "interfaces/socrates_interface/socrates_setup.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_psd_mod.hpp"
+#include "science/physics_schemes/um/modules/cderived_mod.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "support/fortran_format.hpp"
+#include "components/science/builtins.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 
@@ -83,7 +83,7 @@ double gas_start_offset(const lfric::NamelistFile& nml) {
 }  // namespace
 
 namespace {
-#include "apps/gungho_model/atm_sites.inc"  // (layout_table, init_table)
+#include "applications/gungho_model/atm_sites.inc"  // (layout_table, init_table)
 
 using atm::Sc;
 

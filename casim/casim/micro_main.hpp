@@ -10,8 +10,8 @@
 //    (1,1,nxy_inner) because aerosol_option = 0.
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/type_aerosol.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/type_aerosol.hpp"
 
 namespace lfric::physics::casim {
 

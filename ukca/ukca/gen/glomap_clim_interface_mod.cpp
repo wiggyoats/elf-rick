@@ -1,21 +1,21 @@
 // glomap_clim_interface_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/glomap_clim_interface_mod.hpp"
+#include "ukca/gen/glomap_clim_interface_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
-#include "physics/ukca/gen/glomap_clim_calc_rh_frac_clear_mod.hpp"
-#include "physics/ukca/gen/glomap_clim_calc_md_mdt_nd_mod.hpp"
-#include "physics/ukca/gen/ukca_calc_drydiam.hpp"
-#include "physics/ukca/gen/ukca_cdnc_jones_mod.hpp"
-#include "physics/ukca/gen/ukca_volume_mode.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
+#include "ukca/gen/glomap_clim_calc_rh_frac_clear_mod.hpp"
+#include "ukca/gen/glomap_clim_calc_md_mdt_nd_mod.hpp"
+#include "ukca/gen/ukca_calc_drydiam.hpp"
+#include "ukca/gen/ukca_cdnc_jones_mod.hpp"
+#include "ukca/gen/ukca_volume_mode.hpp"
 
 namespace lfric::physics::uk {
 

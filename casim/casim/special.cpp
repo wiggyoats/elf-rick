@@ -1,5 +1,5 @@
 // module special (special.f90)
-#include "physics/casim/special.hpp"
+#include "casim/special.hpp"
 
 #include <cfloat>
 

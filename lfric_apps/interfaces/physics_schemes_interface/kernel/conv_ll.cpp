@@ -1,11 +1,11 @@
 // conv_ll (Lambert-Lewis convection) — kcap runner for the f2c-translated kernel.
-#include "physics/um/conv_ll_kernel_mod.hpp"
+#include "science/physics_schemes/um/conv_ll_kernel_mod.hpp"
 
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
 
 namespace lfric::physics {
 

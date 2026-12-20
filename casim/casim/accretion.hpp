@@ -1,7 +1,7 @@
 // Port of CASIM accretion.f90 (module accretion): accretion of cloud water by rain, routine racw.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"  // hydro_params
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"  // hydro_params
 
 namespace lfric::physics::casim {
 

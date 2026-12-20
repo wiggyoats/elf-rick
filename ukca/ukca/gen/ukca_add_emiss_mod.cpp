@@ -1,31 +1,31 @@
 // ukca_add_emiss_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_add_emiss_mod.hpp"
+#include "ukca/gen/ukca_add_emiss_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/asad_mod.hpp"
-#include "physics/ukca/modules/asad_chem_flux_diags.hpp"
-#include "physics/ukca/modules/ukca_environment_fields_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/modules/ukca_config_defs_mod.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
-#include "physics/ukca/modules/ukca_mode_tracer_maps_mod.hpp"
-#include "physics/ukca/modules/ukca_setup_indices.hpp"
-#include "physics/ukca/modules/ukca_emiss_mod.hpp"
-#include "physics/ukca/modules/ukca_emiss_mode_mod.hpp"
-#include "physics/um/modules/umprintmgr.hpp"
-#include "physics/ukca/gen/ukca_day_of_week_mod.hpp"
-#include "physics/ukca/gen/get_molmass_mod.hpp"
-#include "physics/ukca/gen/umprintmgr.hpp"
-#include "physics/ukca/gen/ukca_emiss_factors.hpp"
-#include "physics/ukca/gen/trsrce-trsrce2a.hpp"
-#include "physics/ukca/gen/lfric_ukca_callback_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/asad_mod.hpp"
+#include "ukca/modules/asad_chem_flux_diags.hpp"
+#include "ukca/modules/ukca_environment_fields_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_config_defs_mod.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
+#include "ukca/modules/ukca_mode_tracer_maps_mod.hpp"
+#include "ukca/modules/ukca_setup_indices.hpp"
+#include "ukca/modules/ukca_emiss_mod.hpp"
+#include "ukca/modules/ukca_emiss_mode_mod.hpp"
+#include "ukca/host/umprintmgr.hpp"
+#include "ukca/gen/ukca_day_of_week_mod.hpp"
+#include "ukca/gen/get_molmass_mod.hpp"
+#include "ukca/gen/umprintmgr.hpp"
+#include "ukca/gen/ukca_emiss_factors.hpp"
+#include "ukca/gen/trsrce-trsrce2a.hpp"
+#include "ukca/gen/lfric_ukca_callback_mod.hpp"
 
 namespace lfric::physics::uk {
 

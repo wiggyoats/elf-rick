@@ -1,15 +1,15 @@
 // spherical_trans_coeff (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/spherical_trans_coeff.hpp"
+#include "socrates/spherical_trans_coeff.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/vectlib_mod.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/vectlib_mod.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

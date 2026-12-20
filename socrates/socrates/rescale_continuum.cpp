@@ -1,16 +1,16 @@
 // rescale_continuum (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/rescale_continuum.hpp"
+#include "socrates/rescale_continuum.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/vectlib_mod.hpp"
-#include "physics/socrates/def_control.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/vectlib_mod.hpp"
+#include "socrates/def_control.hpp"
 
 namespace lfric::physics {
 

@@ -7,12 +7,12 @@
 
 #include <stdexcept>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/fortran.hpp"
-#include "physics/ukca/modules/fastjx_data.hpp"
-#include "physics/ukca/modules/photol_config_specification_mod.hpp"
-#include "physics/ukca/modules/photol_constants_mod.hpp"
-#include "physics/ukca/types.hpp"
+#include "support/cm_rt.hpp"
+#include "support/fortran.hpp"
+#include "ukca/modules/fastjx_data.hpp"
+#include "ukca/modules/photol_config_specification_mod.hpp"
+#include "ukca/modules/photol_constants_mod.hpp"
+#include "ukca/types.hpp"
 
 namespace lfric::physics::uk {
 

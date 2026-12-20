@@ -1,5 +1,5 @@
 // orographic_drag_kernel_mod: UM orographic drag, ported from orographic_drag_kernel_mod.f90
-#include "physics/kernels/orographic_drag.hpp"
+#include "interfaces/physics_schemes_interface/kernel/orographic_drag.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,16 +7,16 @@
 #include <stdexcept>
 #include <vector>
 
-#include "physics/column_chunks.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/gw_block.hpp"
-#include "physics/um/gw_setup.hpp"
-#include "physics/um/gw_wave.hpp"
-#include "physics/um/modules/g_wave_input_mod.hpp"
-#include "physics/um/modules/orographic_drag_config_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/gw_block.hpp"
+#include "science/physics_schemes/um/gw_setup.hpp"
+#include "science/physics_schemes/um/gw_wave.hpp"
+#include "science/physics_schemes/um/modules/g_wave_input_mod.hpp"
+#include "science/physics_schemes/um/modules/orographic_drag_config_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
 
 namespace lfric::physics {
 

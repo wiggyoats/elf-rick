@@ -1,8 +1,8 @@
 // bdy_expl2 (UM boundary_layer/bdy_expl2.f90): the explicit boundary layer.
 #pragma once
 
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/bl_diags_mod.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/bl_diags_mod.hpp"
 
 namespace lfric::physics {
 

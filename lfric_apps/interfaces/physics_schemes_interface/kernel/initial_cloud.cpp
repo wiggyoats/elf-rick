@@ -1,8 +1,8 @@
 // initial_cloud_kernel_mod: set rh_crit on theta levels from the cloud namelist.
-#include "physics/kernels/initial_cloud.hpp"
+#include "interfaces/physics_schemes_interface/kernel/initial_cloud.hpp"
 
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cloud_config_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cloud_config_mod.hpp"
 
 namespace lfric::physics {
 

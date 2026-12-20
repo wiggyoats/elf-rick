@@ -1,12 +1,12 @@
 // socrates_illuminate: illuminate (SOCRATES illumination of the atmosphere).
-#include "physics/socrates/illumination/socrates_illuminate.hpp"
+#include "socrates/illumination/socrates_illuminate.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/socrates/illumination/solang_mod.hpp"
-#include "physics/socrates/illumination/solinc_mod.hpp"
-#include "physics/socrates/illumination/solpos_mod.hpp"
+#include "socrates/illumination/solang_mod.hpp"
+#include "socrates/illumination/solinc_mod.hpp"
+#include "socrates/illumination/solpos_mod.hpp"
 
 namespace lfric::physics::socrates {
 

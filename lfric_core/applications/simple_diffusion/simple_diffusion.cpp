@@ -1,10 +1,10 @@
-#include "apps/simple_diffusion/simple_diffusion.hpp"
+#include "applications/simple_diffusion/simple_diffusion.hpp"
 
-#include "infrastructure/fortran_format.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/invoke.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
 
 namespace simple_diffusion {
 

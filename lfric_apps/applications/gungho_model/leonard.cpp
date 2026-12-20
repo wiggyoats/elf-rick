@@ -1,14 +1,14 @@
 // Port of leonard_term_alg_mod (lfric_atm): the Leonard term's increments.
-#include "apps/gungho_model/leonard.hpp"
+#include "applications/gungho_model/leonard.hpp"
 
 #include <stdexcept>
 
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/leonard_kernels.hpp"
-#include "apps/gungho_model/physics.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/leonard_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
 #include "infrastructure/invoke.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "science/builtins.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "components/science/builtins.hpp"
 
 namespace gungho_model {
 

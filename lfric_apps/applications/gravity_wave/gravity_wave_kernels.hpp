@@ -6,10 +6,10 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "apps/gungho_model/gungho_model_kernels.hpp"
+#include "applications/gungho_model/gungho_model_kernels.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
+#include "components/science/coordinates.hpp"
 
 namespace gravity_wave {
 

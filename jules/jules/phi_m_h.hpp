@@ -1,7 +1,7 @@
 // phi_m_h (JULES jules/science/surface/phi_m_h.f90): stability functions for momentum and heat.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

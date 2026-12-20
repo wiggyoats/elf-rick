@@ -1,24 +1,24 @@
 // conv_diag_comp_6a (UM convection/conv_diag-comp-6a.f90), ported for the lfric_atm
 // BOMEX configuration: icvdiag = 1 (undilute parcel), cvdiag_inv = 0, iconv_congestus = 0,
 // forced_cu = off or cbl_and_cu. Other options throw.
-#include "physics/um/conv_diag_comp-6a.hpp"
+#include "science/physics_schemes/um/conv_diag_comp-6a.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/cumulus_test_5a.hpp"
-#include "physics/um/cv_parcel_neutral_dil.hpp"
-#include "physics/um/lift_cond_lev_5a.hpp"
-#include "physics/um/mean_w_layer.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/parcel_ascent_5a.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/cumulus_test_5a.hpp"
+#include "science/physics_schemes/um/cv_parcel_neutral_dil.hpp"
+#include "science/physics_schemes/um/lift_cond_lev_5a.hpp"
+#include "science/physics_schemes/um/mean_w_layer.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/parcel_ascent_5a.hpp"
 
 namespace lfric::physics {
 

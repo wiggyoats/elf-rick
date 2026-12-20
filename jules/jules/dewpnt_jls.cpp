@@ -1,20 +1,20 @@
 // dewpnt (JULES science/surface/dewpnt_jls.f90).
-#include "physics/jules/dewpnt_jls.hpp"
+#include "jules/dewpnt_jls.hpp"
 
 #include <cmath>
 #include <vector>
 
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
+#include "jules/host/qsat_mod.hpp"
 
 namespace lfric::physics {
 
 // dewpnt_mod: dewpnt
 void dewpnt(const double* q, const double* p, const double* t, int p_field, double* td) {
   const double rl1 = -2.73e3;
-  const double lc = water_constants_mod::lc, tm = water_constants_mod::tm;
-  const double repsilon = planet_constants_mod::repsilon, rv = planet_constants_mod::rv;
+  const double lc = jules_host::water_constants_mod::lc, tm = jules_host::water_constants_mod::tm;
+  const double repsilon = jules_host::planet_constants_mod::repsilon, rv = jules_host::planet_constants_mod::rv;
   std::vector<double> p1(p_field), rl(p_field), q0(p_field), v_pres(p_field);
   for (int i = 0; i < p_field; ++i) {
     p1[i] = p[i] / 100.0;

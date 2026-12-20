@@ -1,24 +1,24 @@
 // conv_incr_ctl (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/conv_incr_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/conv_incr_ctl.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/fields_type_mod.hpp"
-#include "physics/comorph/gen/compress.hpp"
-#include "physics/comorph/gen/fields_type_mod.hpp"
-#include "physics/comorph/gen/add_res_source.hpp"
-#include "physics/comorph/gen/calc_virt_temp_dry.hpp"
-#include "physics/comorph/gen/mass_rearrange.hpp"
-#include "physics/comorph/gen/calc_diag_conv_cloud.hpp"
-#include "physics/comorph/gen/decompress.hpp"
-#include "physics/comorph/gen/diff_field.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/compress.hpp"
+#include "science/physics_schemes/comorph/gen/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/add_res_source.hpp"
+#include "science/physics_schemes/comorph/gen/calc_virt_temp_dry.hpp"
+#include "science/physics_schemes/comorph/gen/mass_rearrange.hpp"
+#include "science/physics_schemes/comorph/gen/calc_diag_conv_cloud.hpp"
+#include "science/physics_schemes/comorph/gen/decompress.hpp"
+#include "science/physics_schemes/comorph/gen/diff_field.hpp"
 
 namespace lfric::physics::cm {
 

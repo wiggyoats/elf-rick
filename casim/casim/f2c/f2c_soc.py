@@ -20,7 +20,7 @@ ANNOTATE = os.environ.get('SOC_ANNOTATE')
 if not ANNOTATE:
     sys.exit('f2c_soc.py: set SOC_ANNOTATE to a per-case coverage script (see the header comment)')
 COVCASES = [c for c in os.environ.get('COVCASES', 'rad_gas').split(',') if c]
-RT = 'physics/socrates/fio.hpp'
+RT = 'socrates/fio.hpp'
 
 SKIP_CALLS = {'dr_hook', 'log_event', 'umprint', 'umprintflush', 'release_file_unit'}
 THROW_CALLS = {'ereport', 'ereport_vector'}
@@ -1847,8 +1847,8 @@ def fix_array_params(moddir):
                 ct, name, ', '.join(vals), ct, len(sy.dims), name, name, ', '.join('%s, %s' % d for d in des))
         txt2 = re.sub(r'// F2C-TODO: (\w+) \(\w+, rank \d+\)', repl, txt)
         if changed:
-            if 'physics/socrates/frt.hpp' not in txt2:
-                txt2 = txt2.replace('#pragma once\n', '#pragma once\n\n#include "physics/socrates/frt.hpp"\n', 1)
+            if 'socrates/frt.hpp' not in txt2:
+                txt2 = txt2.replace('#pragma once\n', '#pragma once\n\n#include "socrates/frt.hpp"\n', 1)
             open(path, 'w').write(txt2)
 
 
@@ -1862,7 +1862,7 @@ def write_kernel(outdir, g, key):
     if len(rec) != len(R.args):
         print('WARNING: %s: %d recorded args, %d dummies' % (key, len(rec), len(R.args)))
     src = open(os.path.join(outdir, stem + '.cpp')).read()
-    src = src.replace('#include "physics/socrates/%s.hpp"' % stem, '#include "physics/kernels/%s.hpp"\n#include "physics/kcap.hpp"\n#include "physics/socrates/socrates_setup.hpp"' % key)
+    src = src.replace('#include "physics/socrates/%s.hpp"' % stem, '#include "physics/kernels/%s.hpp"\n#include "support/kcap.hpp"\n#include "interfaces/socrates_interface/socrates_setup.hpp"' % key)
     calls = []
     for a, rn in zip(R.args, rec):
         sy = g.tab[a]

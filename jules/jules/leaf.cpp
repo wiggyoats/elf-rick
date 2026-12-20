@@ -1,14 +1,14 @@
 // leaf (JULES jules/science/surface/leaf_jls_mod.f90).
-#include "physics/jules/leaf.hpp"
+#include "jules/leaf.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/c_rmol_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/c_rmol_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
 
 namespace lfric::physics {
 

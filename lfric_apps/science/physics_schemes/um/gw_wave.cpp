@@ -1,15 +1,15 @@
 // gw_wave (UM gravity_wave_drag/gw_wave.f90)
-#include "physics/um/gw_wave.hpp"
+#include "science/physics_schemes/um/gw_wave.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/c_gwave_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/g_wave_input_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/c_gwave_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/g_wave_input_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

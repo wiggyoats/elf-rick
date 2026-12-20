@@ -1,4 +1,4 @@
-#include "physics/device_physics.hpp"
+#include "support/device_physics.hpp"
 
 #include <Kokkos_Core.hpp>
 
@@ -8,8 +8,6 @@
 #include <map>
 #include <stdexcept>
 #include <string>
-
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics::devphys {
 
@@ -48,16 +46,6 @@ void* scratch(const int slot, const std::size_t bytes) {
   return s.p;
 }
 
-const double* qsat_es_wat() {
-  static const double* p = [] {
-    constexpr std::size_t n = sizeof(qsat_data_real64_mod::es_wat) / sizeof(double);
-    double* d = static_cast<double*>(scratch(1000, n * sizeof(double)));  // slot 1000 is kept for this table
-    std::memcpy(d, qsat_data_real64_mod::es_wat, n * sizeof(double));
-    return static_cast<const double*>(d);
-  }();
-  return p;
-}
-
 void prefetch([[maybe_unused]] void* p, [[maybe_unused]] std::size_t bytes, [[maybe_unused]] bool to_device) {
   cudaMemLocation loc;
   loc.type = to_device ? cudaMemLocationTypeDevice : cudaMemLocationTypeHost;
@@ -72,7 +60,6 @@ void wait() {
 }
 #else
 void* scratch(int, std::size_t) { throw std::runtime_error("devphys: no device"); }
-const double* qsat_es_wat() { return qsat_data_real64_mod::es_wat; }
 void prefetch(void*, std::size_t, bool) {}
 void wait() {}
 #endif

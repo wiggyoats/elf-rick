@@ -1,23 +1,23 @@
 // column_solver (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/column_solver.hpp"
+#include "socrates/column_solver.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/spherical_solar_source.hpp"
-#include "physics/socrates/solar_source.hpp"
-#include "physics/socrates/solver_no_scat.hpp"
-#include "physics/socrates/set_matrix_pentadiagonal.hpp"
-#include "physics/socrates/band_solver.hpp"
-#include "physics/socrates/solver_homogen_direct.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/spherical_solar_source.hpp"
+#include "socrates/solar_source.hpp"
+#include "socrates/solver_no_scat.hpp"
+#include "socrates/set_matrix_pentadiagonal.hpp"
+#include "socrates/band_solver.hpp"
+#include "socrates/solver_homogen_direct.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_spherical_geometry.hpp"
 
 namespace lfric::physics {
 

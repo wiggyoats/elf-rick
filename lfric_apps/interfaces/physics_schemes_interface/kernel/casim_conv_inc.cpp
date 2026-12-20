@@ -1,6 +1,6 @@
 // casim_conv_inc_kernel_mod: a negative convective ice increment is taken from the snow (CASIM's separate ice
 // and snow). The model applies it inline in pc2_conv_coupling_alg (atm_physics.cpp); this is the kcap runner.
-#include "physics/kcap.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

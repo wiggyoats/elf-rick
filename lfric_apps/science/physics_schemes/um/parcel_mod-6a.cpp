@@ -1,24 +1,24 @@
 // parcel_mod-6a (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/parcel_mod-6a.hpp"
+#include "science/physics_schemes/um/parcel_mod-6a.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/cv_param_mod.hpp"
-#include "physics/um/modules/wtrac_conv_mod.hpp"
-#include "physics/um/thetar_mod-6a.hpp"
-#include "physics/um/thp_det_mod-6a.hpp"
-#include "physics/um/det_rate_mod-6a.hpp"
-#include "physics/um/cloud_w_mod-6a.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_param_mod.hpp"
+#include "science/physics_schemes/um/modules/wtrac_conv_mod.hpp"
+#include "science/physics_schemes/um/thetar_mod-6a.hpp"
+#include "science/physics_schemes/um/thp_det_mod-6a.hpp"
+#include "science/physics_schemes/um/det_rate_mod-6a.hpp"
+#include "science/physics_schemes/um/cloud_w_mod-6a.hpp"
 
 namespace lfric::physics {
 

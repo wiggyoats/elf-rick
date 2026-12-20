@@ -1,22 +1,22 @@
 // cosp_kernel_mod (COSP), phases 1-2: the Socrates cloud generator and cloud diagnostics, the sunlit mask, and the
 // call of the COSP library (cosp_mod.cpp: the ISCCP simulator; CALIPSO is phase 3).
-#include "physics/kernels/cosp.hpp"
-#include "physics/kernels/cosp_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/socrates/socrates_setup.hpp"
+#include "interfaces/socrates_interface/kernel/cosp.hpp"
+#include "interfaces/socrates_interface/kernel/cosp_mod.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/socrates_interface/socrates_setup.hpp"
 
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/radiation_config_mod_all.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/socrates_runes.hpp"
-#include "physics/socrates/socrates_def_diag.hpp"
-#include "physics/um/modules/cosp_config_mod.hpp"
+#include "socrates/fio.hpp"
+#include "interfaces/socrates_interface/modules/radiation_config_mod_all.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/socrates_runes.hpp"
+#include "socrates/socrates_def_diag.hpp"
+#include "science/physics_schemes/um/modules/cosp_config_mod.hpp"
 
 namespace lfric::physics {
 

@@ -1,15 +1,15 @@
 // two_coeff_region_fast_lw (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/two_coeff_region_fast_lw.hpp"
+#include "socrates/two_coeff_region_fast_lw.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/two_coeff_fast_lw.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/two_coeff_fast_lw.hpp"
 
 namespace lfric::physics {
 

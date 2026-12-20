@@ -1,19 +1,19 @@
 // ukca_iniasad (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_iniasad.hpp"
+#include "ukca/gen/ukca_iniasad.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/ukca_chem_defs_mod.hpp"
-#include "physics/ukca/modules/asad_mod.hpp"
-#include "physics/um/modules/umprintmgr.hpp"
-#include "physics/ukca/gen/asad_mod.hpp"
-#include "physics/ukca/gen/asad_cinit.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/ukca_chem_defs_mod.hpp"
+#include "ukca/modules/asad_mod.hpp"
+#include "ukca/host/umprintmgr.hpp"
+#include "ukca/gen/asad_mod.hpp"
+#include "ukca/gen/asad_cinit.hpp"
 
 namespace lfric::physics::uk {
 

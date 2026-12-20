@@ -1,11 +1,11 @@
 // casim_activate_kernel_mod: CASIM droplet-number activation (with taper curves).
-#include "physics/kernels/casim_activate.hpp"
+#include "interfaces/physics_schemes_interface/kernel/casim_activate.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
 
 namespace lfric::physics {
 

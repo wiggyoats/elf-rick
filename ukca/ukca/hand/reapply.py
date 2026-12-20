@@ -115,7 +115,7 @@ def sub_re(path, pat, rep_):
 # array_dims: the UM mirror's struct (atm_fields_bounds_mod::pdims is passed to tr_mix)
 sub_re('types.hpp', r'struct array_dims \{.*?\n\};\n', '')
 sub('types.hpp', 'struct array_dims;\n',
-    '}  // namespace lfric::physics::uk\n#include "physics/um/modules/atm_fields_bounds_mod.hpp"\n'
+    '}  // namespace lfric::physics::uk\n#include "ukca/host/atm_fields_bounds_mod.hpp"\n'
     'namespace lfric::physics::uk {\nusing array_dims = ::lfric::physics::atm_fields_bounds_mod::array_dims;  // hand\n')
 
 # setup_spfuljac (asad_sparse_vars.f90:306): integer MATMUL(MATMUL(permute, nonzero_map), TRANSPOSE(permute))
@@ -159,8 +159,8 @@ sub('gen/ukca_radaer_band_average.cpp',
     '''              /* F2C-UNSUPPORTED (line 506): unknown routine ukca_radaer_get_lut_index */
               throw std::runtime_error("ukca_radaer_band_average: line 506 not ported (unknown routine ukca_radaer_get_lut_index)");''',
     '''              ukca_radaer_get_lut_index_array(nni, ptr(im_m), ni_min, ni_max, ni_c, ptr(n_ni), precalc.n_integ_pts, &ni_c_power);  // hand''')
-sub('gen/ukca_radaer_band_average.cpp', '#include "physics/ukca/gen/ukca_radaer_ri_calc_mod.hpp"',
-    '#include "physics/ukca/gen/ukca_radaer_ri_calc_mod.hpp"\n#include "physics/ukca/gen/ukca_radaer_lut_in.hpp"')
+sub('gen/ukca_radaer_band_average.cpp', '#include "ukca/gen/ukca_radaer_ri_calc_mod.hpp"',
+    '#include "ukca/gen/ukca_radaer_ri_calc_mod.hpp"\n#include "ukca/gen/ukca_radaer_lut_in.hpp"')
 # ni_ind(:) = nint(b * logs_array_out(:) * inv_ln_10) + 1 and nint((im_m(:) - ni_min) / incr_ni) + 1 (elementwise nint)
 sub('gen/ukca_radaer_lut_in.cpp',
     '''    /* F2C-UNSUPPORTED (line 175): elementwise nint */
@@ -179,8 +179,8 @@ sub('gen/ukca_radaer_ri_calc_mod.cpp', '  [[maybe_unused]] UNKNOWN_None refr_mix
 # ancillary case (glob-gal10-dump-ancil, 2026-12-14): dust emission in ukca_prim_du (lines 209-228) and
 # ukca_check_md_nd, which only reports (and stops) with the print status at operational level or above
 sub('gen/ukca_prim_du_mod.cpp',
-    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n',
-    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n#include "physics/ukca/modules/ukca_constants.hpp"\n#include "physics/fortran.hpp"\n')
+    '#include "ukca/modules/ukca_mode_setup.hpp"\n',
+    '#include "ukca/modules/ukca_mode_setup.hpp"\n#include "ukca/modules/ukca_constants.hpp"\n#include "support/fortran.hpp"\n')
 sub('gen/ukca_prim_du_mod.cpp',
     '  using ukca_mode_setup::mode_sup_insol;\n',
     '  using ukca_mode_setup::mode_sup_insol;\n  using ukca_mode_setup::cp_du;\n')
@@ -188,8 +188,8 @@ sub('gen/ukca_prim_du_mod.cpp',
     '        if (((fracduem(idiv, imode) > 0.0) && [&]() { for (int _i9 = 1; _i9 <= row_length; ++_i9) for (int _i10 = 1; _i10 <= rows; ++_i10) if ((dust_flux(_i9, _i10, idiv) > 1.0e-20)) return true; return false; }())) {\n          throw std::runtime_error("ukca_prim_du: lines 209-228 not ported (not run in the BOMEX reference)");\n',
     '        if (((fracduem(idiv, imode) > 0.0) && [&]() { for (int _i9 = 1; _i9 <= row_length; ++_i9) for (int _i10 = 1; _i10 <= rows; ++_i10) if ((dust_flux(_i9, _i10, idiv) > 1.0e-20)) return true; return false; }())) {\n          // dust volume emission flux, then the number emission flux in kg(air) m-2 s-1 (drep: ukca_environment_fields_mod)\n          static const double drep[6] = {0.112468e-06, 0.355656e-06, 0.112468e-05, 0.355656e-05, 0.112468e-04, 0.355656e-04};\n          const double rhodu = glomap_variables.rhocomp(cp_du);\n          for (int j = 1; j <= rows; ++j)\n            for (int i = 1; i <= row_length; ++i) {\n              const double emcdu = dust_flux(i, j, idiv) * fracduem(idiv, imode);\n              const double emcv = emcdu / rhodu;\n              const double totn = emcv * 6.0 / (ukca_constants::pi * frpow(drep[idiv - 1], 3.0));\n              const double deln = ms_part_to_kg * totn;\n              aer_num_primdu(i, j, 1, imode) = aer_num_primdu(i, j, 1, imode) + deln;\n              aer_mas_du_primdu(i, j, 1, imode) = aer_mas_du_primdu(i, j, 1, imode) + emcdu;\n            }\n')
 sub('gen/ukca_check_md_nd.cpp',
-    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n',
-    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n#include "physics/um/modules/umprintmgr.hpp"\n')
+    '#include "ukca/modules/ukca_mode_setup.hpp"\n',
+    '#include "ukca/modules/ukca_mode_setup.hpp"\n#include "ukca/host/umprintmgr.hpp"\n')
 sub('gen/ukca_check_md_nd.cpp',
     '  using ukca_mode_setup::nmodes;\n',
     '  using ukca_mode_setup::nmodes;\n  using umprintmgr::printstatus;\n  using umprintmgr::prstatus_oper;\n')
@@ -243,7 +243,7 @@ sub('gen/ukca_calcnucrate.cpp',
 
 
 # fastjx_inphot reads the FastJX data files (FastJX, roadmap item 5, not ported): ukca_init calls the hand stub, which reads nothing
-sub('gen/um_ukca_init_mod.cpp', '#include "physics/ukca/gen/fastjx_inphot_mod.hpp"', '#include "physics/ukca/hand/fastjx_inphot.hpp"  // hand')
+sub('gen/um_ukca_init_mod.cpp', '#include "physics/ukca/gen/fastjx_inphot_mod.hpp"', '#include "interfaces/physics_schemes_interface/ukca/hand/fastjx_inphot.hpp"  // hand')
 
 # asad_flux_dat.f90:9347 asad_chemical_fluxes(:)%reactants(1) = initstring (component section), :9502 ANY(...%reactants(1) == initstring)
 sub('gen/asad_flux_dat.cpp',
@@ -264,7 +264,7 @@ for _ln, _nm in zip([532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543,
         '    /* F2C-UNSUPPORTED (line %d): unknown routine copy_config_value */\n'
         '    throw std::runtime_error("photol_setup: line %d not ported (unknown routine copy_config_value)");' % (_ln, _ln),
         '    copy_config_value(%s_p, photol_config.%s);  // hand: %d' % (_nm, _nm, _ln))
-sub('gen/photol_setup_mod.cpp', '#include "physics/ukca/types.hpp"', '#include "physics/ukca/types.hpp"\n#include "physics/ukca/hand/copy_config_value.hpp"')
+sub('gen/photol_setup_mod.cpp', '#include "ukca/types.hpp"', '#include "ukca/types.hpp"\n#include "ukca/hand/copy_config_value.hpp"')
 
 # asad_spimpmjp.f90:574 coeff = DOT_PRODUCT(G_f(jl,:), delta_G(jl,:)) / DOT_PRODUCT(delta_G(jl,:), delta_G(jl,:)) (sequential sums, as the inline loop)
 sub('gen/asad_spimpmjp.cpp',
@@ -290,8 +290,8 @@ sub('gen/ukca_fastjx.cpp', '  fastjx_set_arrays();',
     '  fastjx_set_arrays(row_length, rows, model_levels, p_layer_boundaries, t_theta_levels, r_theta_levels, r_rho_levels, sulph_aitk,\n'
     '                    sulph_accu, qcl, qcf, area_cloud_fraction, aod_sulph_accum, aod_sulph_aitk, ozone, surf_albedo,\n'
     '                    land_fraction, conv_cloud_top, conv_cloud_base, conv_cloud_lwp, conv_cloud_amount);  // hand')
-sub('gen/ukca_fastjx.cpp', '#include "physics/ukca/gen/ukca_error_mod.hpp"',
-    '#include "physics/ukca/gen/ukca_error_mod.hpp"\n#include "physics/ukca/hand/fastjx_set_arrays.hpp"')
+sub('gen/ukca_fastjx.cpp', '#include "ukca/gen/ukca_error_mod.hpp"',
+    '#include "ukca/gen/ukca_error_mod.hpp"\n#include "ukca/hand/fastjx_set_arrays.hpp"')
 # fastjx_solar2(timej, sin_latitude, pi_over_180*longitude, l_cal360): the longitude argument is an expression
 sub('gen/ukca_fastjx.cpp',
     '''  /* F2C-UNSUPPORTED (line 323): scalar actual for assumed-shape dummy */
@@ -308,7 +308,7 @@ sub('gen/photol_ctl_mod.cpp',
     '''    /* F2C-UNSUPPORTED (line 273): unknown routine photol_solang */
     throw std::runtime_error("photol_ctl: line 273 not ported (unknown routine photol_solang)");''',
     '''    ukca_solang(sin_declination, seconds_since_midnight, r_secs_per_step, equation_of_time, ptr(sin_latitude), ptr(cos_latitude), ptr(longitude), theta_field_size, ptr(cos_zenith_angle));  // hand: 273''')
-sub('gen/photol_ctl_mod.cpp', '#include "physics/ukca/gen/ukca_fastjx.hpp"', '#include "physics/ukca/gen/ukca_fastjx.hpp"\n#include "physics/ukca/gen/ukca_solang.hpp"')
+sub('gen/photol_ctl_mod.cpp', '#include "ukca/gen/ukca_fastjx.hpp"', '#include "ukca/gen/ukca_fastjx.hpp"\n#include "ukca/gen/ukca_solang.hpp"')
 
 # photol_step_control: check_environ_group is a generic interface (one routine per group rank / type)
 for _ln, _call in [
@@ -332,8 +332,8 @@ sub('gen/inijtab_mod.cpp',
       rdtemp(l) = std::strtod(e_, &e_);
       rdo3v(l) = std::strtod(e_, &e_);
     }''')
-sub('gen/inijtab_mod.cpp', '#include "physics/ukca/modules/ukca_stdto3_mod.hpp"',
-    '#include "physics/ukca/modules/ukca_stdto3_mod.hpp"\n#include <cstdlib>\n#include "physics/ukca/hand/ukca_stdto3_table.hpp"')
+sub('gen/inijtab_mod.cpp', '#include "ukca/modules/ukca_stdto3_mod.hpp"',
+    '#include "ukca/modules/ukca_stdto3_mod.hpp"\n#include <cstdlib>\n#include "ukca/hand/ukca_stdto3_table.hpp"')
 
 # strat_photol:459 CALL calcjs(1, n, RESHAPE(cos_zenith_angle, [n]), RESHAPE(pressure, [n]), ...): the same memory as a rank-1 array
 sub('gen/ukca_um_strat_photol_mod.cpp',

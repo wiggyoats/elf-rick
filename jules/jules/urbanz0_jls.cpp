@@ -1,10 +1,10 @@
 // urbanz0 and get_us (JULES jules/science/surface/urbanz0.f90, get_us.f90).
-#include "physics/jules/urbanz0_jls.hpp"
+#include "jules/urbanz0_jls.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
 
 namespace lfric::physics {
 

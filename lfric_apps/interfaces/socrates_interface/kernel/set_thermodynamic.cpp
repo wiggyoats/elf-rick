@@ -1,9 +1,9 @@
 // set_thermodynamic_kernel_mod: layer mass, heat capacity and boundary temperatures.
-#include "physics/kernels/set_thermodynamic.hpp"
+#include "interfaces/socrates_interface/kernel/set_thermodynamic.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

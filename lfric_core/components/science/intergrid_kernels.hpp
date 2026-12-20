@@ -1,6 +1,6 @@
 // Kernels that move fields between the meshes of a multigrid hierarchy: ports of LFRic's inter-grid kernels
 // sci_restrict_scalar_unweighted / _masked and sci_prolong_scalar_unweighted / _masked, as functors with the
-// Fortran's metadata, run by psy::invoke from the ops:: functions of science/intergrid.hpp. Each is called for one
+// Fortran's metadata, run by psy::invoke from the ops:: functions of components/science/intergrid.hpp. Each is called for one
 // cell of the coarse mesh with the map of the fine cells under it; the fine field is the whole field, addressed
 // by those cells (psy::in_fine).
 #pragma once

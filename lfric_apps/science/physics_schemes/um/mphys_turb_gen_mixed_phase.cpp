@@ -1,27 +1,27 @@
 // mphys_turb_gen_mixed_phase (UM large_scale_precipitation/mphys_turb_gen_mixed_phase.f90).
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/mphys_turb_gen_mixed_phase.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/mphys_turb_gen_mixed_phase.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/lsp_moments.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/lsp_dif_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_ice_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/um/modules/thresholds.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/lsp_moments.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/lsp_dif_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_ice_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "science/physics_schemes/um/modules/thresholds.hpp"
 
 namespace lfric::physics {
 

@@ -5,8 +5,8 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics {
 

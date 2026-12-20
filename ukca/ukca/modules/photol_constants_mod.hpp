@@ -4,9 +4,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/ukca/modules/missing_data_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/modules/missing_data_mod.hpp"
 
 namespace lfric::physics::uk::photol_constants_mod {
 

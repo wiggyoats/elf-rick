@@ -1,12 +1,12 @@
 // calc_zw (JULES jules/science/soil/calc_zw_jls_mod.f90).
-#include "physics/jules/calc_zw_jls.hpp"
+#include "jules/calc_zw_jls.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -14,7 +14,7 @@ void calc_zw(int npnts, int nshyd, int soil_pts, V1<int> soil_index, V2<double> 
              V2<double> smcl, V1<double> smclzw, V2<double> smclsat, V1<double> smclsatzw, V2<double> v_sat,
              V1<double> zw) {
   (void)npnts;
-  using water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::rho_water;
   const double zw_max = jules_hydrology_mod::zw_max;
   constexpr int niter = 3;
 

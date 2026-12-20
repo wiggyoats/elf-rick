@@ -4,7 +4,7 @@
 // (nudging_ecmwf_vert_interp_kernel) and relaxed towards (newtonian_nudging_kernel). See nudging.cpp.
 #pragma once
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

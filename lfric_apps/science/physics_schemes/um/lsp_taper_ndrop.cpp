@@ -1,11 +1,11 @@
 // lsp_taper_ndrop (UM large_scale_precipitation/lsp_taper_ndrop.f90).
 // Ported: .not. l_droplet_tpr with l_ukca_aie2 / l_glomap_clim_aie2 (the LFRic settings for the UM
 // microphysics), where n_drop_tpr is the CDNC from UKCA/GLOMAP.
-#include "physics/um/lsp_taper_ndrop.hpp"
+#include "science/physics_schemes/um/lsp_taper_ndrop.hpp"
 
 #include <stdexcept>
 
-#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
 
 namespace lfric::physics {
 

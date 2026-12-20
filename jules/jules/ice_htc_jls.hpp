@@ -4,7 +4,7 @@
 // tsoil is a (npnts,nshyd) view, dz(nshyd).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

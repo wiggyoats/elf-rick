@@ -1,6 +1,6 @@
 // ice_multiplication (ice_multiplication.f90): Hallet-Mossop, droplet shattering, ice-ice collision.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

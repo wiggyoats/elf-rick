@@ -1,5 +1,5 @@
 // module lookup (lookup.f90)
-#include "physics/casim/lookup.hpp"
+#include "casim/lookup.hpp"
 
 namespace lfric::physics::casim {
 

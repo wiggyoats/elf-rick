@@ -1,13 +1,13 @@
 // soil_hyd (JULES jules/science/soil/soil_hyd_jls_mod.f90).
-#include "physics/jules/soil_hyd_jls.hpp"
+#include "jules/soil_hyd_jls.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/jules/darcy_ch_jls.hpp"
-#include "physics/jules/gauss_jls.hpp"
-#include "physics/jules/hyd_con_ch_jls.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/darcy_ch_jls.hpp"
+#include "jules/gauss_jls.hpp"
+#include "jules/hyd_con_ch_jls.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -31,7 +31,7 @@ void soil_hyd(int npnts, int nshyd, int soil_pts, double timestep, bool l_top, b
               V1<double> smclsatzw) {
   using jules_soil_mod::gamma_w;
   using jules_soil_mod::l_holdwater;
-  using water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::rho_water;
   const double zw_max = jules_hydrology_mod::zw_max;
 
   double gamcon, dw, dwzw;

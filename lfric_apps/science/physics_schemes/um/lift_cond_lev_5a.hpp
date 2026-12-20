@@ -1,7 +1,7 @@
 // lift_cond_lev (UM convection/lift_cond_lev_5a.f90): lifting condensation level.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

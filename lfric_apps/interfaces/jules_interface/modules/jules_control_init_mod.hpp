@@ -2,8 +2,8 @@
 #pragma once
 
 #include "infrastructure/namelist.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
 
 namespace lfric::physics::jules_control_init_mod {
 

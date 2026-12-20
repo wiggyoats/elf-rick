@@ -3,7 +3,7 @@
 // (Only called by hydrol on the irrigation path, which is not ported; provided for completeness.)
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

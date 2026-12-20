@@ -10,10 +10,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/fortran32.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "support/fortran.hpp"
+#include "support/fortran32.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics {
 

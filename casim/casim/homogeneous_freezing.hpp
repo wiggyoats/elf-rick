@@ -1,7 +1,7 @@
 // homogeneous_freezing (homogeneous_freezing.f90): module homogeneous, public ihom_rain, ihom_droplets.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/type_aerosol.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/type_aerosol.hpp"
 
 namespace lfric::physics::casim {
 

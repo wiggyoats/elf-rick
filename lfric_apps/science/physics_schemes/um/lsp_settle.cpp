@@ -1,14 +1,14 @@
 // lsp_settle (UM large_scale_precipitation/lsp_settle.f90).
 // Ported: i_fix_mphys_drop_settle == second_fix (the LFRic setting).
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/lsp_settle.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/lsp_settle.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/science_fixes_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/science_fixes_mod.hpp"
 
 namespace lfric::physics {
 

@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
-#include "physics/hoc/gen/mym_ex_flux_uv.hpp"
-#include "physics/hoc/hand/hoc_init.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/sci_face_selector_support_mod.hpp"
+#include "science/physics_schemes/hoc/gen/mym_ex_flux_uv.hpp"
+#include "science/physics_schemes/hoc/hand/hoc_init.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/sci_face_selector_support_mod.hpp"
 
 namespace lfric::physics {
 

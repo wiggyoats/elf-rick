@@ -33,7 +33,7 @@ namespace lfric::gfortran {
 using Matrix = std::vector<std::vector<double>>;  // [row][column]
 
 // Element (i, j) of the product, x(l) = a(i, l) and y(l) = b(l, j); `region` is matmul_region's. Device-callable,
-// for the transport coefficient kernels (apps/gungho_model/transport_kernels.hpp, buildadvcoeff).
+// for the transport coefficient kernels (applications/gungho_model/transport_kernels.hpp, buildadvcoeff).
 template <class X, class Y>
 KOKKOS_INLINE_FUNCTION double matmul_element(const int k, const int region, const X& x, const Y& y) {
   if (region == 0) {  // block interior

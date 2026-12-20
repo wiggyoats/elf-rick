@@ -1,20 +1,20 @@
 // monochromatic_radiance_sph (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/monochromatic_radiance_sph.hpp"
+#include "socrates/monochromatic_radiance_sph.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/copy_clr_full.hpp"
-#include "physics/socrates/copy_clr_sol.hpp"
-#include "physics/socrates/sph_solver.hpp"
-#include "physics/socrates/calc_radiance_ipa.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/copy_clr_full.hpp"
+#include "socrates/copy_clr_sol.hpp"
+#include "socrates/sph_solver.hpp"
+#include "socrates/calc_radiance_ipa.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

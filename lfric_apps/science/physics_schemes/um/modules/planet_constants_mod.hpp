@@ -12,9 +12,10 @@ constexpr double latent_heat_h2o_condensation = 2.501e6;
 constexpr double latent_heat_h2o_fusion = 0.334e6;
 constexpr double rv = gas_constant_h2o;  // planet_constants_mod parameter rv
 
-inline double r = 0.0, cp = 0.0, g = 0.0, pref = 0.0, repsilon = 0.0, recip_epsilon = 0.0, kappa = 0.0;
-inline double p_zero = 0.0, recip_kappa = 0.0, grcp = 0.0, lcrcp = 0.0, lfrcp = 0.0, ls = 0.0, lsrcp = 0.0;
-inline double c_virtual = 0.0, etar = 0.0, one_minus_epsilon = 0.0;
+// (defined in host_module_variables.cpp, because JULES and UKCA declare some of them in their host interfaces)
+extern double r, cp, g, pref, repsilon, recip_epsilon, kappa;
+extern double p_zero, recip_kappa, grcp, lcrcp, lfrcp, ls, lsrcp;
+extern double c_virtual, etar, one_minus_epsilon;
 constexpr double vkman = 0.4;
 inline double omega = 0.0, two_omega = 0.0;
 inline bool initialised = false;
@@ -56,7 +57,7 @@ inline double recip_a2 = 0;  // set in init
 
 
 // (added for conv_gr)
-inline double planet_radius = -32768.0 * 32768.0;  // rmdi
+extern double planet_radius;  // rmdi until init_radius (host_module_variables.cpp)
 
 // The extrusion namelist's planet_radius and the derived 1/a^2 (set_planet_constants).
 inline void init_radius(const lfric::NamelistFile& nml) {

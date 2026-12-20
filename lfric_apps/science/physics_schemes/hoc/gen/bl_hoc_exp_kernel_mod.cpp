@@ -1,29 +1,29 @@
 // bl_hoc_exp_kernel_mod (HoC boundary layer and Smith cloud), ported from the preprocessed Fortran by hoc/f2c/f2c.py
-#include "physics/hoc/gen/bl_hoc_exp_kernel_mod.hpp"
+#include "science/physics_schemes/hoc/gen/bl_hoc_exp_kernel_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/hoc/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/hoc/hand/bl_diag.hpp"
-#include "physics/um/buoy_tq.hpp"
-#include "physics/um/modules/mixing_config_mod.hpp"
-#include "physics/hoc/modules/blayer_config_mod.hpp"
-#include "physics/um/modules/microphysics_config_mod.hpp"
-#include "physics/hoc/modules/jules_surface_config_mod.hpp"
-#include "physics/hoc/gen/bl_diags_mod.hpp"
-#include "physics/hoc/gen/atmos_physics2_save_restore.hpp"
-#include "physics/hoc/gen/conv_diag-6a.hpp"
-#include "physics/hoc/gen/bdy_expl2_1a.hpp"
-#include "physics/hoc/gen/tr_mix.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/hoc/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/hoc/hand/bl_diag.hpp"
+#include "science/physics_schemes/um/buoy_tq.hpp"
+#include "science/physics_schemes/um/modules/mixing_config_mod.hpp"
+#include "science/physics_schemes/hoc/modules/blayer_config_mod.hpp"
+#include "science/physics_schemes/um/modules/microphysics_config_mod.hpp"
+#include "science/physics_schemes/hoc/modules/jules_surface_config_mod.hpp"
+#include "science/physics_schemes/hoc/gen/bl_diags_mod.hpp"
+#include "science/physics_schemes/hoc/gen/atmos_physics2_save_restore.hpp"
+#include "science/physics_schemes/hoc/gen/conv_diag-6a.hpp"
+#include "science/physics_schemes/hoc/gen/bdy_expl2_1a.hpp"
+#include "science/physics_schemes/hoc/gen/tr_mix.hpp"
 
 namespace lfric::physics::hoc {
 

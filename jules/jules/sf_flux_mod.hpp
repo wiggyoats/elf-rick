@@ -4,7 +4,7 @@
 // omitted; fracs (fracaero_s) is only read when i_fix_neg_snow is v1-v3, so sea callers may omit it.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -4,7 +4,7 @@
 // Dummy shapes: everything is a (land_pts) V1 (surft_index V1<int>); snowfall and graupfall are OUT.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

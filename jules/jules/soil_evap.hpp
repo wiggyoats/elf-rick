@@ -6,7 +6,7 @@
 // irrig_tile is passed as the Fortran passes it (physiol: irrig_tile(n), imdi in LFRic).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

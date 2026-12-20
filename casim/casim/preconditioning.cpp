@@ -1,10 +1,10 @@
 // Port of casim/preconditioning.f90.
-#include "physics/casim/preconditioning.hpp"
+#include "casim/preconditioning.hpp"
 
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/passive_fields.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/passive_fields.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

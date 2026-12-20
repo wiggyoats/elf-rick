@@ -1,11 +1,11 @@
 // phi_m_h_vol (JULES jules/science/surface/phi_m_h_vol.f90).
-#include "physics/jules/phi_m_h_vol.hpp"
+#include "jules/phi_m_h_vol.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
 
 namespace lfric::physics {
 

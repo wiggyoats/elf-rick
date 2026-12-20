@@ -1,25 +1,25 @@
 // Lateral boundary conditions from a file: see lbc_file.hpp.
-#include "apps/gungho_model/lbc_file.hpp"
+#include "applications/gungho_model/lbc_file.hpp"
 
 #include <cfloat>
 #include <cmath>
 #include <map>
 #include <stdexcept>
 
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/gungho_model_kernels.hpp"
-#include "apps/gungho_model/lam.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
-#include "apps/gungho_model/start_dump.hpp"
-#include "apps/gungho_model/time_axis.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/gungho_model_kernels.hpp"
+#include "applications/gungho_model/lam.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
+#include "applications/gungho_model/start_dump.hpp"
+#include "applications/gungho_model/time_axis.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
 #include "infrastructure/psy.hpp"
-#include "io/output.hpp"
-#include "science/builtins.hpp"
+#include "components/lfric-xios/output.hpp"
+#include "components/science/builtins.hpp"
 
 namespace gungho_model {
 

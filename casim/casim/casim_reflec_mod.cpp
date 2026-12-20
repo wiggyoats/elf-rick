@@ -1,8 +1,8 @@
 // casim_reflec_mod (casim_reflec_mod.f90)
-#include "physics/casim/casim_reflec_mod.hpp"
+#include "casim/casim_reflec_mod.hpp"
 
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_parameters.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_parameters.hpp"
 
 namespace lfric::physics::casim {
 

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

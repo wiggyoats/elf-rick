@@ -4,8 +4,8 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
 
 namespace lfric::physics::cm::lat_heat_mod {
 

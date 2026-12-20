@@ -3,16 +3,13 @@
 // set from the sizes (um_sizes_init: row_length = ncells, rows = 1).
 #pragma once
 
+#include "ukca/host/atm_fields_bounds_mod.hpp"
+
 namespace lfric::physics::atm_fields_bounds_mod {
 
-struct array_dims {
-  int i_start, i_end, i_len;
-  int j_start, j_end, j_len;
-  int k_start, k_end, k_len;
-  int halo_i, halo_j;
-};
+// struct array_dims: in UKCA's host interface (ukca/host/atm_fields_bounds_mod.hpp), which UKCA reads tdims through.
 
-inline array_dims pdims{}, tdims{};
+extern array_dims pdims, tdims;  // (host_module_variables.cpp)
 
 // atm_fields_bounds_mod set-up from the UM sizes (single column set: ncells in i).
 inline void set_bounds(int row_length, int rows, int model_levels) {

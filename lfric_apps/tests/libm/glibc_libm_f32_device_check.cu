@@ -1,7 +1,7 @@
 // Checks the device build of lfric::glibc_libm's single-precision routines (expf, logf, powf, tanf) against the installed
 // (host) libm, bit for bit: every one of the 2^32 inputs for expf, logf and tanf; for powf random pairs and every x for
 // a set of exponents.
-//   nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I port/src/infrastructure glibc_libm_f32_device_check.cu -o dfcheck
+//   nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I lfric_core/support glibc_libm_f32_device_check.cu -o dfcheck
 //   gpu_run.py -- ./dfcheck <expf|logf|tanf|powf|all> [host threads] [powf random pairs in millions]
 // Run through gpu_run.py (it is a GPU job).
 #include <cuda_runtime.h>

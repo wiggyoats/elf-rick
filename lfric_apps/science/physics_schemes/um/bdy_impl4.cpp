@@ -1,7 +1,7 @@
 // bdy_impl4 (UM boundary_layer/bdy_impl4.f90), ported for the lfric_atm BOMEX configuration.
-#include "physics/um/bdy_impl4.hpp"
+#include "science/physics_schemes/um/bdy_impl4.hpp"
 
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

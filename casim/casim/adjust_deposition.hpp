@@ -1,6 +1,6 @@
 // adjust_deposition (adjust_deposition.f90): module adjust_deposition, public adjust_dep.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

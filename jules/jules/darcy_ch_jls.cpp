@@ -1,11 +1,11 @@
 // darcy_ch (darcy_ch_mod.f90) and darcy_ic (darcy_ic_mod.f90).
-#include "physics/jules/darcy_ch_jls.hpp"
+#include "jules/darcy_ch_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/hyd_con_ch_jls.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/hyd_con_ch_jls.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 
 namespace lfric::physics {
 

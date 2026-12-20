@@ -1,8 +1,8 @@
 // sf_rib (JULES jules/science/surface/sf_rib.f90).
-#include "physics/jules/sf_rib.hpp"
+#include "jules/sf_rib.hpp"
 
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -10,8 +10,8 @@ void sf_rib(int /*points*/, int surft_pts, V1<int> pts_index, V1<int> surft_inde
             V1<double> qstar, V1<double> q_elev, V1<double> resft, V1<double> t_elev, V1<double> tstar,
             V2<double> vshr, V1<double> z0h, V1<double> z0m, V1<double> zdt, V2<double> z1_tq, V2<double> z1_uv,
             bool l_vegdrag, V1<double> rib, V1<double> db) {
-  using planet_constants_mod::cp;
-  using planet_constants_mod::g;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::g;
   const int t_i_length = theta_field_sizes::t_i_length;
   for (int k = 1; k <= surft_pts; ++k) {
     const int l = surft_index(k);

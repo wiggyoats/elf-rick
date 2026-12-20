@@ -2,7 +2,7 @@
 // Dummy shapes: a, b, c, r, s are (nmax) = V1; the Fortran locals are the same.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

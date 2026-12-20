@@ -1,7 +1,7 @@
 // atmos_physics2_save_restore_mod (UM): ap2_init_conv_diag.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

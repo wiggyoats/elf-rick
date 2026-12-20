@@ -2,8 +2,8 @@
 #pragma once
 #include <cmath>
 
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/fortran.hpp"
+#include "casim/mphys_constants.hpp"
+#include "support/fortran.hpp"
 namespace lfric::physics::casim {
 namespace shipway_constants {
 constexpr double Ru = 8.314472, Mw = 0.18015e-1, zetasa = 0.8e-1, rhow = 1000., rho = 1;

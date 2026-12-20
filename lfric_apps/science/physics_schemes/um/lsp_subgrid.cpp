@@ -1,14 +1,14 @@
 // lsp_subgrid (UM large_scale_precipitation/lsp_subgrid.f90), with the prognostic precipitation
 // fraction (l_mcr_precfrac), without water tracers.
-#include "physics/um/lsp_subgrid.hpp"
+#include "science/physics_schemes/um/lsp_subgrid.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/science_fixes_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/science_fixes_mod.hpp"
 
 namespace lfric::physics {
 

@@ -58,8 +58,8 @@ txt = '''// Mirror of the module variables and gas_calc_all() of gas_calc_all_mo
 #include <stdexcept>
 #include <vector>
 
-#include "physics/socrates/modules/radiative_gases_config_mod.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "interfaces/socrates_interface/modules/radiative_gases_config_mod.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics::gas_calc_all_soc {
 

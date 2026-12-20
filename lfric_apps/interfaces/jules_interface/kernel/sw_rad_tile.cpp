@@ -1,31 +1,31 @@
 // sw_rad_tile_kernel_mod: shortwave surface-tile albedos (land, open sea and sea ice).
-#include "physics/kernels/sw_rad_tile.hpp"
+#include "interfaces/jules_interface/kernel/sw_rad_tile.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/jules_land_albedo_jls_mod.hpp"
-#include "physics/jules/jules_ssi_albedo_jls_mod.hpp"
-#include "physics/jules/sparm_jls.hpp"
-#include "physics/jules/tilepts_jls.hpp"
-#include "physics/jules/modules/jules_albedo_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/socrates/socrates_setup.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_radiation_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
+#include "support/fortran.hpp"
+#include "jules/jules_land_albedo_jls_mod.hpp"
+#include "jules/jules_ssi_albedo_jls_mod.hpp"
+#include "jules/sparm_jls.hpp"
+#include "jules/tilepts_jls.hpp"
+#include "jules/modules/jules_albedo_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "interfaces/socrates_interface/socrates_setup.hpp"
+#include "support/farray.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_radiation_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 
@@ -328,7 +328,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const std::string a1 = inc ? "a1_te_sc_dt_ao" : "a1_te_sw_dt_ao";
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp); the Fortran threads the column loops inside instead.
+  // parallel (support/column_chunks.hpp); the Fortran threads the column loops inside instead.
   for_column_chunks("sw_rad_tile_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     sw_rad_tile_code(r.i4s("nlayers_" + a_dir), n, r.r8(a_dir + "_data"),
                      r.r8(a_dif + "_data"),

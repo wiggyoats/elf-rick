@@ -1,33 +1,33 @@
 // conv_sweep_ctl (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/conv_sweep_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/conv_sweep_ctl.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/grid_type_mod.hpp"
-#include "physics/comorph/modules/env_half_mod.hpp"
-#include "physics/comorph/modules/parcel_type_mod.hpp"
-#include "physics/comorph/modules/fields_2d_mod.hpp"
-#include "physics/comorph/gen/parcel_type_mod.hpp"
-#include "physics/comorph/gen/res_source_type_mod.hpp"
-#include "physics/comorph/gen/cmpr_type_mod.hpp"
-#include "physics/comorph/gen/calc_sum_massflux.hpp"
-#include "physics/comorph/gen/calc_delta_tv.hpp"
-#include "physics/comorph/gen/conv_sweep_compress.hpp"
-#include "physics/comorph/gen/conv_level_step.hpp"
-#include "physics/comorph/gen/fields_type_mod.hpp"
-#include "physics/comorph/gen/entdet_res_source.hpp"
-#include "physics/comorph/gen/save_parcel_bl_top.hpp"
-#include "physics/comorph/gen/diags_super_type_mod.hpp"
-#include "physics/comorph/gen/grid_type_mod.hpp"
-#include "physics/comorph/gen/parcel_diags_type_mod.hpp"
-#include "physics/comorph/gen/homog_conv_bl_ctl.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/grid_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/env_half_mod.hpp"
+#include "science/physics_schemes/comorph/modules/parcel_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/fields_2d_mod.hpp"
+#include "science/physics_schemes/comorph/gen/parcel_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/res_source_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/cmpr_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/calc_sum_massflux.hpp"
+#include "science/physics_schemes/comorph/gen/calc_delta_tv.hpp"
+#include "science/physics_schemes/comorph/gen/conv_sweep_compress.hpp"
+#include "science/physics_schemes/comorph/gen/conv_level_step.hpp"
+#include "science/physics_schemes/comorph/gen/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/entdet_res_source.hpp"
+#include "science/physics_schemes/comorph/gen/save_parcel_bl_top.hpp"
+#include "science/physics_schemes/comorph/gen/diags_super_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/grid_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/parcel_diags_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/homog_conv_bl_ctl.hpp"
 
 namespace lfric::physics::cm {
 

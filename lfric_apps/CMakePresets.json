@@ -8,8 +8,8 @@
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo",
-        "LFRIC_XIOS_DIR": "${sourceDir}/../reference/src/xios-par"
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/reference/run-kgo",
+        "LFRIC_XIOS_DIR": "${sourceDir}/reference/src/xios-par"
       }
     },
     {
@@ -20,7 +20,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "Kokkos_ENABLE_DEBUG_BOUNDS_CHECK": "ON",
-        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/reference/run-kgo"
       }
     },
     {
@@ -31,7 +31,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "Kokkos_ENABLE_DEBUG_BOUNDS_CHECK": "ON",
-        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/reference/run-kgo"
       }
     },
     {

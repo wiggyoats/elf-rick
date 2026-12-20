@@ -1,9 +1,9 @@
 // Port of casim/mphys_tidy.f90 (module mphys_tidy). Conventions: see casim_common.hpp.
 // Optional Fortran dummies are pointers (nullptr = absent).
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"  // hydro_params
-#include "physics/casim/type_aerosol.hpp"      // aerosol_active
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"  // hydro_params
+#include "casim/type_aerosol.hpp"      // aerosol_active
 
 namespace lfric::physics::casim {
 

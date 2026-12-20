@@ -4,14 +4,14 @@
 // With dust_and_clim, topmode is Ait_INS and the tracers are accumulation and coarse insoluble dust, so no
 // tracer is scavenged and the routine leaves trapkp1 unchanged (ukca_calc_aqueous_6a's result is then
 // unused, so it is not computed). A configuration that does scavenge a tracer stops with "not ported".
-#include "physics/um/ukca_scavenging_mod.hpp"
+#include "science/physics_schemes/um/ukca_scavenging_mod.hpp"
 
 #include <stdexcept>
 
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
-#include "physics/ukca/gen/ukca_scavenging_mod.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/ukca_scavenging_mod.hpp"
 
 namespace lfric::physics {
 

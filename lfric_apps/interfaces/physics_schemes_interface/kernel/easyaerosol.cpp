@@ -1,7 +1,7 @@
 // easyaerosol_{aer,sw,lw}_kernel_mod: the EasyAerosol climatology's optical properties as the last aerosol mode of the
 // radiation (aerosol mode index n_radaer_mode + 1 of each band).
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 namespace {

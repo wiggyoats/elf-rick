@@ -4,7 +4,7 @@
 // Both l_vg_soil/l_baseflow_corr branches are ported. The "zw_max too small" warning (jules_print only) is omitted.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -1,19 +1,19 @@
 // beta_precip (UM large_scale_precipitation/beta_precip-btprec3c.f90).
-#include "physics/um/beta_precip.hpp"
+#include "science/physics_schemes/um/beta_precip.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/gammaf-lspcon3c.hpp"
-#include "physics/um/lsp_moments.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_psd_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/gammaf-lspcon3c.hpp"
+#include "science/physics_schemes/um/lsp_moments.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_psd_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics {
 

@@ -17,11 +17,11 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/semi_implicit_kernels.hpp"
-#include "apps/gungho_model/smagorinsky_kernels.hpp"
-#include "apps/gungho_model/transport_kernels.hpp"
-#include "apps/simple_diffusion/simple_diffusion.hpp"
-#include "driver/coordinates.hpp"
+#include "applications/gungho_model/semi_implicit_kernels.hpp"
+#include "applications/gungho_model/smagorinsky_kernels.hpp"
+#include "applications/gungho_model/transport_kernels.hpp"
+#include "applications/simple_diffusion/simple_diffusion.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/invoke.hpp"
@@ -29,12 +29,12 @@
 #include "infrastructure/operator.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/quadrature.hpp"
-#include "science/builtins.hpp"
-#include "science/columnwise.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/intergrid.hpp"
-#include "science/kernels.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/columnwise.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/intergrid.hpp"
+#include "components/science/kernels.hpp"
+#include "components/science/operators.hpp"
 
 using namespace lfric;
 using Catch::Matchers::ContainsSubstring;
@@ -1165,7 +1165,7 @@ TEST_CASE("Kernels called directly on one column with hand-built accessors") {
 }
 
 // ============================================================================
-// Operators and quadrature (science/fem_kernels.hpp)
+// Operators and quadrature (components/science/fem_kernels.hpp)
 // ============================================================================
 
 namespace {

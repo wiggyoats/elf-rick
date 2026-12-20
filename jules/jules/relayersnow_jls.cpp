@@ -1,12 +1,12 @@
 // relayersnow (JULES jules/science/snow/relayersnow_mod.f90).
-#include "physics/jules/relayersnow_jls.hpp"
+#include "jules/relayersnow_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/jules/layersnow_jls.hpp"
-#include "physics/jules/modules/jules_albedo_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/layersnow_jls.hpp"
+#include "jules/modules/jules_albedo_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -23,9 +23,9 @@ void relayersnow(int land_pts, int surft_pts, V1<int> surft_index, V1<double> rg
   using jules_snow_mod::nsmax;
   using jules_snow_mod::r0;
   using jules_snow_mod::rho_snow_fresh;
-  using water_constants_mod::hcapi;
-  using water_constants_mod::hcapw;
-  using water_constants_mod::tm;
+  using jules_host::water_constants_mod::hcapi;
+  using jules_host::water_constants_mod::hcapw;
+  using jules_host::water_constants_mod::tm;
   constexpr double thin_snow_limit = 1.0e-6;
 
   if (i_relayer_opt != ip_relayer_linear && i_relayer_opt != ip_relayer_rgrain_inv)

@@ -1,34 +1,34 @@
 // bdy_expl2 (UM boundary_layer/bdy_expl2.f90), ported for the lfric_atm BOMEX configuration
 // (Kprof non-local scheme, dyn_diag zi_l_cu, interp_local cf_dbdz, no Smagorinsky blending, formdrag
 // not explicit stress, PC2 cloud with bimodal initiation, rh_crit_opt tke). Other options throw.
-#include "physics/um/bdy_expl2.hpp"
+#include "science/physics_schemes/um/bdy_expl2.hpp"
 
 #include <cfloat>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/btq_int.hpp"
-#include "physics/um/ex_coef.hpp"
-#include "physics/um/ex_flux_tq.hpp"
-#include "physics/um/kmkh.hpp"
-#include "physics/um/kmkhz_9c.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/modules/turb_diff_mod.hpp"
-#include "physics/um/modules/mixing_config_mod.hpp"
-#include "physics/um/modules/cderived_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/btq_int.hpp"
+#include "science/physics_schemes/um/ex_coef.hpp"
+#include "science/physics_schemes/um/ex_flux_tq.hpp"
+#include "science/physics_schemes/um/kmkh.hpp"
+#include "science/physics_schemes/um/kmkhz_9c.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/modules/turb_diff_mod.hpp"
+#include "science/physics_schemes/um/modules/mixing_config_mod.hpp"
+#include "science/physics_schemes/um/modules/cderived_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
 
 namespace lfric::physics {
 

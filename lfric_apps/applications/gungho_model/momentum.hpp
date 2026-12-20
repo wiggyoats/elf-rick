@@ -1,7 +1,7 @@
 // The momentum terms of the vector-invariant semi-implicit formulation.
 #pragma once
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

@@ -13,7 +13,7 @@
 // pft_sparm / nvg_sparm are exposed too (pft_sparm: the Fortran per-tile column arguments).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

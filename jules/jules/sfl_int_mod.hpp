@@ -2,8 +2,8 @@
 // 10 m wind and 1.5 m screen level diagnostics.
 #pragma once
 
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

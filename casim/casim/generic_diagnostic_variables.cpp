@@ -1,8 +1,8 @@
 // generic_diagnostic_variables (casim/generic_diagnostic_variables.f90): allocate/deallocate_diagnostic_space.
 // Generated from the Fortran by a script. Every array is filled as the Fortran does (zero, ref_lim for the
 // dbz_* arrays, .false. for mphys_pts).
-#include "physics/casim/generic_diagnostic_variables.hpp"
-#include "physics/casim/casim_reflec_mod.hpp"
+#include "casim/generic_diagnostic_variables.hpp"
+#include "casim/casim_reflec_mod.hpp"
 
 namespace lfric::physics::casim {
 

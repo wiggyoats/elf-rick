@@ -7,7 +7,7 @@
 // stf_slow_runoff; qbase only when l_top (the Fortran leaves them otherwise untouched).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

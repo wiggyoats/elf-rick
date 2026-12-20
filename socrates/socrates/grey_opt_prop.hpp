@@ -3,10 +3,10 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_out.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_out.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

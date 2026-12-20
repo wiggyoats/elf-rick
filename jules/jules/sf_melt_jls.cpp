@@ -1,17 +1,17 @@
 // sf_melt (JULES jules/science/surface/sf_melt_jls.f90).
-#include "physics/jules/sf_melt_jls.hpp"
+#include "jules/sf_melt_jls.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -21,11 +21,11 @@ void sf_melt(int points, V1<int> pts_index, V1<int> surft_index, int surft_pts, 
              V2<double> fqw_1, V2<double> ftl_1, V1<double> fqw_surft, V1<double> ftl_surft,
              V1<double> tstar_surft, V1<double> snow_surft, V1<double> snowdepth, V1<double> melt_surft,
              V1<double> snowinc_surft) {
-  using planet_constants_mod::cp;
-  using water_constants_mod::lc;
-  using water_constants_mod::lf;
-  using water_constants_mod::rho_water;
-  using water_constants_mod::tm;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::water_constants_mod::lc;
+  using jules_host::water_constants_mod::lf;
+  using jules_host::water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::tm;
   (void)fracs;
   const int t_i_length = theta_field_sizes::t_i_length;
   if (jules_science_fixes_mod::i_fix_neg_snow != jules_science_fixes_mod::ip_fix_neg_snow_none)

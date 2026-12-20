@@ -6,7 +6,7 @@
 #include <string>
 
 #include "infrastructure/namelist.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
 
 namespace lfric::physics::mphys_inputs_mod {
 

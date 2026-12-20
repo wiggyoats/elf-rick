@@ -1,9 +1,9 @@
 // adjust_deposition (adjust_deposition.f90)
-#include "physics/casim/adjust_deposition.hpp"
+#include "casim/adjust_deposition.hpp"
 
-#include "physics/casim/distributions.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/process_routines.hpp"
+#include "casim/distributions.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/process_routines.hpp"
 
 namespace lfric::physics::casim {
 

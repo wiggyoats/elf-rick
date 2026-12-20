@@ -1,7 +1,7 @@
 // parcel_ascent (UM convection/parcel_ascent_5a.f90): undilute parcel ascent.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

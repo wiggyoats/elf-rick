@@ -1,20 +1,20 @@
 // spectral_gwd_kernel_mod: USSP spectral gravity-wave drag, ported from spectral_gwd_kernel_mod.f90
-#include "physics/kernels/spectral_gwd.hpp"
+#include "interfaces/physics_schemes_interface/kernel/spectral_gwd.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/column_chunks.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/gw_ussp_mod.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/g_wave_input_mod.hpp"
-#include "physics/um/modules/gw_ussp_params_mod.hpp"
-#include "physics/um/modules/level_heights_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/gw_ussp_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/g_wave_input_mod.hpp"
+#include "science/physics_schemes/um/modules/gw_ussp_params_mod.hpp"
+#include "science/physics_schemes/um/modules/level_heights_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
 
 namespace lfric::physics {
 
@@ -127,7 +127,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     return r.get(name).count() == 1 ? nullptr : r.r8(name);
   };
   // The columns are independent and gw_ussp keeps no shared state (it takes its horizontal extent from its
-  // arguments), so chunks of columns run in parallel (physics/column_chunks.hpp).
+  // arguments), so chunks of columns run in parallel (support/column_chunks.hpp).
   const int ndf_w3 = r.i4s("ndf_w3"), ndf_wth = r.i4s("ndf_wtheta"), ndf_2d = r.i4s("ndf_ads1_totalppn");
   for_column_chunks("spectral_gwd_chunks", seg_len, [&](const int first, const int n) {
     spectral_gwd_code(nlayers, n, r.r8("du_spectral_gwd_data"), r.r8("dv_spectral_gwd_data"),

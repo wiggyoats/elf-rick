@@ -4,7 +4,7 @@
 // unchanged for model_type = mt_lfric, and none is requested).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

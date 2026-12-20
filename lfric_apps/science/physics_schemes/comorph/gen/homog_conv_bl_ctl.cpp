@@ -1,19 +1,19 @@
 // homog_conv_bl_ctl (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/homog_conv_bl_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/homog_conv_bl_ctl.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/parcel_type_mod.hpp"
-#include "physics/comorph/gen/homog_conv_bl.hpp"
-#include "physics/comorph/gen/set_l_within_bl.hpp"
-#include "physics/comorph/gen/res_source_type_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/parcel_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/homog_conv_bl.hpp"
+#include "science/physics_schemes/comorph/gen/set_l_within_bl.hpp"
+#include "science/physics_schemes/comorph/gen/res_source_type_mod.hpp"
 
 namespace lfric::physics::cm {
 

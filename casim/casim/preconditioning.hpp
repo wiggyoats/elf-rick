@@ -1,6 +1,6 @@
 // Port of casim/preconditioning.f90 (module preconditioning).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

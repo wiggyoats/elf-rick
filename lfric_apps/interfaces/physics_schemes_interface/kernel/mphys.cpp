@@ -6,34 +6,34 @@
 //
 // Ported: UM microphysics with graupel_scheme 'none' or 'modified', prognostic rain, the prognostic
 // precipitation fraction, the prognostic murk (scavenged by the precipitation), no diagnostic output fields.
-#include "physics/kernels/mphys.hpp"
+#include "interfaces/physics_schemes_interface/kernel/mphys.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
-#include "physics/column_chunks.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/ls_ppn.hpp"
-#include "physics/um/lsp_froude_moist.hpp"
-#include "physics/um/lspcon-lspcon3c.hpp"
-#include "physics/um/modules/cderived_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/fsd_parameters_mod.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_bypass_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_diags_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/murk_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/rad_input_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/tuning_segments_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/ls_ppn.hpp"
+#include "science/physics_schemes/um/lsp_froude_moist.hpp"
+#include "science/physics_schemes/um/lspcon-lspcon3c.hpp"
+#include "science/physics_schemes/um/modules/cderived_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/fsd_parameters_mod.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_bypass_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_diags_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/murk_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/rad_input_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
 
 namespace lfric::physics {
 
@@ -367,7 +367,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     lspcon();
     lsprec_mod::lsprec_set_reals();
   }
-  // The columns are independent, so the chunks of columns run in parallel (physics/column_chunks.hpp); the
+  // The columns are independent, so the chunks of columns run in parallel (support/column_chunks.hpp); the
   // Fortran threads the column loops and the ls_ppnc segments inside instead. (With random parameters ls_ppn
   // would set the constants on every call: then there is one chunk.)
   for_column_chunks("mphys_chunks", seg_len, [&](const int first, const int n) {

@@ -1,17 +1,17 @@
 // ex_coef (UM boundary_layer/ex_coef.f90), ported for the lfric_atm BOMEX
 // configuration (Kprof, no stochastic physics, no Smagorinsky blending).
-#include "physics/um/ex_coef.hpp"
+#include "science/physics_schemes/um/ex_coef.hpp"
 
 #include <cfloat>
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/modules/turb_diff_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/modules/turb_diff_mod.hpp"
 
 namespace lfric::physics {
 

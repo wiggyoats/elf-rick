@@ -1,4 +1,4 @@
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,8 +9,8 @@
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/reference_element.hpp"
-#include "science/idealised.hpp"
-#include "science/kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/kernels.hpp"
 
 namespace lfric {
 
@@ -268,7 +268,7 @@ void assign_coordinate_lonlatz(const int nlayers, const int ndf, const FunctionS
           for (int a = 0; a < 3; ++a) v_xyz[a] = w[a];
         }
         r_def v_lon, v_lat, v_r;
-        idealised::xyz2llr(v_xyz[0], v_xyz[1], v_xyz[2], v_lon, v_lat, v_r);
+        coords::xyz2llr(v_xyz[0], v_xyz[1], v_xyz[2], v_lon, v_lat, v_r);
         longitude = longitude + interp_weight * v_lon;
         latitude = latitude + interp_weight * v_lat;
         radius = radius + interp_weight * v_r;

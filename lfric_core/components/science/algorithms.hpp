@@ -13,10 +13,10 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/field.hpp"
-#include "infrastructure/fortran_format.hpp"
-#include "infrastructure/gfortran_random.hpp"
+#include "support/fortran_format.hpp"
+#include "support/gfortran_random.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
+#include "components/science/builtins.hpp"
 
 namespace lfric {
 

@@ -1,8 +1,8 @@
 // module lognormal_funcs (lognormal_funcs.f90)
-#include "physics/casim/lognormal_funcs.hpp"
+#include "casim/lognormal_funcs.hpp"
 
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

@@ -1,13 +1,13 @@
 // prsc_opt_prop (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/prsc_opt_prop.hpp"
+#include "socrates/prsc_opt_prop.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/prsc_gather_spline.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/prsc_gather_spline.hpp"
 
 namespace lfric::physics {
 

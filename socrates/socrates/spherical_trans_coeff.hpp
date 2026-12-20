@@ -3,9 +3,9 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

@@ -1,7 +1,7 @@
 // module gauss_casim_micro (gauss_4A_func.f90). Optional dummies are pointers.
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim::gauss_casim_micro {
 

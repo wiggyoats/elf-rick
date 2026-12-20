@@ -1,15 +1,15 @@
 // gauss_angle (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/gauss_angle.hpp"
+#include "socrates/gauss_angle.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/modules/gaussian_weight_pcf.hpp"
-#include "physics/socrates/monochromatic_ir_radiance.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/modules/gaussian_weight_pcf.hpp"
+#include "socrates/monochromatic_ir_radiance.hpp"
 
 namespace lfric::physics {
 

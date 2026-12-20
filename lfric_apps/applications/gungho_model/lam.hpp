@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

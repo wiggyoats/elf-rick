@@ -6,12 +6,12 @@
 #include <Kokkos_Core.hpp>
 
 #include "infrastructure/constants.hpp"
-#include "infrastructure/device_libm.hpp"
+#include "support/device_libm.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/kernels.hpp"
 
 namespace gungho_model::dumpk {
 

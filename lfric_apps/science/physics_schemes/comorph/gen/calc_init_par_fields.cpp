@@ -1,18 +1,18 @@
 // calc_init_par_fields (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/calc_init_par_fields.hpp"
+#include "science/physics_schemes/comorph/gen/calc_init_par_fields.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/subregion_mod.hpp"
-#include "physics/comorph/modules/fields_type_mod.hpp"
-#include "physics/comorph/gen/set_qsat.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/subregion_mod.hpp"
+#include "science/physics_schemes/comorph/modules/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/set_qsat.hpp"
 
 namespace lfric::physics::cm {
 

@@ -13,7 +13,7 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/parallel.hpp"
-#include "io/output.hpp"
+#include "components/lfric-xios/output.hpp"
 
 namespace lfric::io {
 

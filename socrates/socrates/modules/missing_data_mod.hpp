@@ -2,7 +2,7 @@
 // values set at run time are assigned in init functions below).
 #pragma once
 
-#include "physics/socrates/frt.hpp"
+#include "socrates/frt.hpp"
 
 #include <stdexcept>
 #include <string>

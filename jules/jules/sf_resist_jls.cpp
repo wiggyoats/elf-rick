@@ -1,16 +1,16 @@
 // sf_resist (JULES jules/science/surface/sf_resist_jls.f90).
-#include "physics/jules/sf_resist_jls.hpp"
+#include "jules/sf_resist_jls.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -32,8 +32,8 @@ void sf_resist(int /*land_pts*/, int surft_pts, V1<int> land_index, V1<int> surf
   using jules_snow_mod::frac_snow_subl_melt;
   using jules_snow_mod::maskd;
   using jules_surface_mod::l_aggregate;
-  using water_constants_mod::rho_ice;
-  using water_constants_mod::tm;
+  using jules_host::water_constants_mod::rho_ice;
+  using jules_host::water_constants_mod::tm;
   constexpr double epsilon0 = std::numeric_limits<double>::epsilon();  // EPSILON(0.0)
   const int t_i_length = theta_field_sizes::t_i_length;
   if (l_soil_evap_irrig_separate) throw std::runtime_error("sf_resist: l_soil_evap_irrig_separate not ported");

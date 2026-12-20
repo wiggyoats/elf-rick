@@ -1,19 +1,19 @@
 // Kernels of the nonlinear dynamical core: ports of gungho's core_dynamics
 // kernels (geopotential, Coriolis, hydrostatic term and the Exner pressure
 // diagnosed from the equation of state), each a functor with the Fortran's
-// metadata, run by psy::invoke from the ops:: functions of science/dynamics.hpp.
+// metadata, run by psy::invoke from the ops:: functions of science/gungho/dynamics.hpp.
 // Basis arrays are indexed (component, df, point) with point = qp_h + qp_v * nqp_h.
 // All in 64 bits.
 #pragma once
 
 #include <Kokkos_Core.hpp>
-#include "infrastructure/device_libm.hpp"
+#include "support/device_libm.hpp"
 
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/idealised.hpp"
-#include "science/kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/kernels.hpp"
 
 namespace lfric::kernels {
 

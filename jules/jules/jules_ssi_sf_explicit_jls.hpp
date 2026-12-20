@@ -2,8 +2,8 @@
 // fluxes over sea and sea ice (single sea-ice category, no water tracers).
 #pragma once
 
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -8,7 +8,7 @@
 
 #include <array>
 
-#include "apps/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/ffsl.hpp"
 
 using lfric::r_def;
 

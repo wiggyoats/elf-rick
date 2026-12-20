@@ -11,19 +11,19 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/column_physics.hpp"
-#include "apps/gungho_model/column_physics_kernels.hpp"
-#include "apps/gungho_model/gungho_model_kernels.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/semi_implicit_kernels.hpp"
-#include "science/kernels.hpp"
-#include "science/dynamics.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/column_physics_kernels.hpp"
+#include "applications/gungho_model/gungho_model_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/semi_implicit_kernels.hpp"
+#include "components/science/kernels.hpp"
+#include "science/gungho/dynamics.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/mass_matrix_solver.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/mass_matrix_solver.hpp"
+#include "components/science/operators.hpp"
 #include "infrastructure/parallel.hpp"
 
 namespace gungho_model {

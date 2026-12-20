@@ -1,8 +1,8 @@
 // See ffsl.hpp.
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/lam.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "apps/gungho_model/physics.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/lam.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,20 +15,20 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/ffsl_horizontal_kernels.hpp"
-#include "apps/gungho_model/field_stats_kernels.hpp"
-#include "apps/gungho_model/ffsl_kernels.hpp"
-#include "apps/gungho_model/height_continuous_kernel.hpp"
+#include "applications/gungho_model/ffsl_horizontal_kernels.hpp"
+#include "applications/gungho_model/field_stats_kernels.hpp"
+#include "applications/gungho_model/ffsl_kernels.hpp"
+#include "applications/gungho_model/height_continuous_kernel.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
-#include "science/mass_matrix_solver.hpp"
-#include "science/idealised.hpp"
-#include "science/kernels.hpp"
-#include "science/operators.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/mass_matrix_solver.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/kernels.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

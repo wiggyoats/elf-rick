@@ -1,7 +1,7 @@
 // ex_flux_uv (UM boundary_layer/ex_flux_uv.f90): explicit stress profile.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -2,8 +2,8 @@
 // update of the grid-box surface fluxes (calls im_sf_pt2).
 #pragma once
 
-#include "physics/jules/land_state.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/land_state.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

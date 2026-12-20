@@ -1,7 +1,7 @@
 // module gauss_casim_micro (gauss_4A_func.f90)
-#include "physics/casim/gauss_4A_func.hpp"
+#include "casim/gauss_4A_func.hpp"
 
-#include "physics/casim/mphys_switches.hpp"
+#include "casim/mphys_switches.hpp"
 
 namespace lfric::physics::casim {
 

@@ -1,6 +1,6 @@
 // mphys_air_density (UM large_scale_precipitation/mphys_air_density_mod.f90).
 // Ported: l_mphys_nonshallow, not l_vol_interp_rho (the LFRic settings).
-#include "physics/um/mphys_air_density_mod.hpp"
+#include "science/physics_schemes/um/mphys_air_density_mod.hpp"
 
 #include <stdexcept>
 

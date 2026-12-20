@@ -1,15 +1,15 @@
 // visbty (UM atmosphere_service/visbty.f90) and vistoqt (atmosphere_service/vistoqt.f90).
-#include "physics/um/visbty.hpp"
+#include "science/physics_schemes/um/visbty.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/visbty_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/visbty_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

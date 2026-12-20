@@ -3,13 +3,13 @@
 
 #include <string>
 
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics::hoc {
 
 }  // namespace lfric::physics::hoc
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
 namespace lfric::physics::hoc {
 using array_dims = ::lfric::physics::atm_fields_bounds_mod::array_dims;  // hand
 struct strnewbldiag;

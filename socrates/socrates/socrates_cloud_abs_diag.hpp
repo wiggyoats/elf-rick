@@ -3,12 +3,12 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_cld.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_cld.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

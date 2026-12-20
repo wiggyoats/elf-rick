@@ -1,23 +1,23 @@
 // hydrol (JULES jules/science/soil/hydrol_jls_mod.f90). See the header for what is ported / dropped / thrown.
-#include "physics/jules/hydrol_jls.hpp"
+#include "jules/hydrol_jls.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/calc_baseflow_jules_jls.hpp"
-#include "physics/jules/ice_htc_jls.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
-#include "physics/jules/modules/jules_soil_biogeochem_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/soil_htc_jls.hpp"
-#include "physics/jules/soil_hyd_jls.hpp"
-#include "physics/jules/soil_hyd_wt_jls.hpp"
-#include "physics/jules/soilmc_jls.hpp"
-#include "physics/jules/surf_hyd_jls.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/calc_baseflow_jules_jls.hpp"
+#include "jules/ice_htc_jls.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
+#include "jules/modules/jules_soil_biogeochem_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/soil_htc_jls.hpp"
+#include "jules/soil_hyd_jls.hpp"
+#include "jules/soil_hyd_wt_jls.hpp"
+#include "jules/soilmc_jls.hpp"
+#include "jules/surf_hyd_jls.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -69,7 +69,7 @@ void hydrol(int land_pts, int soil_pts, int lice_pts, int sm_levels, int npft, i
   using jules_hydrology_mod::ti_max;
   using jules_hydrology_mod::zw_max;
   using namespace jules_soil_biogeochem_mod;
-  using water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::rho_water;
   (void)npft;
   (void)l_lice_surft;
   (void)hcon_soilt;

@@ -3,10 +3,10 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/socrates_def_diag.hpp"
-#include "physics/socrates/def_mcica.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/socrates_def_diag.hpp"
+#include "socrates/def_mcica.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

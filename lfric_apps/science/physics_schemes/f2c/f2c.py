@@ -1177,7 +1177,7 @@ def write_kernel(outdir, byfile, g):
     extra = ''.join('#include "physics/um/modules/%s.hpp"\n' % m for m in ('planet_constants_mod', 'cv_run_mod', 'cv_dependent_switch_mod',
                     'jules_control_init_mod', 'jules_surface_mod', 'mixing_config_mod', 'timestepping_config_mod',
                     'microphysics_config_mod', 'timestep_mod', 'nlsizes_namelist_mod', 'tuning_segments_mod', 'cloud_inputs_mod'))
-    src = src.replace('#include "physics/um/conv_gr_kernel_mod.hpp"', '#include "physics/kernels/conv_gr.hpp"\n#include "physics/kcap.hpp"\n' + extra)
+    src = src.replace('#include "physics/um/conv_gr_kernel_mod.hpp"', '#include "interfaces/physics_schemes_interface/kernel/conv_gr.hpp"\n#include "support/kcap.hpp"\n' + extra)
     src = src.replace('conv_gr_code(', 'conv_gr_code(', 1)
     calls = []
     for a, rn in zip(R.args, rec):
@@ -1195,7 +1195,7 @@ def write_kernel(outdir, byfile, g):
     idx = src.rindex('}  // namespace lfric::physics')
     src = src[:idx] + runner + '\n' + src[idx:]
     hdr = open(os.path.join(outdir, 'conv_gr_kernel_mod.hpp')).read()
-    hdr = hdr.replace('physics/um/f2c_rt.hpp', 'physics/um/f2c_rt.hpp')
+    hdr = hdr.replace('support/f2c_rt.hpp', 'support/f2c_rt.hpp')
     with open(os.path.join(kdir, 'conv_gr.cpp'), 'w') as f:
         f.write(src)
     with open(os.path.join(kdir, 'conv_gr.hpp'), 'w') as f:
@@ -1251,7 +1251,7 @@ def main():
     for stem, items in byfile.items():
         with open(os.path.join(outdir, stem + '.cpp'), 'w') as f:
             f.write('// %s (UM convection), ported from the preprocessed Fortran; draft by f2c.py\n' % stem)
-            f.write('#include "physics/um/%s.hpp"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "physics/fortran.hpp"\n#include "physics/um/farray.hpp"\n#include "physics/um/f2c_rt.hpp"\n#include "physics/um/qsat_mod.hpp"\n' % stem + ('#include "physics/um/f2c_dbg.hpp"\n' if DUMP else ''))
+            f.write('#include "physics/um/%s.hpp"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "support/fortran.hpp"\n#include "support/farray.hpp"\n#include "support/f2c_rt.hpp"\n#include "science/physics_schemes/um/qsat_mod.hpp"\n' % stem + ('#include "science/physics_schemes/um/f2c_dbg.hpp"\n' if DUMP else ''))
             mods = collections.OrderedDict()
             for n, g, lines in items:
                 for m, nm in g.used_mods.items():
@@ -1289,7 +1289,7 @@ def main():
                 f.write('\n'.join(lines) + '\n\n')
             f.write('}  // namespace lfric::physics\n')
         with open(os.path.join(outdir, stem + '.hpp'), 'w') as f:
-            f.write('// %s (UM convection)\n#pragma once\n\n#include <string>\n\n#include "physics/um/f2c_rt.hpp"\n\nnamespace lfric::physics {\n\n' % stem)
+            f.write('// %s (UM convection)\n#pragma once\n\n#include <string>\n\n#include "support/f2c_rt.hpp"\n\nnamespace lfric::physics {\n\n' % stem)
             for n, g, lines in items:
                 f.write(g.signature() + ';\n')
             f.write('\n}  // namespace lfric::physics\n')

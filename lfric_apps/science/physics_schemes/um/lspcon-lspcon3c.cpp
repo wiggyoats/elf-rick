@@ -1,25 +1,25 @@
 // lspcon (UM large_scale_precipitation/lspcon-lspcon3c.f90): microphysics constants.
 // Ported: the UM (not CASIM) scheme with the generic ice PSD (l_psd, l_diff_icevt), no crystals
 // (l_crystals), with graupel (modified), no random parameters, no droplet tapering.
-#include "physics/um/lspcon-lspcon3c.hpp"
+#include "science/physics_schemes/um/lspcon-lspcon3c.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/gammaf-lspcon3c.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/lsp_autoc_consts_mod.hpp"
-#include "physics/um/modules/lsp_dif_mod.hpp"
-#include "physics/um/modules/mphys_bypass_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_psd_mod.hpp"
-#include "physics/um/modules/mphys_radar_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/gammaf-lspcon3c.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/lsp_autoc_consts_mod.hpp"
+#include "science/physics_schemes/um/modules/lsp_dif_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_bypass_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_psd_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_radar_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics {
 

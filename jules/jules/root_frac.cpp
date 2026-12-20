@@ -1,11 +1,11 @@
 // root_frac (JULES jules/science/surface/root_frac_jls_mod.f90).
-#include "physics/jules/root_frac.hpp"
+#include "jules/root_frac.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
+#include "support/fortran.hpp"
 
-#include "physics/jules/modules/pftparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
 
 namespace lfric::physics {
 

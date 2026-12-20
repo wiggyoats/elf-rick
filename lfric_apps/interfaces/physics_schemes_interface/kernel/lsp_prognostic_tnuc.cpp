@@ -1,18 +1,18 @@
 // lsp_prognostic_tnuc_kernel_mod with lsp_prognostic_tnuc (large_scale_precipitation/lsp_prognostic_tnuc.f90),
 // l_ukca_dust branch: dust number per m3 = (n_acc_ins + n_cor_ins) * p / (k_B T), and
 // tnuc = thomo + (tnuc_max - thomo) * (atan(5 log10(nd / refdust)) / pi + 1/2). Level 0 is not written.
-#include "physics/kernels/lsp_prognostic_tnuc.hpp"
+#include "interfaces/physics_schemes_interface/kernel/lsp_prognostic_tnuc.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/socrates/modules/science_chemistry_constants_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_ice_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/socrates_interface/modules/science_chemistry_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_ice_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

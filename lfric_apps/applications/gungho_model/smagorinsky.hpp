@@ -4,7 +4,7 @@
 // (smagorinsky_shear_kernel, from map_physics_fields_alg).
 #pragma once
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

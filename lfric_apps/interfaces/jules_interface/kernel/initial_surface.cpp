@@ -1,13 +1,13 @@
 // initial_surface_kernel_mod: set tile fractions/temperatures, LAI, canopy height and LW grey albedo.
-#include "physics/kernels/initial_surface.hpp"
+#include "interfaces/jules_interface/kernel/initial_surface.hpp"
 
-#include "physics/jules/modules/ideal_surface_config_mod.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/kcap.hpp"
+#include "interfaces/jules_interface/modules/ideal_surface_config_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

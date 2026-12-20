@@ -1,10 +1,10 @@
 // lsp_orogwater (UM large_scale_precipitation/lsp_orogwater.f90).
-#include "physics/um/lsp_orogwater.hpp"
+#include "science/physics_schemes/um/lsp_orogwater.hpp"
 
 #include <cmath>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
 
 namespace lfric::physics {
 

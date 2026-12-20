@@ -2,13 +2,13 @@
 //
 // On the host (every build) these call the C library's functions, exactly as before. On a CUDA device they call
 // lfric::glibc_libm (glibc_libm.hpp), a port of glibc 2.43's own algorithms that matches the host libm bit for bit
-// (checked in port/tests/libm). A kernel that uses only these runs on the device; CUDA's own exp, log, pow, sin, cos
+// (checked in lfric_apps tests/libm). A kernel that uses only these runs on the device; CUDA's own exp, log, pow, sin, cos
 // and acos differ from glibc's in the last bits and are never used.
 //
 // Covered: exp, log, log10, pow, sin, cos, tan, asin, acos, atan, atan2 in double, and exp, log, pow, tan in float. Other libm functions (cbrt, tanh, ...) must not
 // be called from device kernels: CUDA's versions would differ from glibc's. Kernels reach maths only through the names in
 // psy (kernel.hpp), which have no cbrt, sinh, cosh, tanh or erf, and the float versions of the unported functions are
-// compile errors here; port/tools/check_device_libm.sh (ctest lint_device_libm) rejects kernel headers that name libm
+// compile errors here; lfric_apps tools/check_device_libm.sh (ctest lint_device_libm) rejects kernel headers that name libm
 // functions directly (Kokkos::tanh, std::erf, ...).
 #pragma once
 
@@ -17,7 +17,7 @@
 #include <type_traits>
 
 #if defined(KOKKOS_ENABLE_CUDA)
-#include "infrastructure/glibc_libm.hpp"
+#include "support/glibc_libm.hpp"
 #endif
 
 namespace lfric::dlibm {

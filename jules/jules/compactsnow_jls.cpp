@@ -1,13 +1,13 @@
 // compactsnow (JULES jules/science/snow/compactsnow_mod.f90).
-#include "physics/jules/compactsnow_jls.hpp"
+#include "jules/compactsnow_jls.hpp"
 
 #include <cmath>
 #include <limits>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -20,9 +20,9 @@ void compactsnow(int land_pts, int surft_pts, double timestep, V1<int> nsnow, V1
   using jules_snow_mod::l_et_metamorph;
   using jules_snow_mod::nsmax;
   using jules_snow_mod::rho_snow_et_crit;
-  using planet_constants_mod::g;
-  using water_constants_mod::rho_ice;
-  using water_constants_mod::tm;
+  using jules_host::planet_constants_mod::g;
+  using jules_host::water_constants_mod::rho_ice;
+  using jules_host::water_constants_mod::tm;
   const double eps = std::numeric_limits<double>::epsilon();
 
   for (int k = 1; k <= surft_pts; ++k) {

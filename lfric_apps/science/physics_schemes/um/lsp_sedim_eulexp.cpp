@@ -1,10 +1,12 @@
 // lsp_sedim_eulexp (UM large_scale_precipitation/lsp_sedim_eulexp.f90).
-#include "physics/um/lsp_sedim_eulexp.hpp"
+#include "science/physics_schemes/um/lsp_sedim_eulexp.hpp"
+
+#include "casim/host/lsp_sedim_eulexp.hpp"  // the declaration CASIM uses must match
 
 #include <cmath>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
 
 namespace lfric::physics {
 

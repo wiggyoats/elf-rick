@@ -1,18 +1,18 @@
 // screen_tq (JULES jules/science/surface/screen_tq_jls.f90), sea points, decoupled_trans diagnostic.
-#include "physics/jules/screen_tq_jls.hpp"
+#include "jules/screen_tq_jls.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/timestep_mod.hpp"
+#include "jules/host/qsat_mod.hpp"
 
 namespace lfric::physics {
 
@@ -23,9 +23,9 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
                bool l_mr_physics, ScreenTqLand* L) {
   using csigma::sbcon;
   using jules_surface_mod::z_obs_tq;
-  using planet_constants_mod::cp;
-  using planet_constants_mod::g;
-  using planet_constants_mod::grcp;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::g;
+  using jules_host::planet_constants_mod::grcp;
   using timestep_mod::timestep;
   (void)nsurft;
   constexpr double rmdi = -32768.0 * 32768.0;

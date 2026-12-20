@@ -1,13 +1,13 @@
 // lsp_froude_moist (UM large_scale_precipitation/lsp_froude_moist.f90).
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/lsp_froude_moist.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/lsp_froude_moist.hpp"
 
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

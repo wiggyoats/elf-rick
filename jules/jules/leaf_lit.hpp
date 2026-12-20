@@ -1,7 +1,7 @@
 // leaf_lit (JULES jules/science/surface/leaf_lit_jls.f90): leaf turnover rate.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

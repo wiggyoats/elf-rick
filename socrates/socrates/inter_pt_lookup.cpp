@@ -1,14 +1,14 @@
 // inter_pt_lookup (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/inter_pt_lookup.hpp"
+#include "socrates/inter_pt_lookup.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/modules/gas_list_pcf.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/modules/gas_list_pcf.hpp"
 
 namespace lfric::physics {
 

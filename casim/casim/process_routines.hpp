@@ -3,8 +3,8 @@
 // A V2 view carries no upper bound for dimension 2, so zero_procs takes it explicitly (see below).
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
 
 namespace lfric::physics::casim::process_routines {
 

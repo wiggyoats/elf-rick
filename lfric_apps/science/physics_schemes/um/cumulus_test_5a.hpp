@@ -1,7 +1,7 @@
 // cumulus_test (UM convection/cumulus_test_5a.f90): tests for cumulus in a diagnosed well-mixed layer.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

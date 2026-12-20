@@ -1,12 +1,12 @@
 // opt_prop_inhom_corr_cairns (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/opt_prop_inhom_corr_cairns.hpp"
+#include "socrates/opt_prop_inhom_corr_cairns.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

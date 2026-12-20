@@ -1,9 +1,9 @@
 // strat_aerosol_kernel_mod (kernel/strat_aerosol_kernel_mod.f90).
-#include "physics/kernels/strat_aerosol.hpp"
+#include "interfaces/physics_schemes_interface/kernel/strat_aerosol.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

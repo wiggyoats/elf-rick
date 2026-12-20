@@ -1,13 +1,13 @@
 // sw_mts_kernel_mod (Fortran lines 120-255). Model-timestep SW fluxes from the
 // radiation-timestep fluxes: copy when radiation is every step, else the "bones"
 // solar-zenith-angle correction; then the level-0 (theta increment) exner scaling.
-#include "physics/kernels/sw_mts.hpp"
+#include "interfaces/socrates_interface/kernel/sw_mts.hpp"
 
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/socrates/bones.hpp"
-#include "physics/socrates/modules/radiation_config_mod_all.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "support/kcap.hpp"
+#include "socrates/bones.hpp"
+#include "interfaces/socrates_interface/modules/radiation_config_mod_all.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
 
 namespace lfric::physics {
 

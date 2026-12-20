@@ -1,15 +1,15 @@
 // calc_contrib_func (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/calc_contrib_func.hpp"
+#include "socrates/calc_contrib_func.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/modules/diffusivity_factor.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/modules/diffusivity_factor.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

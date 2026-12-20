@@ -1,16 +1,16 @@
 // um_physics_init_mod.f90, the glomap_mode climatology / dust_and_clim / radaer_test branch.
-#include "physics/ukca/glomap_clim_init.hpp"
+#include "interfaces/physics_schemes_interface/ukca/glomap_clim_init.hpp"
 
 #include <stdexcept>
 #include <string>
 
-#include "physics/jules/modules/c_rmol_mod.hpp"
-#include "physics/socrates/modules/science_chemistry_constants_mod.hpp"
-#include "physics/ukca/gen/glomap_clim_mode_setup_interface_mod.hpp"
-#include "physics/ukca/gen/ukca_constants_setup_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/modules/c_rmol_mod.hpp"
+#include "interfaces/socrates_interface/modules/science_chemistry_constants_mod.hpp"
+#include "ukca/gen/glomap_clim_mode_setup_interface_mod.hpp"
+#include "ukca/gen/ukca_constants_setup_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics::uk {
 

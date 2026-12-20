@@ -1,6 +1,6 @@
 #pragma once
 
-#include "physics/socrates/illumination/def_orbit.hpp"
+#include "socrates/illumination/def_orbit.hpp"
 
 namespace lfric::physics::socrates {
 

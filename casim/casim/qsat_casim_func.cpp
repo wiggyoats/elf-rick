@@ -1,5 +1,5 @@
 // module qsat_funs (qsat_casim_func.f90)
-#include "physics/casim/qsat_casim_func.hpp"
+#include "casim/qsat_casim_func.hpp"
 
 namespace lfric::physics::casim {
 

@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

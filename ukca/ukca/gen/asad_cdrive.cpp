@@ -1,27 +1,27 @@
 // asad_cdrive (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/asad_cdrive.hpp"
+#include "ukca/gen/asad_cdrive.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/asad_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/gen/asad_totnud.hpp"
-#include "physics/ukca/gen/asad_bimol.hpp"
-#include "physics/ukca/gen/asad_trimol.hpp"
-#include "physics/ukca/gen/asad_hetero.hpp"
-#include "physics/ukca/gen/ukca_wetdep.hpp"
-#include "physics/ukca/gen/ukca_drydep.hpp"
-#include "physics/ukca/gen/ukca_photol.hpp"
-#include "physics/ukca/gen/ukca_hetero_mod.hpp"
-#include "physics/ukca/gen/asad_ftoy.hpp"
-#include "physics/ukca/gen/asad_diffun.hpp"
-#include "physics/ukca/gen/asad_spmjpdriv.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/asad_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/gen/asad_totnud.hpp"
+#include "ukca/gen/asad_bimol.hpp"
+#include "ukca/gen/asad_trimol.hpp"
+#include "ukca/gen/asad_hetero.hpp"
+#include "ukca/gen/ukca_wetdep.hpp"
+#include "ukca/gen/ukca_drydep.hpp"
+#include "ukca/gen/ukca_photol.hpp"
+#include "ukca/gen/ukca_hetero_mod.hpp"
+#include "ukca/gen/asad_ftoy.hpp"
+#include "ukca/gen/asad_diffun.hpp"
+#include "ukca/gen/asad_spmjpdriv.hpp"
 
 namespace lfric::physics::uk {
 

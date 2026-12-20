@@ -1,23 +1,23 @@
 // ukca_radaer_band_average (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_radaer_band_average.hpp"
+#include "ukca/gen/ukca_radaer_band_average.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/ukca/modules/ukca_radaer_lut.hpp"
-#include "physics/ukca/modules/ukca_radaer_precalc.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
-#include "physics/ukca/modules/ukca_radaer_struct_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
-#include "physics/ukca/gen/ukca_radaer_ri_calc_mod.hpp"
-#include "physics/ukca/gen/ukca_radaer_lut_in.hpp"
-#include "physics/ukca/gen/ukca_radaer_lut_in.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/host/conversions_mod.hpp"
+#include "ukca/modules/ukca_radaer_lut.hpp"
+#include "ukca/modules/ukca_radaer_precalc.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
+#include "ukca/modules/ukca_radaer_struct_mod.hpp"
+#include "ukca/host/ukca_option_mod.hpp"
+#include "ukca/gen/ukca_radaer_ri_calc_mod.hpp"
+#include "ukca/gen/ukca_radaer_lut_in.hpp"
+#include "ukca/gen/ukca_radaer_lut_in.hpp"
 
 namespace lfric::physics::uk {
 

@@ -1,18 +1,18 @@
 // pc2_homog_plus_turb_mod (UM), bit for bit.
-#include "physics/um/pc2_homog_plus_turb.hpp"
+#include "science/physics_schemes/um/pc2_homog_plus_turb.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/science_fixes_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/pc2_total_cf.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/science_fixes_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_total_cf.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

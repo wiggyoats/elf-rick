@@ -1,10 +1,10 @@
 // initial_snow_kernel_mod: set the snow state from the ideal_surface namelist.
-#include "physics/kernels/initial_snow.hpp"
+#include "interfaces/jules_interface/kernel/initial_snow.hpp"
 
-#include "physics/jules/modules/ideal_surface_config_mod.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/kcap.hpp"
+#include "interfaces/jules_interface/modules/ideal_surface_config_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

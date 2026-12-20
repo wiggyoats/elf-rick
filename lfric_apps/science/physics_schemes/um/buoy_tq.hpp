@@ -1,7 +1,7 @@
 // buoy_tq (UM boundary_layer/buoy_tq.f90, the 64-bit version): buoyancy parameters.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

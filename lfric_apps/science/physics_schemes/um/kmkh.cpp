@@ -1,11 +1,11 @@
 // kmkh (UM boundary_layer/kmkh.f90), ported for the lfric_atm BOMEX
 // configuration (Keep_Ri_FA = except_disc_inv; model_type is lfric).
-#include "physics/um/kmkh.hpp"
+#include "science/physics_schemes/um/kmkh.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 
 namespace lfric::physics {
 

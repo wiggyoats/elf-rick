@@ -1,6 +1,6 @@
 // Port of CASIM which_mode_to_use.f90 (module which_mode_to_use).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

@@ -1,10 +1,10 @@
 // tilepts (JULES jules/control/shared/tilepts_jls.f90).
-#include "physics/jules/tilepts_jls.hpp"
+#include "jules/tilepts_jls.hpp"
 
 #include <algorithm>
 
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
 
 namespace lfric::physics {
 

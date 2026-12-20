@@ -1,19 +1,19 @@
-#include "apps/gravity_wave/gravity_wave.hpp"
+#include "applications/gravity_wave/gravity_wave.hpp"
 
 #include <cstdio>
 
 #include <cmath>
 #include <stdexcept>
 
-#include "apps/gravity_wave/gravity_wave_kernels.hpp"
+#include "applications/gravity_wave/gravity_wave_kernels.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
-#include "science/columnwise.hpp"
-#include "science/intergrid.hpp"
-#include "science/mass_matrix_solver.hpp"
-#include "science/operators.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/columnwise.hpp"
+#include "components/science/intergrid.hpp"
+#include "components/science/mass_matrix_solver.hpp"
+#include "components/science/operators.hpp"
 
 namespace gravity_wave {
 

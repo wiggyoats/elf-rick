@@ -1,12 +1,12 @@
 // canopysnow (JULES jules/science/snow/canopysnow_mod.f90).
-#include "physics/jules/canopysnow_jls.hpp"
+#include "jules/canopysnow_jls.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
 
 namespace lfric::physics {
 

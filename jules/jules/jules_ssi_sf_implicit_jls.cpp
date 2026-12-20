@@ -1,19 +1,19 @@
 // jules_ssi_sf_implicit (JULES jules/science/surface/jules_ssi_sf_implicit.jls.f90).
-#include "physics/jules/jules_ssi_sf_implicit_jls.hpp"
+#include "jules/jules_ssi_sf_implicit_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/sf_melt_jls.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/sice_htf_jls.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/sf_melt_jls.hpp"
+#include "jules/host/timestep_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/sice_htf_jls.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -30,12 +30,12 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
                            V3<double> rhokh_sice, V2<double> fqw_1, V2<double> ftl_1, V3<double> dtstar_sice,
                            V1<int> ssi_index, V1<int> sice_index, V2<int> sice_index_ncat, V2<double> fssi_ij,
                            V1<double> sice_frac, V2<double> sice_frac_ncat, V2<double> dtstar_sea) {
-  using planet_constants_mod::cp;
-  using water_constants_mod::tfs;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::water_constants_mod::tfs;
   using csigma::sbcon;
   using jules_sea_seaice_mod::emis_sice;
-  using planet_constants_mod::ls;
-  using water_constants_mod::lf;
+  using jules_host::planet_constants_mod::ls;
+  using jules_host::water_constants_mod::lf;
   (void)sice_frac;
   const double timestep = timestep_mod::timestep;
   const int t_i_length = theta_field_sizes::t_i_length;

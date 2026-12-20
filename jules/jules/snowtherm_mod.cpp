@@ -1,18 +1,18 @@
 // snowtherm (JULES jules/science/snow/snowtherm_mod.f90).
-#include "physics/jules/snowtherm_mod.hpp"
+#include "jules/snowtherm_mod.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
 void snowtherm(int land_pts, int surft_pts, V1<int> nsnow, V1<int> surft_index, V2<double> ds, V2<double> sice,
                V2<double> sliq, V2<double> csnow, V2<double> ksnow) {
   using namespace jules_snow_mod;
-  using water_constants_mod::hcapi;
-  using water_constants_mod::hcapw;
-  using water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::hcapi;
+  using jules_host::water_constants_mod::hcapw;
+  using jules_host::water_constants_mod::rho_water;
 
   for (int n = 1; n <= nsmax; ++n)
     for (int l = 1; l <= land_pts; ++l) {

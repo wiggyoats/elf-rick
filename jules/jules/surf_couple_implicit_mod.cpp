@@ -1,12 +1,12 @@
 // surf_couple_implicit (JULES jules/control/shared/surf_couple_implicit_mod.f90), lsm_id = jules.
-#include "physics/jules/surf_couple_implicit_mod.hpp"
+#include "jules/surf_couple_implicit_mod.hpp"
 
-#include "physics/jules/jules_griddiag_sf_implicit_jls.hpp"
-#include "physics/jules/jules_grid_update_implicit_jls.hpp"
-#include "physics/jules/jules_land_sf_implicit_jls.hpp"
-#include "physics/jules/jules_ssi_sf_implicit_jls.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/jules_griddiag_sf_implicit_jls.hpp"
+#include "jules/jules_grid_update_implicit_jls.hpp"
+#include "jules/jules_land_sf_implicit_jls.hpp"
+#include "jules/jules_ssi_sf_implicit_jls.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
 
 namespace lfric::physics {
 

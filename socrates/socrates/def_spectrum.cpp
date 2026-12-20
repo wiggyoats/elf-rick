@@ -1,13 +1,13 @@
 // def_spectrum (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/def_spectrum.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/missing_data_mod.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/missing_data_mod.hpp"
 
 namespace lfric::physics {
 

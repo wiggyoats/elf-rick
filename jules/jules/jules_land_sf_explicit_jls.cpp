@@ -1,12 +1,12 @@
 // jules_land_sf_explicit (JULES jules/science/surface/jules_land_sf_explicit_jls.f90), land_pts = 0.
-#include "physics/jules/jules_land_sf_explicit_jls.hpp"
-#include "physics/jules/urbanz0_jls.hpp"
+#include "jules/jules_land_sf_explicit_jls.hpp"
+#include "jules/urbanz0_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
 
 namespace lfric::physics {
 
@@ -56,32 +56,32 @@ bool jules_land_sf_explicit(int land_pts, strnewsfdiag& sf_diag, V2<double> rhok
 #include <cstdio>
 #include <cstdlib>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/calc_air_dens_jls_mod.hpp"
-#include "physics/jules/elevate.hpp"
-#include "physics/jules/fcdch.hpp"
-#include "physics/jules/heat_con_jls_mod.hpp"
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_urban_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/physiol_jls.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/jules/physiol_util.hpp"
-#include "physics/jules/sf_flux_mod.hpp"
-#include "physics/jules/sf_resist_jls.hpp"
-#include "physics/jules/sf_rib.hpp"
-#include "physics/jules/sfl_int_mod.hpp"
-#include "physics/jules/snowtherm_mod.hpp"
-#include "physics/jules/stdev1.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/calc_air_dens_jls_mod.hpp"
+#include "jules/elevate.hpp"
+#include "jules/fcdch.hpp"
+#include "jules/heat_con_jls_mod.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_urban_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/physiol_jls.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/physiol_util.hpp"
+#include "jules/sf_flux_mod.hpp"
+#include "jules/sf_resist_jls.hpp"
+#include "jules/sf_rib.hpp"
+#include "jules/sfl_int_mod.hpp"
+#include "jules/snowtherm_mod.hpp"
+#include "jules/stdev1.hpp"
+#include "jules/host/gen_phys_inputs_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/timestep_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
+#include "jules/host/qsat_mod.hpp"
 
 namespace lfric::physics {
 
@@ -100,13 +100,13 @@ bool jules_land_sf_explicit_land(
     V2<double> vshr_land, V2<double> rhokm_land, V2<double> cdr10m, V2<double> cd_land, V2<double> ch_land,
     V2<double> photosynth_act_rad, V2<double> z_land) {
   using csigma::sbcon;
-  using planet_constants_mod::cp;
-  using planet_constants_mod::c_virtual;
-  using planet_constants_mod::r;
-  using planet_constants_mod::vkman;
-  using water_constants_mod::lc;
-  using planet_constants_mod::ls;
-  using water_constants_mod::tm;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::c_virtual;
+  using jules_host::planet_constants_mod::r;
+  using jules_host::planet_constants_mod::vkman;
+  using jules_host::water_constants_mod::lc;
+  using jules_host::planet_constants_mod::ls;
+  using jules_host::water_constants_mod::tm;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
   const int land_pts = L.land_pts, nsurft = L.nsurft, npft = L.npft, nsmax = L.nsmax;
@@ -184,7 +184,7 @@ bool jules_land_sf_explicit_land(
             const int i = L.land_index(l) - (j - 1) * t_i_length;
             L.gc_surft(l, n) = 0.06 * frpow(L.snow_surft(l, n), 0.6) * frpow(L.catch_snow_surft(l, n), 0.4) * 2.06e-5 *
                                frpow(tm / L.tstar_surft(l, n), 1.75) * (1.79 + 3 * std::sqrt(vshr_land(i, j))) /
-                               (2 * water_constants_mod::rho_ice * fipow(5.0e-4, 2));
+                               (2 * jules_host::water_constants_mod::rho_ice * fipow(5.0e-4, 2));
           }
         }
       }
@@ -266,10 +266,10 @@ bool jules_land_sf_explicit_land(
       if (d_t > 0.05 || d_t < -0.05) {
         L.alpha1(l, n) = (qstar_surft(l, n) - qs1_elev(l, n)) / d_t;
       } else if (t_elev(l, n) > tm) {
-        L.alpha1(l, n) = planet_constants_mod::repsilon * lc * qs1_elev(l, n) * (1.0 + c_virtual * qs1_elev(l, n)) /
+        L.alpha1(l, n) = jules_host::planet_constants_mod::repsilon * lc * qs1_elev(l, n) * (1.0 + c_virtual * qs1_elev(l, n)) /
                          (r * t_elev(l, n) * t_elev(l, n));
       } else {
-        L.alpha1(l, n) = planet_constants_mod::repsilon * ls * qs1_elev(l, n) * (1.0 + c_virtual * qs1_elev(l, n)) /
+        L.alpha1(l, n) = jules_host::planet_constants_mod::repsilon * ls * qs1_elev(l, n) * (1.0 + c_virtual * qs1_elev(l, n)) /
                          (r * t_elev(l, n) * t_elev(l, n));
       }
     }

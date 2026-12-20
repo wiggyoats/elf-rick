@@ -1,22 +1,22 @@
 // soil_htc (JULES jules/science/soil/soil_htc_jls_mod.f90).
-#include "physics/jules/soil_htc_jls.hpp"
+#include "jules/soil_htc_jls.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/gauss_jls.hpp"
-#include "physics/jules/heat_con_jls_mod.hpp"
-#include "physics/jules/land_state.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_soil_biogeochem_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/gauss_jls.hpp"
+#include "jules/heat_con_jls_mod.hpp"
+#include "jules/land_state.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_soil_biogeochem_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/host/conversions_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -26,16 +26,16 @@ void soil_htc(int npnts, int nshyd, int nsurft, int soil_pts, double timestep, V
               V2<double> sathh, V2<double> smcl, V2<double> snowdepth, V1<double> surf_ht_flux,
               V2<double> v_sat, V2<double> w_flux, V2<double> sthf, V2<double> sthu, V2<double> tsoil,
               V2<double> tsoil_deep_gb, int dim_cs1, V3<double> resp_s_soilt) {
-  using conversions_mod::zerodegc;
+  using jules_host::conversions_mod::zerodegc;
   using jules_soil_mod::facur;
   using jules_soil_mod::gamma_t;
   using jules_soil_mod::mmax;
   using jules_soil_mod::tacur;
-  using water_constants_mod::dpsidt;
-  using water_constants_mod::hcapi;
-  using water_constants_mod::hcapw;
-  using water_constants_mod::lf;
-  using water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::dpsidt;
+  using jules_host::water_constants_mod::hcapi;
+  using jules_host::water_constants_mod::hcapw;
+  using jules_host::water_constants_mod::lf;
+  using jules_host::water_constants_mod::rho_water;
   const double snow_hcon = jules_snow_mod::snow_hcon;
   const bool l_flake_model = jules_surface_mod::l_flake_model;
   const int lake = jules_surface_types_mod::lake;

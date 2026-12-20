@@ -1,15 +1,15 @@
 // lsp_nucleation (UM large_scale_precipitation/lsp_nucleation.f90), with prognostic precipitation
 // fraction (l_mcr_precfrac), without heterogeneous freezing of rain (l_het_freezing_rain) and water tracers.
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/lsp_nucleation.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/lsp_nucleation.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
 
 namespace lfric::physics {
 

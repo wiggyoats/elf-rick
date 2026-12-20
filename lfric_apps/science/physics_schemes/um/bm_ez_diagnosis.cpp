@@ -1,15 +1,15 @@
 // bm_ez_diagnosis (UM large_scale_cloud/bm_ez_diagnosis.f90), ported bit for bit.
-#include "physics/um/bm_ez_diagnosis.hpp"
+#include "science/physics_schemes/um/bm_ez_diagnosis.hpp"
 
 #include <cstddef>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

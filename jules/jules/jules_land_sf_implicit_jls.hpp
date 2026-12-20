@@ -6,9 +6,9 @@
 // l_neg_tstar, water tracers and the snow-melt and lh_land diagnostics are not ported: they throw).
 #pragma once
 
-#include "physics/jules/land_state.hpp"
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/land_state.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

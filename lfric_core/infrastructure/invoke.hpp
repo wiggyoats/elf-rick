@@ -1153,7 +1153,7 @@ void put_rule_extras(ExtraData& e, const Q& q) {
 }
 
 // What the algorithm passes after the arguments of an inter-grid kernel: the map from each coarse cell to the fine
-// cells under it (driver/coordinates.hpp's MeshMap).
+// cells under it (components/driver/coordinates.hpp's MeshMap).
 template <class M>
 concept InterGridMap = requires(const M& m) {
   { m.ncpc_x } -> std::convertible_to<int>;

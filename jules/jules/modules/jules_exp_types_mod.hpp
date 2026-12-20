@@ -4,7 +4,7 @@
 // initial value (the *_alloc routines zero them).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

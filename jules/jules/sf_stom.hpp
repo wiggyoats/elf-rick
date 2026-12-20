@@ -10,7 +10,7 @@
 // ilayers etc as in the Fortran; fsun, fapar_sun, fapar_shd are (land_pts, ilayers).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

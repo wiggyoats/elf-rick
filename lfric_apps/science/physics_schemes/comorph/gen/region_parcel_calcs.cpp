@@ -1,31 +1,31 @@
 // region_parcel_calcs (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/region_parcel_calcs.hpp"
+#include "science/physics_schemes/comorph/gen/region_parcel_calcs.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/fields_type_mod.hpp"
-#include "physics/comorph/modules/parcel_type_mod.hpp"
-#include "physics/comorph/modules/grid_type_mod.hpp"
-#include "physics/comorph/modules/subregion_mod.hpp"
-#include "physics/comorph/modules/cloudfracs_type_mod.hpp"
-#include "physics/comorph/modules/sublevs_mod.hpp"
-#include "physics/comorph/modules/parcel_dyn_mod.hpp"
-#include "physics/comorph/gen/set_region_cond_fields.hpp"
-#include "physics/comorph/gen/cmpr_type_mod.hpp"
-#include "physics/comorph/gen/set_cp_tot.hpp"
-#include "physics/comorph/gen/sat_adjust.hpp"
-#include "physics/comorph/gen/calc_virt_temp.hpp"
-#include "physics/comorph/gen/parcel_dyn.hpp"
-#include "physics/comorph/gen/calc_init_mass.hpp"
-#include "physics/comorph/gen/calc_init_par_fields.hpp"
-#include "physics/comorph/gen/check_bad_values.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/parcel_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/grid_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/subregion_mod.hpp"
+#include "science/physics_schemes/comorph/modules/cloudfracs_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/sublevs_mod.hpp"
+#include "science/physics_schemes/comorph/modules/parcel_dyn_mod.hpp"
+#include "science/physics_schemes/comorph/gen/set_region_cond_fields.hpp"
+#include "science/physics_schemes/comorph/gen/cmpr_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/set_cp_tot.hpp"
+#include "science/physics_schemes/comorph/gen/sat_adjust.hpp"
+#include "science/physics_schemes/comorph/gen/calc_virt_temp.hpp"
+#include "science/physics_schemes/comorph/gen/parcel_dyn.hpp"
+#include "science/physics_schemes/comorph/gen/calc_init_mass.hpp"
+#include "science/physics_schemes/comorph/gen/calc_init_par_fields.hpp"
+#include "science/physics_schemes/comorph/gen/check_bad_values.hpp"
 
 namespace lfric::physics::cm {
 

@@ -1,10 +1,10 @@
 // set_soil_alb_components_mod (JULES), ported from set_soil_alb_components.f90
-#include "physics/jules/set_soil_alb_components.hpp"
+#include "jules/set_soil_alb_components.hpp"
 
 #include <limits>
 
-#include "physics/jules/calc_direct_albsoil_mod.hpp"
-#include "physics/jules/modules/jules_radiation_mod.hpp"
+#include "jules/calc_direct_albsoil_mod.hpp"
+#include "jules/modules/jules_radiation_mod.hpp"
 
 namespace lfric::physics {
 

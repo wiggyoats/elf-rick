@@ -1,5 +1,5 @@
 // The time axes of lfric_xios_time_axis_mod: see time_axis.hpp.
-#include "apps/gungho_model/time_axis.hpp"
+#include "applications/gungho_model/time_axis.hpp"
 
 #include <netcdf.h>
 

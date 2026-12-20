@@ -1,9 +1,11 @@
 #!/bin/bash
 # Fails when a kernel header calls a libm function directly (Kokkos::exp, std::tanh, cbrt(...), ...) instead of through
 # psy:: / lfric::dlibm. On a CUDA device CUDA's libm would run, and it differs from glibc's in the last bits; dlibm calls
-# the ported glibc routines (device_libm.hpp). usage: check_device_libm.sh <port/src>
-src="${1:-$(dirname "$0")/../src}"
+# the ported glibc routines (lfric_core's support/device_libm.hpp). Scans the applications and the dynamics (science)
+# of lfric_apps and lfric_core. usage: check_device_libm.sh [<lfric_apps> [<lfric_core>]]
+apps="${1:-$(dirname "$0")/..}"
+core="${2:-$apps/../lfric_core}"
 pat='(Kokkos|std)::(exp|log|log10|log2|pow|sin|cos|tan|asin|acos|atan|atan2|cbrt|sinh|cosh|tanh|erf|erfc|expm1|log1p|exp2|hypot|fmod|asinh|acosh|atanh|lgamma|tgamma)\b|[^:A-Za-z_.>](cbrt|sinh|cosh|tanh|erf|erfc|expm1|log1p|exp2|log2|hypot)\('
-bad=$(grep -rnE "$pat" "$src/apps" "$src/science" --include=*.hpp | grep -vE "^[^:]*:[0-9]+:\s*//")
+bad=$(grep -rnE "$pat" "$apps/applications" "$apps/science/gungho" "$core/applications" "$core/components/science" --include=*.hpp | grep -vE "^[^:]*:[0-9]+:\s*//")
 if [ -n "$bad" ]; then echo "libm called directly in kernel code (use psy:: / lfric::dlibm):"; echo "$bad"; exit 1; fi
 echo "no direct libm calls in kernel headers"

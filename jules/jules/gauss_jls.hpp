@@ -4,7 +4,7 @@
 // All 2-D arrays are (npnts,nlevs), lower bounds 1; x is INTENT(OUT) (only soil points are set).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

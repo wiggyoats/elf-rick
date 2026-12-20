@@ -1,7 +1,7 @@
 // Mirror of type_aerosol (CASIM): the aerosol derived types. The pointer array components are 1-based
 // Column objects (casim_common.hpp): x.N(imode).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

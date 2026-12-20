@@ -1,23 +1,23 @@
 // ls_ppn (UM large_scale_precipitation/ls_ppn.f90).
 // Ported: the LFRic settings (see ls_ppnc): prognostic rain, graupel, the prognostic precipitation
 // fraction, no second ice prognostic, no diagnostics, no water tracers.
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/ls_ppn.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/ls_ppn.hpp"
 
 #include <cfloat>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/lspcon-lspcon3c.hpp"
-#include "physics/um/ls_ppnc.hpp"
-#include "physics/um/lsp_taper_ndrop.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/mphys_air_density_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/lspcon-lspcon3c.hpp"
+#include "science/physics_schemes/um/ls_ppnc.hpp"
+#include "science/physics_schemes/um/lsp_taper_ndrop.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/mphys_air_density_mod.hpp"
 
 namespace lfric::physics {
 

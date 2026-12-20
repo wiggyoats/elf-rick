@@ -1,13 +1,13 @@
 // qsat_mod (UM), the real64 water-only routines.
-#include "physics/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 #include <algorithm>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/qsat_inline.hpp"
-#include "physics/um/modules/qsat_data_real32_mod.hpp"
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_inline.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real32_mod.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics {
 

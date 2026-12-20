@@ -1,15 +1,15 @@
 // parcel_ascent (UM convection/parcel_ascent_5a.f90), undilute ascent, l_mr_physics.
-#include "physics/um/parcel_ascent_5a.hpp"
+#include "science/physics_schemes/um/parcel_ascent_5a.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

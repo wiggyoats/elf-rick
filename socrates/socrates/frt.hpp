@@ -1,4 +1,4 @@
-// Runtime for the SOCRATES routines translated by port/src/physics/f2c/f2c_soc.py:
+// Runtime for the SOCRATES routines translated by f2c_soc.py (lfric_apps science/physics_schemes/f2c):
 // Fortran arrays of any rank with arbitrary lower bounds (Fa: a strided view,
 // what a Fortran dummy argument or pointer is; Fal: an allocatable array that
 // owns its storage) and a few Fortran intrinsics.
@@ -14,9 +14,9 @@
 #include <string>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"  // uninit_value
-#include "physics/um/f2c_rt.hpp"  // lg
+#include "support/fortran.hpp"
+#include "support/farray.hpp"  // uninit_value
+#include "support/f2c_rt.hpp"  // lg
 
 namespace lfric::physics {
 

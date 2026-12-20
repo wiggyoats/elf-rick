@@ -6,9 +6,9 @@
 #include <string>
 
 #include "infrastructure/namelist.hpp"
-#include "physics/hoc/modules/blayer_config_mod.hpp"
-#include "physics/hoc/modules/jules_surface_config_mod.hpp"
-#include "physics/hoc/modules/mym_option_mod.hpp"
+#include "science/physics_schemes/hoc/modules/blayer_config_mod.hpp"
+#include "science/physics_schemes/hoc/modules/jules_surface_config_mod.hpp"
+#include "science/physics_schemes/hoc/modules/mym_option_mod.hpp"
 
 namespace lfric::physics::hoc {
 

@@ -1,6 +1,6 @@
 // Algorithm-level operations on assembled operators and fields. Each function
 // stands for one kernel call inside a PSyclone invoke(): the kernel is a
-// functor in science/fem_kernels.hpp and psy::invoke supplies the loop bounds,
+// functor in components/science/fem_kernels.hpp and psy::invoke supplies the loop bounds,
 // colouring, halo exchanges and dirty marks PSyclone generates for it:
 //   * kernels that add into dofs shared between cells loop over owned cells
 //     and the depth-1 halo, after bringing the fields they read up to date
@@ -14,13 +14,13 @@
 #include <array>
 #include <string>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
 #include "infrastructure/quadrature.hpp"
-#include "science/fem_kernels.hpp"
+#include "components/science/fem_kernels.hpp"
 
 namespace lfric::ops {
 

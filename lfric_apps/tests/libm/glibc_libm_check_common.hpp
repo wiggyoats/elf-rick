@@ -1,7 +1,7 @@
 #pragma once
 // Shared by glibc_libm_check.cpp (host) and glibc_libm_device_check.cu (device).
 // Checks lfric::glibc_libm against the installed libm, bit for bit, on random and edge inputs.
-//   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I port/src/infrastructure glibc_libm_check.cpp -o check
+//   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I lfric_core/support glibc_libm_check.cpp -o check
 //   ./check <function|all> <samples per thread> [threads]
 // Build with -ffp-contract=off so only the explicit fma() calls fuse.
 #include <atomic>

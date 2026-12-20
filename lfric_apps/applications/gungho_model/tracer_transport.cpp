@@ -1,16 +1,16 @@
-#include "apps/gungho_model/tracer_transport.hpp"
+#include "applications/gungho_model/tracer_transport.hpp"
 
 #include <cctype>
 #include <map>
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/atm_fields.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/chemistry_fields.hpp"
-#include "apps/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/chemistry_fields.hpp"
+#include "applications/gungho_model/ffsl.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/builtins.hpp"
+#include "components/science/builtins.hpp"
 
 namespace gungho_model {
 

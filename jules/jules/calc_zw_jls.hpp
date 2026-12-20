@@ -2,7 +2,7 @@
 // Dummy list unchanged: bexp, sathh, smcl, smclsat, v_sat (npnts,nshyd); smclzw, smclsatzw, zw (npnts).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

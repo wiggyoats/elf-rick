@@ -3,10 +3,10 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_spherical_geometry.hpp"
 
 namespace lfric::physics {
 

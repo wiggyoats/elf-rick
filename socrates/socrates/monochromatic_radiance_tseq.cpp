@@ -1,25 +1,25 @@
 // monochromatic_radiance_tseq (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/monochromatic_radiance_tseq.hpp"
+#include "socrates/monochromatic_radiance_tseq.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/copy_clr_full.hpp"
-#include "physics/socrates/two_stream.hpp"
-#include "physics/socrates/calc_actinic_flux_mod.hpp"
-#include "physics/socrates/mcica_column.hpp"
-#include "physics/socrates/mix_column.hpp"
-#include "physics/socrates/triple_column.hpp"
-#include "physics/socrates/calc_flux_ipa.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_cld.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/copy_clr_full.hpp"
+#include "socrates/two_stream.hpp"
+#include "socrates/calc_actinic_flux_mod.hpp"
+#include "socrates/mcica_column.hpp"
+#include "socrates/mix_column.hpp"
+#include "socrates/triple_column.hpp"
+#include "socrates/calc_flux_ipa.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_cld.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

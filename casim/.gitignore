@@ -1,0 +1,4 @@
+# Build directories and Python caches
+build/
+__pycache__/
+*.pyc

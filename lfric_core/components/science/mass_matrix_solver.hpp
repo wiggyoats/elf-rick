@@ -10,10 +10,10 @@
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/operator.hpp"
-#include "science/builtins.hpp"
-#include "science/fem_constants.hpp"
-#include "science/operators.hpp"
-#include "science/solver.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/fem_constants.hpp"
+#include "components/science/operators.hpp"
+#include "components/science/solver.hpp"
 
 namespace lfric {
 

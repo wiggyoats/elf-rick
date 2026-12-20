@@ -3,25 +3,25 @@
 // the probability of visibility below 5 km, and the dew point, over all of the surface, the sea and sea ice, and land.
 // The Fortran's per-column arrays are one element (row_length x rows, element (1,1)), and a diagnostic that was not requested is
 // an empty field: nullptr here.
-#include "physics/kernels/bl_extra_diags.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bl_extra_diags.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/dewpnt_jls.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/beta_precip.hpp"
-#include "physics/um/fog_fr.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/visbty_constants_mod.hpp"
-#include "physics/um/vis_precip.hpp"
-#include "physics/um/visbty.hpp"
+#include "support/fortran.hpp"
+#include "jules/dewpnt_jls.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/beta_precip.hpp"
+#include "science/physics_schemes/um/fog_fr.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/visbty_constants_mod.hpp"
+#include "science/physics_schemes/um/vis_precip.hpp"
+#include "science/physics_schemes/um/visbty.hpp"
 
 namespace lfric::physics {
 

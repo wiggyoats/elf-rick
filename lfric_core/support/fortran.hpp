@@ -8,7 +8,7 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "infrastructure/device_libm.hpp"
+#include "support/device_libm.hpp"
 
 namespace lfric::physics {
 

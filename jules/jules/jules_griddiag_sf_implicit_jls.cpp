@@ -1,17 +1,17 @@
 // jules_griddiag_sf_implicit (JULES jules/science/surface/jules_griddiag_sf_implicit_jls.f90).
-#include "physics/jules/jules_griddiag_sf_implicit_jls.hpp"
+#include "jules/jules_griddiag_sf_implicit_jls.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/screen_tq_jls.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/rad_input_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/screen_tq_jls.hpp"
+#include "jules/host/gen_phys_inputs_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/rad_input_mod.hpp"
 
 namespace lfric::physics {
 
@@ -27,7 +27,7 @@ void jules_griddiag_sf_implicit(int land_pts, int nsurft, int nice_use, V2<doubl
                                 V2<double> rhokh_mix, V2<double> pstar, V2<double> rho1, V2<double> f3_at_p, V2<double> ustargbm,
                                 V2<double> tstar_ssi_old, ScreenTqLand* L, V2<double> emis_surft) {
   using csigma::sbcon;
-  using planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::cp;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
 
   // GBM diagnostic calculations

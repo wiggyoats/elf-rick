@@ -1,13 +1,13 @@
 // radaer_kernel_mod: RADAER's modal optical properties (kernel/radaer_kernel_mod.f90, translated by ukca/f2c into
 // physics/ukca/gen; the look-up tables and the mode set-up are ukca/radaer_init.cpp).
-#include "physics/kcap.hpp"
-#include "physics/socrates/socrates_setup.hpp"
-#include "physics/ukca/gen/radaer_kernel_mod.hpp"
-#include "physics/ukca/modules/socrates_init_mod.hpp"
-#include "physics/ukca/radaer_init.hpp"
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/socrates_interface/socrates_setup.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/socrates_init_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/radaer_init.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

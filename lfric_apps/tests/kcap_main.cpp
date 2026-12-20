@@ -21,9 +21,9 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cderived_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cderived_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
 
 namespace fs = std::filesystem;
 using namespace lfric;

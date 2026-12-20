@@ -1,18 +1,18 @@
 // conv_ll_kernel_mod (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/conv_ll_kernel_mod.hpp"
+#include "science/physics_schemes/um/conv_ll_kernel_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/llcs.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/llcs.hpp"
 
 namespace lfric::physics {
 

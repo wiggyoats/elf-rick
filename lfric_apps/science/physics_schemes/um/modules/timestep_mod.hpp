@@ -5,7 +5,7 @@
 
 namespace lfric::physics::timestep_mod {
 
-inline double timestep = 0.0;
+extern double timestep;  // (host_module_variables.cpp: JULES declares it in its host interface)
 inline double recip_timestep = 0.0;  // um_clock_init_mod: 1 / timestep
 
 inline void init(const lfric::NamelistFile& nml) {

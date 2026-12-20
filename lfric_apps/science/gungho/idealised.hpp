@@ -1,5 +1,4 @@
-// Analytic states for idealised tests: ports of coord_transform_mod's xyz2llr
-// and generate_global_gw_fields_mod (the DCMIP gravity-wave test on the
+// Analytic states for idealised tests: a port of generate_global_gw_fields_mod (the DCMIP gravity-wave test on the
 // sphere), shared by the gravity_wave and gungho_model apps.
 #pragma once
 
@@ -7,30 +6,14 @@
 
 #include <cmath>
 
+#include "components/science/coordinates.hpp"
 #include "infrastructure/constants.hpp"
-#include "infrastructure/device_libm.hpp"
+#include "support/device_libm.hpp"
 
 namespace lfric::idealised {
 
-// Port of xyz2llr: Cartesian position to longitude, latitude and radius.
-KOKKOS_INLINE_FUNCTION void xyz2llr(const r_def x, const r_def y, const r_def z, r_def& longitude, r_def& latitude,
-                                    r_def& radius) {
-  const r_def tol = 10.0e-8;
-  if (x == 0.0) {
-    longitude = y >= 0.0 ? 0.5 * PI : -0.5 * PI;
-  } else {
-    longitude = lfric::dlibm::atan(y / x);
-    if (x < 0.0) longitude = y >= 0.0 ? longitude + PI : longitude - PI;
-  }
-  radius = Kokkos::sqrt(x * x + y * y);
-  if (Kokkos::fabs(radius) < tol) {
-    latitude = z > 0.0 ? 0.5 * PI : -0.5 * PI;
-    longitude = 0.0;
-  } else {
-    latitude = lfric::dlibm::atan(z / radius);
-  }
-  radius = Kokkos::sqrt(x * x + y * y + z * z);
-}
+// xyz2llr (coord_transform_mod) is in lfric_core's components/science/coordinates.hpp.
+using coords::xyz2llr;
 
 // The namelist values the gravity-wave test state depends on.
 struct GravityWaveTest {

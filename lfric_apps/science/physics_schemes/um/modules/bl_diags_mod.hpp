@@ -4,7 +4,7 @@
 // is made, so those diagnostic stores are not ported).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

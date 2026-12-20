@@ -1,15 +1,15 @@
 // pc2_homogeneous_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/pc2_homogeneous.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_homogeneous.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/pc2_homog_plus_turb.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_homog_plus_turb.hpp"
 
 namespace lfric::physics {
 

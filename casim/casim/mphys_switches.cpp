@@ -1,12 +1,12 @@
 // Port of casim/mphys_switches.f90 (routines of module mphys_switches).
-#include "physics/casim/mphys_switches.hpp"
+#include "casim/mphys_switches.hpp"
 
 #include <cmath>
 
-#include "physics/casim/casim_parent.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/process_routines.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/casim_parent.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/process_routines.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

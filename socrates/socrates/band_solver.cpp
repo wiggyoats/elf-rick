@@ -1,12 +1,12 @@
 // band_solver (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/band_solver.hpp"
+#include "socrates/band_solver.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

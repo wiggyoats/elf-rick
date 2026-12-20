@@ -1,8 +1,8 @@
 // set_n_cloud_layer_kernel_mod: the number of cloud layers is the highest cloudy layer.
-#include "physics/kernels/set_n_cloud_layer.hpp"
+#include "interfaces/socrates_interface/kernel/set_n_cloud_layer.hpp"
 
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

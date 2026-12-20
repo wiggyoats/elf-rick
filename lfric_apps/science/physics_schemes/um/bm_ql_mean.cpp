@@ -1,5 +1,5 @@
 // bm_ql_mean (UM large_scale_cloud/bm_ql_mean.f90), ported bit for bit.
-#include "physics/um/bm_ql_mean.hpp"
+#include "science/physics_schemes/um/bm_ql_mean.hpp"
 
 #include <cstddef>
 

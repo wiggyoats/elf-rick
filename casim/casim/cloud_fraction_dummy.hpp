@@ -1,6 +1,6 @@
 // Port of CASIM cloud_fraction_dummy.f90 (module cloud_frac_scheme): dummy cloud fraction scheme.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

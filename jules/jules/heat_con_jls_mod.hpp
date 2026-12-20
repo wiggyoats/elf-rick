@@ -3,7 +3,7 @@
 // hcons(npnts) OUT. All soilhc_method options (1, 2, 3) are ported; LFRic uses 2.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

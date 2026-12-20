@@ -6,7 +6,7 @@
 // Both l_aggregate branches are ported (l_aggregate is constexpr .false.).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

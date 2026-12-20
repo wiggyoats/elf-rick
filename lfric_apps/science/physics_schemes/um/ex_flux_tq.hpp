@@ -1,8 +1,8 @@
 // ex_flux_tq (UM boundary_layer/ex_flux_tq.f90): explicit fluxes of TL and QW.
 #pragma once
 
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/bl_diags_mod.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/bl_diags_mod.hpp"
 
 namespace lfric::physics {
 

@@ -1,18 +1,18 @@
 // mym_length (HoC boundary layer and Smith cloud), ported from the preprocessed Fortran by hoc/f2c/f2c.py
-#include "physics/hoc/gen/mym_length.hpp"
+#include "science/physics_schemes/hoc/gen/mym_length.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/hoc/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/hoc/modules/mym_const_mod.hpp"
-#include "physics/hoc/modules/mym_option_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/turb_diff_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/hoc/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/hoc/modules/mym_const_mod.hpp"
+#include "science/physics_schemes/hoc/modules/mym_option_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/turb_diff_mod.hpp"
 
 namespace lfric::physics::hoc {
 

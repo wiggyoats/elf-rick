@@ -2,8 +2,8 @@
 // derived type (diaglist), the variable casdiags, and allocate/deallocate_diagnostic_space.
 // Generated from the Fortran by a script; component names are the Fortran's, lowercased.
 #pragma once
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics::casim {
 namespace generic_diagnostic_variables {

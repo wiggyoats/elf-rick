@@ -1,7 +1,7 @@
 // bdy_impl3 (UM boundary_layer/bdy_impl3.f90): implicit solver for T and Q, first part.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

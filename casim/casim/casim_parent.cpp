@@ -1,2 +1,2 @@
 // casim_parent: header-only module (no routines)
-#include "physics/casim/casim_parent.hpp"
+#include "casim/casim_parent.hpp"

@@ -1,17 +1,17 @@
 // save_parcel_bl_top (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/save_parcel_bl_top.hpp"
+#include "science/physics_schemes/comorph/gen/save_parcel_bl_top.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/parcel_type_mod.hpp"
-#include "physics/comorph/gen/set_l_within_bl.hpp"
-#include "physics/comorph/gen/cmpr_type_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/parcel_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/set_l_within_bl.hpp"
+#include "science/physics_schemes/comorph/gen/cmpr_type_mod.hpp"
 
 namespace lfric::physics::cm {
 

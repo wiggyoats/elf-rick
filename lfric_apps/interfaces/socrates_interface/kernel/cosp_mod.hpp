@@ -4,7 +4,7 @@
 // precision (cosp_kinds: wp = sp); the arguments and the diagnostics are double (RealExt).
 #pragma once
 
-#include "physics/socrates/frt.hpp"
+#include "socrates/frt.hpp"
 
 namespace lfric::physics::cosp_mod {
 

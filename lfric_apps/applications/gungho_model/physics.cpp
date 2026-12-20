@@ -1,10 +1,10 @@
 // Ports of LFRic's generic physics path in gungho_model (see physics.hpp).
-#include "apps/gungho_model/lam.hpp"
-#include "apps/gungho_model/checkpoint.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/column_physics.hpp"
-#include "apps/gungho_model/smagorinsky.hpp"
+#include "applications/gungho_model/lam.hpp"
+#include "applications/gungho_model/checkpoint.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/smagorinsky.hpp"
 
 #include <Kokkos_Core.hpp>
 #include <cmath>
@@ -13,20 +13,20 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/physics_kernels.hpp"
-#include "apps/gungho_model/sample_w3_to_wtheta_kernel.hpp"
-#include "apps/gungho_model/semi_implicit.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/physics_kernels.hpp"
+#include "applications/gungho_model/sample_w3_to_wtheta_kernel.hpp"
+#include "applications/gungho_model/semi_implicit.hpp"
 #include "infrastructure/constants.hpp"
-#include "infrastructure/fortran_format.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/idealised.hpp"
-#include "science/kernels.hpp"
-#include "science/mass_matrix_solver.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/kernels.hpp"
+#include "components/science/mass_matrix_solver.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

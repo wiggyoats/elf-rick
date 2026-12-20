@@ -2,20 +2,20 @@
 // copies of the physics constants the large-scale precipitation works with.
 #pragma once
 
-#include "physics/um/modules/cderived_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/fsd_parameters_mod.hpp"
-#include "physics/um/modules/lsp_autoc_consts_mod.hpp"
-#include "physics/um/modules/lsp_dif_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/mphys_ice_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_radar_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/rad_input_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/cderived_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/fsd_parameters_mod.hpp"
+#include "science/physics_schemes/um/modules/lsp_autoc_consts_mod.hpp"
+#include "science/physics_schemes/um/modules/lsp_dif_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_ice_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_radar_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/rad_input_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics::lsprec_mod {
 

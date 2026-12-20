@@ -4,7 +4,7 @@
 // v_nudging_ext_ref: W3 fields on the 2D mesh with 137 values per cell) in its derived fields and fills them on the
 // "nudging" time axis; each step external_forcing_alg interpolates them to the model's levels (set_nudging_reference_fields),
 // finds the tropopause (set_nudging_trop_level) and relaxes theta and the wind components towards the result (nudging_alg).
-#include "apps/gungho_model/nudging.hpp"
+#include "applications/gungho_model/nudging.hpp"
 
 #include <algorithm>
 #include <cfloat>
@@ -14,23 +14,23 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/column_physics.hpp"
-#include "apps/gungho_model/ecmwf_levels.hpp"
-#include "apps/gungho_model/nudging_kernels.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/time_axis.hpp"
-#include "driver/coordinates.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/ecmwf_levels.hpp"
+#include "applications/gungho_model/nudging_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/time_axis.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
-#include "io/output.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kernels/locate_tropopause.hpp"
-#include "science/builtins.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/intergrid.hpp"
-#include "science/operators.hpp"
+#include "components/lfric-xios/output.hpp"
+#include "support/fortran.hpp"
+#include "interfaces/physics_schemes_interface/kernel/locate_tropopause.hpp"
+#include "components/science/builtins.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "components/science/intergrid.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

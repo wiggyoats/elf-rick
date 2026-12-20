@@ -1,7 +1,7 @@
 // pc2_delta_hom_turb (UM large_scale_cloud/pc2_delta_hom_turb.f90): PC2 homogeneous forcing and turbulence.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

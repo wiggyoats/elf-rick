@@ -1,7 +1,7 @@
 // Bridge to um_physics_init_mod's RADAER mode counts (set by um_physics_init_mod::init in the SOCRATES mirror).
 #pragma once
 
-#include "physics/socrates/modules/um_physics_init_mod.hpp"
+#include "interfaces/socrates_interface/modules/um_physics_init_mod.hpp"
 
 namespace lfric::physics::uk::um_physics_init_mod {
 

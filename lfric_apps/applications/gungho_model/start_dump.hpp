@@ -7,8 +7,8 @@
 #include <memory>
 #include <string>
 
-#include "apps/gungho_model/atm_fields.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

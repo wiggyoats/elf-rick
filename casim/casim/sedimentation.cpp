@@ -1,17 +1,17 @@
 // Port of CASIM sedimentation.f90.
-#include "physics/casim/sedimentation.hpp"
+#include "casim/sedimentation.hpp"
 
 #include <cfloat>
 
-#include "physics/casim/casim_parent.hpp"
-#include "physics/casim/distributions.hpp"
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/passive_fields.hpp"
-#include "physics/casim/process_routines.hpp"
-#include "physics/casim/special.hpp"
-#include "physics/casim/thresholds.hpp"
-#include "physics/um/lsp_sedim_eulexp.hpp"
+#include "casim/casim_parent.hpp"
+#include "casim/distributions.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/passive_fields.hpp"
+#include "casim/process_routines.hpp"
+#include "casim/special.hpp"
+#include "casim/thresholds.hpp"
+#include "casim/host/lsp_sedim_eulexp.hpp"
 
 namespace lfric::physics::casim {
 

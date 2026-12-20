@@ -1,12 +1,12 @@
 // gw_block (UM gravity_wave_drag/gw_block.f90)
-#include "physics/um/gw_block.hpp"
+#include "science/physics_schemes/um/gw_block.hpp"
 
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/c_gwave_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/c_gwave_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

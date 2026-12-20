@@ -9,7 +9,7 @@
 #include <limits>
 #include <vector>
 
-#include "physics/scratch_alloc.hpp"
+#include "support/scratch_alloc.hpp"
 
 namespace lfric::physics {
 

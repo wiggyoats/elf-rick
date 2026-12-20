@@ -1,20 +1,20 @@
 // socrates_set_control (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/socrates_set_control.hpp"
+#include "socrates/socrates_set_control.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/modules/missing_data_mod.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/def_mcica.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/socrates_set_spectrum.hpp"
-#include "physics/socrates/socrates_def_diag.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/modules/missing_data_mod.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/def_mcica.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/socrates_set_spectrum.hpp"
+#include "socrates/socrates_def_diag.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

@@ -1,10 +1,10 @@
-#include "science/fem_constants.hpp"
+#include "components/science/fem_constants.hpp"
 
 #include <stdexcept>
 
 #include "infrastructure/quadrature.hpp"
-#include "science/builtins.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/operators.hpp"
 
 namespace lfric {
 

@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "science/coordinates.hpp"
+#include "components/science/coordinates.hpp"
 
 using namespace lfric;
 using namespace lfric::coords;

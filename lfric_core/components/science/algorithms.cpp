@@ -1,12 +1,12 @@
-#include "science/algorithms.hpp"
+#include "components/science/algorithms.hpp"
 
 #include <fstream>
 #include <stdexcept>
 
-#include "infrastructure/fortran_format.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/builtins.hpp"
+#include "components/science/builtins.hpp"
 
 namespace lfric {
 

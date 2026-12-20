@@ -1,17 +1,17 @@
 // sparm / pft_sparm / nvg_sparm (JULES jules/science/vegetation/{sparm,pft_sparm,nvg_sparm}_jls_mod.f90).
-#include "physics/jules/sparm_jls.hpp"
+#include "jules/sparm_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/jules/modules/dust_parameters_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_urban_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
+#include "jules/modules/dust_parameters_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_urban_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
 
 namespace lfric::physics {
 

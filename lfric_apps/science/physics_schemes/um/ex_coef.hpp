@@ -1,8 +1,8 @@
 // ex_coef (UM boundary_layer/ex_coef.f90): local turbulent mixing coefficients.
 #pragma once
 
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/bl_diags_mod.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/bl_diags_mod.hpp"
 
 namespace lfric::physics {
 

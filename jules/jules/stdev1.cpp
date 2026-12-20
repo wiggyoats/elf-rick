@@ -1,11 +1,11 @@
 // stdev1 (JULES jules/science/surface/stdev1.f90).
-#include "physics/jules/stdev1.hpp"
+#include "jules/stdev1.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -13,7 +13,7 @@ void stdev1(int /*points*/, int surft_pts, V1<int> pts_index, V1<int> surft_inde
             V2<double> bt_1, V1<double> fqw_1, V1<double> ftl_1, V1<double> rhokm_1, V2<double> rhostar,
             V2<double> vshr, V1<double> z0m, V2<double> z1_tq, V1<double> tile_frac, V2<double> q1_sd,
             V2<double> t1_sd) {
-  using planet_constants_mod::g;
+  using jules_host::planet_constants_mod::g;
   const int t_i_length = theta_field_sizes::t_i_length;
   for (int k = 1; k <= surft_pts; ++k) {
     const int l = surft_index(k);

@@ -1,14 +1,14 @@
 // albpft (JULES jules/science/radiation/albpft_jls_mod.f90).
-#include "physics/jules/albpft.hpp"
+#include "jules/albpft.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_radiation_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_radiation_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
 
 namespace lfric::physics {
 

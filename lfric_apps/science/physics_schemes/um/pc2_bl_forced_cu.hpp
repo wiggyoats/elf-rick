@@ -1,7 +1,7 @@
 // pc2_bl_forced_cu (UM large_scale_cloud/pc2_bl_forced_cu.f90): forced cumulus cloud at the top of the BL.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

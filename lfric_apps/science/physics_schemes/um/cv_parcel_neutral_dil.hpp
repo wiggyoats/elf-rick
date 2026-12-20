@@ -1,7 +1,7 @@
 // cv_parcel_neutral_dil (UM convection/cv_parcel_neutral_dil.f90): level of neutral buoyancy, CAPE, CIN.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

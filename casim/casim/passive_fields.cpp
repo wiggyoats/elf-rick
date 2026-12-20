@@ -1,11 +1,11 @@
 // Port of casim/passive_fields.f90 (module passive_fields).
-#include "physics/casim/passive_fields.hpp"
+#include "casim/passive_fields.hpp"
 
 #include <stdexcept>
 
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/qsat_casim_func.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/qsat_casim_func.hpp"
 
 namespace lfric::physics::casim {
 

@@ -1,7 +1,7 @@
 // The fields of lfric_atm's physics, held as plain host arrays laid out per
 // column as the Fortran lays them out on one process (1-based dofmaps: cell
 // c, level k of a W3 field is value (c - 1) * nlayers + k), and the machinery
-// that calls the ported physics kernels (src/physics) on them.
+// that calls the ported physics kernels (interfaces/*/kernel) on them.
 //
 // A Fortran field collection's fields are held by name. A kernel call site
 // (kcap::site_args) is filled from the store by the names the Fortran
@@ -20,8 +20,8 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/namelist.hpp"
-#include "physics/kcap.hpp"
-#include "physics/managed_allocator.hpp"
+#include "support/kcap.hpp"
+#include "support/managed_allocator.hpp"
 
 namespace gungho_model::atm {
 

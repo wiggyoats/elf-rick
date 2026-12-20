@@ -1,6 +1,6 @@
 // casim_reflec_mod (casim_reflec_mod.f90): radar reflectivity constants. casim_reflec itself is not ported.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

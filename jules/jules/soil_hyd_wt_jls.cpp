@@ -1,8 +1,8 @@
 // soil_hyd_wt (JULES jules/science/soil/soil_hyd_wt_mod.f90), l_wtrac_jls = .false.
-#include "physics/jules/soil_hyd_wt_jls.hpp"
+#include "jules/soil_hyd_wt_jls.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/jules/calc_zw_jls.hpp"
+#include "support/fortran.hpp"
+#include "jules/calc_zw_jls.hpp"
 
 namespace lfric::physics {
 

@@ -1,27 +1,27 @@
 // See casim_ukca_aerosol.hpp.
-#include "physics/casim/casim_ukca_aerosol.hpp"
+#include "interfaces/physics_schemes_interface/casim/casim_ukca_aerosol.hpp"
 
 #include <algorithm>
 #include <cfloat>
 #include <string>
 
-#include "physics/casim/activation.hpp"
-#include "physics/casim/casim_switches.hpp"
-#include "physics/casim/condensation.hpp"
-#include "physics/casim/lognormal_funcs.hpp"
-#include "physics/casim/micro_main.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/thresholds.hpp"
-#include "physics/ukca/modules/chemistry_constants_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/modules/ukca_constants.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
-#include "physics/ukca/modules/ukca_scavenging_mod.hpp"
-#include "physics/ukca/modules/um_ukca_init_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "casim/activation.hpp"
+#include "science/physics_schemes/casim/casim_switches.hpp"
+#include "casim/condensation.hpp"
+#include "casim/lognormal_funcs.hpp"
+#include "casim/micro_main.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/thresholds.hpp"
+#include "ukca/modules/chemistry_constants_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_constants.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/ukca_scavenging_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/um_ukca_init_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics::casim {
 

@@ -1,17 +1,17 @@
 // lfric_ukca_callback_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/lfric_ukca_callback_mod.hpp"
+#include "ukca/gen/lfric_ukca_callback_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/ukca/gen/tr_mix.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/ukca/gen/tr_mix.hpp"
 
 namespace lfric::physics::uk {
 

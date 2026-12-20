@@ -7,10 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/atm_fields.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 #include "infrastructure/namelist.hpp"
-#include "io/output.hpp"
+#include "components/lfric-xios/output.hpp"
 
 namespace gungho_model::ancil {
 

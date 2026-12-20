@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 
 namespace lfric::io {

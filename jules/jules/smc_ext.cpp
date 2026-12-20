@@ -1,13 +1,13 @@
 // smc_ext (JULES jules/science/surface/smc_ext_jls_mod.f90).
-#include "physics/jules/smc_ext.hpp"
+#include "jules/smc_ext.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/jules/physiol_util.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/physiol_util.hpp"
 
 namespace lfric::physics {
 

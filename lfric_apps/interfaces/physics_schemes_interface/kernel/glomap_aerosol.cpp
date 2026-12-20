@@ -1,11 +1,11 @@
 // glomap_aerosol_kernel_mod: the GLOMAP-mode climatology aerosol fields and the cloud droplet number
 // (kernel/glomap_aerosol_kernel_mod.f90, translated by ukca/f2c into physics/ukca/gen).
-#include "physics/kcap.hpp"
-#include "physics/ukca/gen/glomap_aerosol_kernel_mod.hpp"
-#include "physics/ukca/glomap_clim_init.hpp"
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/glomap_aerosol_kernel_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/glomap_clim_init.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

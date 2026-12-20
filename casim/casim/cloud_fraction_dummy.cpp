@@ -1,5 +1,5 @@
 // Port of CASIM cloud_fraction_dummy.f90 (module cloud_frac_scheme).
-#include "physics/casim/cloud_fraction_dummy.hpp"
+#include "casim/cloud_fraction_dummy.hpp"
 
 namespace lfric::physics::casim {
 

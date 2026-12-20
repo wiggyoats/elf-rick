@@ -1,14 +1,14 @@
 // eigenvalue_tri (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/eigenvalue_tri.hpp"
+#include "socrates/eigenvalue_tri.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
 
 namespace lfric::physics {
 

@@ -1,7 +1,7 @@
 // mean_w_layer (UM convection/mean_w_layer.f90): mass-weighted mean w over a layer.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -1,6 +1,6 @@
 // Port of CASIM graupel_wetgrowth.f90 (module graupel_wetgrowth).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

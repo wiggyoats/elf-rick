@@ -1,10 +1,10 @@
 // m3_incs (m3_incs.f90)
-#include "physics/casim/m3_incs.hpp"
+#include "casim/m3_incs.hpp"
 
 #include <cstdio>
 #include <limits>
 
-#include "physics/casim/lookup.hpp"
+#include "casim/lookup.hpp"
 
 namespace lfric::physics::casim {
 

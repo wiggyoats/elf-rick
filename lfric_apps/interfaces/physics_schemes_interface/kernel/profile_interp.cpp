@@ -1,13 +1,13 @@
 // profile_interp_kernel_mod: interpolate a specified profile (module data) onto the model levels.
-#include "physics/kernels/profile_interp.hpp"
+#include "interfaces/physics_schemes_interface/kernel/profile_interp.hpp"
 
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

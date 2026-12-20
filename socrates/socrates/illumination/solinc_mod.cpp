@@ -1,5 +1,5 @@
 // solinc_mod (SOCRATES illumination): slope correction of the direct beam.
-#include "physics/socrates/illumination/solinc_mod.hpp"
+#include "socrates/illumination/solinc_mod.hpp"
 
 #include <algorithm>
 #include <cmath>

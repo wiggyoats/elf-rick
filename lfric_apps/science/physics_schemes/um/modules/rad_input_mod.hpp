@@ -7,7 +7,7 @@
 namespace lfric::physics::rad_input_mod {
 
 inline double two_d_fsd_factor = -1073741824.0;  // rmdi
-inline double co2_mmr = -1073741824.0;           // rmdi; set by the JULES kernels from co2_mix_ratio_now
+extern double co2_mmr;  // rmdi; set by the JULES kernels from co2_mix_ratio_now (host_module_variables.cpp)
 
 inline void init(const lfric::NamelistFile& nml) { two_d_fsd_factor = nml.get_real("cloud", "two_d_fsd_factor"); }
 

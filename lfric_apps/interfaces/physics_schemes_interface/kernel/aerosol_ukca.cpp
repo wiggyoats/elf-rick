@@ -1,10 +1,10 @@
 // aerosol_ukca_kernel_mod: the UKCA aerosol step (GLOMAP-mode dust) over the whole domain
 // (kernel/aerosol_ukca_kernel_mod.f90, translated by ukca/f2c into physics/ukca/gen).
-#include "physics/kcap.hpp"
-#include "physics/ukca/gen/aerosol_ukca_kernel_mod.hpp"
-#include "physics/ukca/um_ukca_init.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/aerosol_ukca_kernel_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/um_ukca_init.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace lfric::physics {
 

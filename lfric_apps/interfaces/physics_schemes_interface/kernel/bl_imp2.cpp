@@ -1,35 +1,35 @@
 // bl_imp2_kernel_mod (lfric_atm), ported bit for bit for the UM boundary layer
 // with the PC2 cloud scheme (the Smith and bimodal cloud schemes, Leonard
 // terms, water tracers and CASIM throw).
-#include "physics/kernels/bl_imp2.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bl_imp2.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/column_chunks.hpp"
-#include "physics/fortran.hpp"
-#include "physics/hoc/gen/ls_arcld.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/bdy_impl4.hpp"
-#include "physics/um/bm_ctl.hpp"
-#include "physics/um/bl_lsp.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/pc2_bl_forced_cu.hpp"
-#include "physics/um/pc2_bl_inhom_ice.hpp"
-#include "physics/um/pc2_delta_hom_turb.hpp"
+#include "support/column_chunks.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/hoc/gen/ls_arcld.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/bdy_impl4.hpp"
+#include "science/physics_schemes/um/bm_ctl.hpp"
+#include "science/physics_schemes/um/bl_lsp.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_bl_forced_cu.hpp"
+#include "science/physics_schemes/um/pc2_bl_inhom_ice.hpp"
+#include "science/physics_schemes/um/pc2_delta_hom_turb.hpp"
 
 namespace lfric::physics {
 
@@ -575,7 +575,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   if (mphys_inputs_mod::l_casim) mphys_inputs_mod::l_mcr_qcf2 = true;  // um_physics_init_mod, microphysics_casim
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp); the Fortran threads the column loops inside instead.
+  // parallel (support/column_chunks.hpp); the Fortran threads the column loops inside instead.
   // (the Smith scheme's ls_arcld reads the module bounds (pdims, tdims): one chunk of every column)
   for_column_chunks("bl_imp2_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), n, r.i4s("outer"), r.i4s("loop"),

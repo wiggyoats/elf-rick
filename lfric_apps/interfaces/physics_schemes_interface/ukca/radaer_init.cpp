@@ -1,7 +1,7 @@
 // RADAER set-up: um_radaer_lut_init (support/um_radaer_lut_init.f90), um_read_radaer_lut (support/um_read_radaer_lut_mod.f90,
 // the UKCANML namelist files are read here), ukca_radaer_read_precalc (legacy/ukca_interface/ukca_radaer_read_precalc.f90,
 // fixed-format reads) and um_radaer_init (translated).
-#include "physics/ukca/radaer_init.hpp"
+#include "interfaces/physics_schemes_interface/ukca/radaer_init.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -12,14 +12,14 @@
 #include <string>
 #include <vector>
 
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/ukca/gen/radaer_init_mod.hpp"
-#include "physics/ukca/gen/ukca_radaer_populate_lut_mod.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
-#include "physics/ukca/modules/ukca_radaer_lut.hpp"
-#include "physics/ukca/modules/ukca_radaer_precalc.hpp"
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/radaer_init_mod.hpp"
+#include "ukca/gen/ukca_radaer_populate_lut_mod.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
+#include "ukca/modules/ukca_radaer_lut.hpp"
+#include "ukca/modules/ukca_radaer_precalc.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
 
 namespace lfric::physics::uk {
 

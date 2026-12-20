@@ -1,8 +1,8 @@
 // pc2_hom_conv (UM large_scale_cloud/pc2_hom_conv.f90). The code is in pc2_hom_conv_col.hpp, shared with the device kernel.
-#include "physics/um/pc2_hom_conv.hpp"
+#include "science/physics_schemes/um/pc2_hom_conv.hpp"
 
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
-#include "physics/um/pc2_hom_conv_col.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real64_mod.hpp"
+#include "science/physics_schemes/um/pc2_hom_conv_col.hpp"
 
 namespace lfric::physics {
 

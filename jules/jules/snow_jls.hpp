@@ -15,8 +15,8 @@
 // psparms%smvcst_soilt(:,:,1) as V2 (land_pts, nsoilt).
 #pragma once
 
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -3,7 +3,7 @@
 // surft_index(land_pts,ntype) OUT, l_lice_point(land_pts), l_lice_surft(ntype) OUT.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

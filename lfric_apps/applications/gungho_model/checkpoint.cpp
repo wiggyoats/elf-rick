@@ -1,5 +1,5 @@
 // Checkpoint and restart (see checkpoint.hpp).
-#include "apps/gungho_model/checkpoint.hpp"
+#include "applications/gungho_model/checkpoint.hpp"
 
 #include <Kokkos_Core.hpp>
 
@@ -11,19 +11,19 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/atm_fields.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/chemistry_fields.hpp"
-#include "apps/gungho_model/energy_correction.hpp"
-#include "apps/gungho_model/tracer_transport.hpp"
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
-#include "apps/gungho_model/lam.hpp"
-#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/chemistry_fields.hpp"
+#include "applications/gungho_model/energy_correction.hpp"
+#include "applications/gungho_model/tracer_transport.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/lam.hpp"
+#include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
-#include "science/builtins.hpp"
+#include "components/science/builtins.hpp"
 
 namespace gungho_model {
 

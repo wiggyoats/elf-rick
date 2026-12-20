@@ -1,17 +1,17 @@
 // Port of casim/initialize.f90 (module initialize).
-#include "physics/casim/initialize.hpp"
+#include "casim/initialize.hpp"
 
 #include <stdexcept>
 #include <string>
 
-#include "physics/casim/derived_constants.hpp"
-#include "physics/casim/gauss_4A_func.hpp"
-#include "physics/casim/lookup.hpp"
-#include "physics/casim/micro_main.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/sedimentation.hpp"
-#include "physics/casim/special.hpp"
+#include "casim/derived_constants.hpp"
+#include "casim/gauss_4A_func.hpp"
+#include "casim/lookup.hpp"
+#include "casim/micro_main.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/sedimentation.hpp"
+#include "casim/special.hpp"
 
 namespace lfric::physics::casim {
 

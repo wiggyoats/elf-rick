@@ -5,7 +5,7 @@
 // C interface. The XML (iodef.xml and the files it includes) is LFRic's own,
 // so the files, fields and grids are defined exactly as for the Fortran.
 #include <exception>
-#include "io/output.hpp"
+#include "components/lfric-xios/output.hpp"
 
 #include <Kokkos_Core.hpp>
 
@@ -20,9 +20,9 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
-#include "io/xios_api.hpp"
-#include "science/coordinates.hpp"
-#include "science/idealised.hpp"
+#include "components/lfric-xios/xios_api.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/coordinates.hpp"
 
 namespace lfric::io {
 
@@ -158,7 +158,7 @@ Coords3 nodal_llr(const FunctionSpace& fs, const FunctionSpace& w0, const Coords
   if (fs.mesh().is_spherical())
     for (int df = 0; df < fs.last_dof_annexed(); ++df) {
       r_def lon, lat, r;
-      idealised::xyz2llr(out.v[0][df], out.v[1][df], out.v[2][df], lon, lat, r);
+      coords::xyz2llr(out.v[0][df], out.v[1][df], out.v[2][df], lon, lat, r);
       out.v[0][df] = lon;
       out.v[1][df] = lat;
       out.v[2][df] = r;
@@ -281,7 +281,7 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
       for (int dfc = 0; dfc < w0.ndf() / 2; ++dfc)
         for (int d = 0; d < 3; ++d) xyz[d] = xyz[d] + sample.v[d][w0.dofmap_host(cell, dfc)] * b(0, dfc, dfx);
       r_def lon, lat, r;
-      idealised::xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
+      coords::xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
       const int node_index = w0.dofmap_host(cell, dfx) / nfull;
       node_lon[node_index] = lon * r2d;
       node_lat[node_index] = lat * r2d;

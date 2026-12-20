@@ -1,5 +1,5 @@
 // Transfers between the meshes of a multigrid hierarchy: the loops that run LFRic's restrict_scalar_* and
-// prolong_scalar_* inter-grid kernels (science/intergrid_kernels.hpp). Fields are in a lowest-order scalar space
+// prolong_scalar_* inter-grid kernels (components/science/intergrid_kernels.hpp). Fields are in a lowest-order scalar space
 // (W3) on a coarse mesh and the next finer one.
 #pragma once
 
@@ -7,12 +7,12 @@
 
 #include <stdexcept>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/intergrid_kernels.hpp"
-#include "science/kernels.hpp"
+#include "components/science/intergrid_kernels.hpp"
+#include "components/science/kernels.hpp"
 
 namespace lfric::ops {
 
