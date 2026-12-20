@@ -1,8 +1,8 @@
 // fastjx_set_arrays (ukca_fastjx.f90:487-699, a subroutine CONTAINed in ukca_fastjx that reads the host's dummy
 // arguments): fills the FastJX module arrays (fastjx_data) from the environment fields. Written by hand because the
 // translator does not resolve host association; the arithmetic is the Fortran's, element by element, in its order.
-// Not ported (and thrown): the convective-cloud optical depth without PC2 cloud (l_cloud_pc2 false, :558-595), which the
-// glob-gal10-dump-strattrop case does not run.
+// The convective cloud is added to the water and ice columns when PC2 is not the cloud scheme (l_cloud_pc2 false, :540-584;
+// case glob-gal10-dump-strattrop-nopc2).
 #pragma once
 
 #include <stdexcept>
@@ -22,7 +22,8 @@ inline void fastjx_set_arrays(int row_length, int rows, int model_levels, const 
                               const V3<double>& qcl, const V3<double>& qcf, const V3<double>& area_cloud_fraction,
                               const V3<double>& aod_sulph_accum, const V3<double>& aod_sulph_aitk,
                               const V3<double>& ozone, const V2<double>& surf_albedo, const V2<double>& land_fraction,
-                              const V2<int>& conv_cloud_top, const V2<int>& conv_cloud_base) {
+                              const V2<int>& conv_cloud_top, const V2<int>& conv_cloud_base,
+                              const V2<double>& conv_cloud_lwp, const V3<double>& conv_cloud_amount) {
   using namespace fastjx_data;
   using photol_config_specification_mod::photol_config;
   const double gg = photol_constants_mod::const_g;
@@ -58,8 +59,28 @@ inline void fastjx_set_arrays(int row_length, int rows, int model_levels, const 
       }
     }
   // convective cloud is only added when PC2 cloud is not in use
-  if (!photol_config.l_cloud_pc2)
-    throw std::runtime_error("fastjx_set_arrays: lines 558-595 (convective cloud without PC2) not ported");
+  if (!photol_config.l_cloud_pc2) {
+    const double tm = photol_constants_mod::const_tm;
+    if (photol_config.l_3d_cca) {
+      for (int k = 1; k <= photol_config.n_cca_lev; ++k)
+        for (int j = 1; j <= rows; ++j)
+          for (int i = 1; i <= row_length; ++i) {
+            if (conv_cloud_top(i, j) > 0 && t_theta_levels(i, j, k) > tm)
+              odw(i, j, k) = odw(i, j, k) + (conv_cloud_lwp(i, j) * conv_cloud_amount(i, j, k)) / total_mass(i, j);
+            else if (conv_cloud_top(i, j) > 0)
+              odi(i, j, k) = odi(i, j, k) + (conv_cloud_lwp(i, j) * conv_cloud_amount(i, j, k)) / total_mass(i, j);
+          }
+    } else {
+      for (int k = 1; k <= nl; ++k)
+        for (int j = 1; j <= rows; ++j)
+          for (int i = 1; i <= row_length; ++i) {
+            if (conv_cloud_top(i, j) >= k && conv_cloud_base(i, j) <= k && t_theta_levels(i, j, k) > tm)
+              odw(i, j, k) = odw(i, j, k) + (conv_cloud_lwp(i, j) * conv_cloud_amount(i, j, 1)) / total_mass(i, j);
+            else if (conv_cloud_top(i, j) >= k && conv_cloud_base(i, j) <= k)
+              odi(i, j, k) = odi(i, j, k) + (conv_cloud_lwp(i, j) * conv_cloud_amount(i, j, 1)) / total_mass(i, j);
+          }
+    }
+  }
   // column densities
   for (int k = 1; k <= nl; ++k)
     for (int j = 1; j <= rows; ++j)

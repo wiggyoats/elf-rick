@@ -177,7 +177,10 @@ void photol_step_control(int* current_time_p, int x_dim, int y_dim, int z_dim, i
       for (n = 1; n <= _e13; ++n) {
         { const auto _c14 = environ_fldnames_flat_real(n);
         if (fstreq(std::string(_c14), std::string(fldname_conv_cloud_lwp))) {
-          throw std::runtime_error("photol_step_control: lines 343-344 not ported (not run in the BOMEX reference)");
+          conv_cloud_lwp = A2<double>(1, x_dim, 1, y_dim);  // hand: lines 343-344
+          for (int _jh = conv_cloud_lwp.lb(2); _jh <= conv_cloud_lwp.ub(2); ++_jh)
+            for (int _ih = conv_cloud_lwp.lb(1); _ih <= conv_cloud_lwp.ub(1); ++_ih)
+              conv_cloud_lwp(_ih, _jh) = envgroup_flat_real((_ih - (conv_cloud_lwp.lb(1)) + (envgroup_flat_real.lb(1))), (_jh - (conv_cloud_lwp.lb(2)) + (envgroup_flat_real.lb(2))), n);
         }
         else if (fstreq(std::string(_c14), std::string(fldname_cos_latitude))) {
           cos_latitude = A2<double>(1, x_dim, 1, y_dim);
@@ -250,7 +253,11 @@ void photol_step_control(int* current_time_p, int x_dim, int y_dim, int z_dim, i
                 area_cloud_fraction(_i35, _i36, _i37) = envgroup_fullht_real((_i35 - (area_cloud_fraction.lb(1)) + (envgroup_fullht_real.lb(1))), (_i36 - (area_cloud_fraction.lb(2)) + (envgroup_fullht_real.lb(2))), (_i37 - (area_cloud_fraction.lb(3)) + (envgroup_fullht_real.lb(3))), n);
         }
         else if (fstreq(std::string(_c28), std::string(fldname_conv_cloud_amount))) {
-          throw std::runtime_error("photol_step_control: lines 390-391 not ported (not run in the BOMEX reference)");
+          conv_cloud_amount = A3<double>(1, x_dim, 1, y_dim, 1, z_dim);  // hand: lines 390-391
+          for (int _kh = conv_cloud_amount.lb(3); _kh <= conv_cloud_amount.ub(3); ++_kh)
+            for (int _jh = conv_cloud_amount.lb(2); _jh <= conv_cloud_amount.ub(2); ++_jh)
+              for (int _ih = conv_cloud_amount.lb(1); _ih <= conv_cloud_amount.ub(1); ++_ih)
+                conv_cloud_amount(_ih, _jh, _kh) = envgroup_fullht_real((_ih - (conv_cloud_amount.lb(1)) + (envgroup_fullht_real.lb(1))), (_jh - (conv_cloud_amount.lb(2)) + (envgroup_fullht_real.lb(2))), (_kh - (conv_cloud_amount.lb(3)) + (envgroup_fullht_real.lb(3))), n);
         }
         else if (fstreq(std::string(_c28), std::string(fldname_ozone_mmr))) {
           ozone_mmr = A3<double>(1, x_dim, 1, y_dim, 1, z_dim);

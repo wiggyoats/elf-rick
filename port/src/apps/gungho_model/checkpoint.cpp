@@ -153,7 +153,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
                         sec("stochastic_physics") != "none" || sec("boundary_layer") != "none";
   if (!any_phys) return n;
   if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
-  if (cfg.b("aerosol", "easyaerosol_sw") || cfg.b("aerosol", "easyaerosol_lw")) not_ported("EasyAerosol");
   if (cfg.b("multires_coupling", "coarse_rad_aerosol")) not_ported("coarse_rad_aerosol");
   if (cfg.s("specified_surface", "surf_temp_forcing", "off") == "int_flux") not_ported("internal_flux");
   if (cfg.b("jules_surface", "l_urban2t")) not_ported("the two-tile urban fields");
@@ -165,7 +164,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   // offline oxidants are checkpointed (with empty fields otherwise) when GLOMAP-mode runs with UKCA; with another aerosol scheme the
   // Fortran's empty h2o2_limit would be a field to check
   if (chem == "offline_ox" && !ukca) not_ported("offline oxidants without glomap_mode 'ukca'");
-  if (ukca && cfg.s("aerosol", "emissions", "GC3") == "GC3") not_ported("the GC3 emissions' fields");
   for (const char* g : {"ch4", "co", "co2", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo", "h2", "nh3", "n2o", "so2"}) {
     const std::string opt = cfg.s("radiative_gases", (std::string(g) + "_rad_opt").c_str(), "off");
     if (opt == "ancil" || opt == "prognostic") not_ported(std::string("the radiatively active gas ") + g);
@@ -241,10 +239,18 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   if (ukca) add({"h2o2", "o3", "no3", "oh", "ho2", "dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic"});
   if (ukca && chem == "offline_ox") add({"h2o2_limit"});
   // the aerosol scheme's 2D and 3D fields
-  if (ukca)
+  if (ukca) {
+    // (emissions GC3: the high-level SO2 here and the 3D biomass burning before the natural SO2; GC5: the four biomass 2D fields)
+    const bool gc3 = cfg.s("aerosol", "emissions", "GC3") == "GC3";
     add({"dms_conc_ocean", "emiss_bc_biofuel", "emiss_bc_fossil", "emiss_dms_land", "emiss_monoterp", "emiss_om_biofuel", "emiss_om_fossil",
-         "emiss_so2_low", "emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_om_biomass_high", "emiss_om_biomass_low", "surf_wetness",
-         "emiss_so2_nat"});
+         "emiss_so2_low"});
+    if (gc3) {
+      add({"emiss_so2_high", "surf_wetness", "emiss_bc_biomass", "emiss_om_biomass"});
+    } else {
+      add({"emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_om_biomass_high", "emiss_om_biomass_low", "surf_wetness"});
+    }
+    add({"emiss_so2_nat"});
+  }
   if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"soil_clay", "soil_sand"});
   if (ukca) add({"n_nuc_sol", "nuc_sol_su", "nuc_sol_om"});
   // the GLOMAP-mode climatology and dust fields
@@ -266,6 +272,10 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"dust_mrel"});
   // the murk aerosol (a prognostic one is checkpointed; murk_source, the ancillary emission, is not)
   if (cfg.b("aerosol", "murk_prognostic")) add({"murk"});
+  // EasyAerosol: the band-resolved climatologies (shortwave, then longwave)
+  for (const char* sw_lw : {"sw", "lw"})
+    if (cfg.b("aerosol", (std::string("easyaerosol_") + sw_lw).c_str()))
+      for (const char* q : {"absorption", "extinction", "asymmetry"}) add_s(std::string("easy_") + q + "_" + sw_lw);
   // the stochastic physics' 2D fields (process_physics_prognostics, last): the boundary-layer perturbations' random field and flag
   if (sec("stochastic_physics") == "um" && cfg.s("stochastic_physics", "blpert_type", "off") != "off") add({"blpert_rand_fld", "blpert_flag"});
   return n;

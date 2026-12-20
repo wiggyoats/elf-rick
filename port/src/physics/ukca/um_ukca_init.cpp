@@ -146,6 +146,9 @@ void um_ukca_init(const lfric::NamelistFile& nml, int ncells_ukca, double timest
       throw std::runtime_error("um_ukca_init: incorrect chem_timestep " + std::to_string(chem_timestep));
     um_ukca_init_mod::i_chem_timestep = chem_timestep;
   }
+  // n_solcyc_ts: the namelist's fjx_solcyc_months when a solar cycle is asked for, otherwise 1 (for the allocations)
+  um_ukca_init_mod::n_solcyc_ts =
+      (chemistry_config_mod::fjx_solcyc_type > 0 && chemistry_config_mod::fjx_solcyc_months > 0) ? chemistry_config_mod::fjx_solcyc_months : 1;
   if (dust) {
     aerosol_ukca_dust_only_init(ncells_ukca, nlsizes_namelist_mod::rows, nlsizes_namelist_mod::model_levels,
                                 nlsizes_namelist_mod::bl_levels, timestep, cv_run_mod::l_param_conv);
