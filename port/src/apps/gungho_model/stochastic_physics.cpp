@@ -901,7 +901,9 @@ void AtmPhysics::skeb_main(Fld& du_stph) {
   } else {
     // the finite-difference numerical dissipation: vorticity and divergence, then their biharmonic
     Fld divergence = make_field("divergence", w3), vorticity = make_field("vorticity", w1);
-    Fld u_phys = store["u_physics"];
+    // (the Fortran exchanges the derived field u_physics itself, so every later reader in the step, such as the
+    // implicit boundary layer's 10 m wind on the next outer iteration, sees each annexed face with the owner's value)
+    Fld& u_phys = store["u_physics"];
     exchange(store, u_phys);
     const Fld& wetrho_wth = store["wetrho_in_wth"];
     const Fld& w_in_wth = store["w_in_wth"];
