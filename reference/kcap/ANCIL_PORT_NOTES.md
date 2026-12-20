@@ -101,7 +101,7 @@ frequency is read from the case's iodef.xml (includes expanded, last definition 
 Result: all 431 numeric log lines and every checksum identical over the 8 steps (ctest atm_glob_gal10_dump_ancil_upd); with
 `fixed` on the same case the run first differs at step 7, so the update is exercised.
 
-## The other updating paths (case glob-gal10-dump-ancil-clim): albedo, oxidants, easy aerosol match; snow analysis, murk, cdnc, GC3 not
+## The other updating paths (case glob-gal10-dump-ancil-clim): albedo, oxidants, easy aerosol match (murk later: see below); snow analysis, cdnc, GC3 not
 
 Case (`make_glob_cases.sh gal10-dump-ancil-clim`): glob-gal10-dump-ancil with `glomap_mode='ukca'` (7-mode GLOMAP, RADAER, GC5 emissions,
 `chem_scheme='offline_ox'`), `l_albedo_obs`, `easyaerosol_sw` and `_lw`, `ancil_option='updating'`, `sst_source='ancillary'`. 8 steps from 2021-04-15 21:00
@@ -134,8 +134,8 @@ aerosols, emissions, oxidants, easy aerosol):
     `init_option='fd_start_dump'` `read_state(ancil_fields)` (gungho_init_fields_mod.X90:986) reads the `*_in` snow fields by their own names, which have no XIOS
     field ids ("object tile_snow_mass_in not found"); with ids supplied it next fails in `remove_field` of the `_in` fields from the depository (:1054-1056).
     The suite uses `surf` only with `init_option='checkpoint_dump'` (it skips that read), which the port cannot read. UPSTREAM_ISSUES N31, N32.
-  - **Murk** (`murk`, `murk_prognostic`): not attempted. The murk prognostic reaches the semi-implicit tracer advection, `murk_alg`, boundary-layer tracer mixing
-    with scavenging, the visibility diagnostics, CASIM and the SOCRATES aerosol set-up (`socrates_set_aer`): several kernels and algorithms, no suite configuration of the case set uses it.
+  - **Murk** (`murk`, `murk_prognostic`): ported (2026-12-19): emission ancillary, `murk_alg` (emission scaling and boundary-layer mixing), advection, scavenging (large-scale precipitation and CASIM), checkpoint; bit for bit on 1 and 6 ranks
+    (JOURNAL 2026-12-19, cases `glob-gal10-dump-ancil-murk*`). Not possible to compare: a restart with murk (the Fortran's own restart stops with SIGFPE, UPSTREAM_ISSUES N39).
   - **easyaerosol_cdnc** (`cloud_drop_no_conc`, 3D, five_days) and **GC3 emissions** (so2_high and the 3D biomass fields): the port still refuses them (`ancil_fill.cpp`).
   - 6 ranks (the Fortran needs per-rank files from this XIOS, as for every ancillary case).
 
