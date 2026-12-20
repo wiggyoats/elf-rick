@@ -286,6 +286,27 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     if (n == "shear" || n == "visc_h" || n == "visc_m") return nml_.get_logical("mixing", "smagorinsky", false);
     if (n == "conv_prog_dmv") return nml_.get_logical("convection", "l_conv_prog_dq", false);
     if (n == "murk") return nml_.get_logical("aerosol", "murk", false);
+    // the screen-level temperature, humidity and cloud water jules_imp_alg makes for the bl_extra diagnostics
+    // (initialise_diags_for_jules_imp: the fields the thermal speed, gusts, visibility, fog and dew point diagnostics need;
+    // here when a diagnostic file lists one of them)
+    {
+      static const std::map<std::string, std::vector<std::string>> screen = {
+          {"", {"turbulence__thermal_speed", "surface__ustar_implicit", "surface__wind_gust", "surface__scale_dep_wind_gust",
+                "surface__visibility_no_precip", "surface__visibility_with_precip", "surface__fog_fraction", "surface__vis_prob_5km",
+                "surface__dew_point"}},
+          {"_ssi", {"surface__visibility_with_precip_ssi", "surface__fog_fraction_ssi", "surface__dew_point_ssi"}},
+          {"_land", {"surface__visibility_with_precip_land", "surface__fog_fraction_land", "surface__dew_point_land"}}};
+      for (const char* base : {"t1p5m", "q1p5m", "qcl1p5m"})
+        for (const auto& [suffix, ids] : screen)
+          if (n == std::string(base) + suffix) {
+            if (!(nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false))) return 0;
+            for (const auto& f : diag_files)
+              for (const auto& fid : f.fields)
+                for (const auto& id : ids)
+                  if (fid == id) return 1;
+            return 0;
+          }
+    }
     // the UKCA chemistry and GLOMAP-mode fields
     const std::string chem = nml_.get_string("chemistry", "chem_scheme", "none");
     const bool ukca_chem = chem == "offline_ox" || chem == "strattrop" || chem == "strat_test";
@@ -1220,6 +1241,66 @@ void AtmPhysics::cosp_alg(bool diag_always_on) {
   for (const DiagSpec& d : specs) store.erase(d.id);
 }
 
+// output_diags_for_bl_extra (bl_extra_diags_mod.x90), called after jules_extra_alg by fast_physics_alg when write_diag and use_xios_io:
+// each diagnostic that init_diag made a field of (sampled, or always on) is a 2D field, the others are empty fields; the kernel runs
+// when any of the thermal speed, wind gusts, visibility, fog fraction and dew point diagnostics is made, and each is written in the
+// module's order.
+void AtmPhysics::bl_extra_diags_alg(bool diag_always_on) {
+  using namespace atm;
+  // (the module's order, which is the order of the writes)
+  struct Diag {
+    const char* id;
+    const char* field;
+  };
+  static const Diag diags[] = {
+      {"turbulence__thermal_speed", "thermal_speed"},
+      {"surface__wind_gust", "wind_gust"},
+      {"surface__scale_dep_wind_gust", "scale_dep_wind_gust"},
+      {"surface__visibility_no_precip", "visibility_no_precip"},
+      {"surface__visibility_with_precip", "visibility_with_precip"},
+      {"surface__visibility_with_precip_land", "vis_with_precip_land"},
+      {"surface__visibility_with_precip_ssi", "vis_with_precip_ssi"},
+      {"surface__visibility_with_dust", "visibility_with_dust"},
+      {"surface__visibility_with_precip_dust", "visibility_with_precip_dust"},
+      {"surface__fog_fraction", "fog_fraction"},
+      {"surface__fog_fraction_ssi", "fog_fraction_ssi"},
+      {"surface__fog_fraction_land", "fog_fraction_land"},
+      {"surface__vis_prob_5km", "vis_prob_5km"},
+      {"surface__dew_point", "dew_point"},
+      {"surface__dew_point_ssi", "dew_point_ssi"},
+      {"surface__dew_point_land", "dew_point_land"}};
+  // the murk is written whole when it is sampled (a 3D field: not ported)
+  if (sampled("aerosol__murk")) throw std::runtime_error("atm physics: output of aerosol__murk is not ported");
+  bool any = false;
+  std::vector<bool> made;
+  for (const Diag& d : diags) {
+    const bool flag = diag_always_on || sampled(d.id);
+    made.push_back(flag);
+    any = any || flag;
+    const std::string name = std::string("bl_extra__") + d.field;
+    if (flag) {
+      store.create_2d(name, 1);
+    } else {
+      Fld e;
+      e.name = name;
+      e.empty = true;
+      e.r.assign(1, 0.0);
+      store.add(std::move(e));
+    }
+  }
+  if (any) {
+    if (nml_.get_logical("microphysics", "microphysics_casim", false))
+      throw std::runtime_error("atm physics: bl_extra_diags with microphysics_casim is not ported");
+    store.call("bl_extra_diags", {}, {{"rho_in_w3", "rho"}, {"ms", mrn(imr_s)}, {"mr", mrn(imr_r)}});
+    for (std::size_t k = 0; k < std::size(diags); ++k) {
+      if (!made[k]) continue;
+      const atm::Fld& f = store[std::string("bl_extra__") + diags[k].field];
+      model_.output->write_columns(diags[k].id, f.r.data(), int(f.r.size() / std::size_t(store.ncells)), store.nowned);
+    }
+  }
+  for (const Diag& d : diags) store.erase(std::string("bl_extra__") + d.field);
+}
+
 // rad_tile_alg: the surface albedos for the radiation
 void AtmPhysics::rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc) {
   using namespace atm;
@@ -2148,6 +2229,8 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     else
       store.create("grid_snow_mass");
     store.call("jules_extra");
+    if (nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output)
+      bl_extra_diags_alg(nml_.get_logical("io", "diag_always_on_sampling", false));
   }
 
   // Stochastic physics (stochastic_physics_placement 'fast')
@@ -2437,8 +2520,11 @@ void AtmPhysics::bl_imp_alg(int outer) {
   // iteration: the surface-layer scales of theta and vapour (the port outputs no diagnostics, so only for them)
   {
     const std::string bt = nml_.get_string("stochastic_physics", "blpert_type", "off");
-    if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um" &&
-        (bt == "theta_star" || bt == "theta_and_moist")) {
+    const bool blpert = nml_.get_string("section_choice", "stochastic_physics", "none") == "um" &&
+                        (bt == "theta_star" || bt == "theta_and_moist");
+    // (the implicit friction velocity, bl_imp_diag's ustar_implicit, is read by the bl_extra diagnostics)
+    const bool need_ustar = nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false);
+    if (blpert || need_ustar) {
       lfric::Field& pt = pf("tau_w2_diag", FsKind::W2);
       lfric::Field& pu = pf("taux_diag", FsKind::W3);
       lfric::Field& pv = pf("tauy_diag", FsKind::W3);
@@ -2449,6 +2535,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
       const auto& fs3 = pu.fs();
       Fld& tss = store.has("theta_star_surf") ? fresh("theta_star_surf") : store.create_like("theta_star_surf", store["zh"]);
       Fld& qss = store.has("qv_star_surf") ? fresh("qv_star_surf") : store.create_like("qv_star_surf", store["zh"]);
+      Fld& ust = store["ustar_implicit"];
       const Fld &bt_bl = store["bt_bl"], &bq_bl = store["bq_bl"], &ftl = store["ftl"], &fqw = store["fqw"],
                 &rho = store["wetrho_in_w3"], &zh = store["zh"];
       const double cp = nml_.get_real("planet", "cp"), gravity = nml_.get_real("planet", "gravity");
@@ -2457,6 +2544,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
         const double r = rho.r[at(rho, c)];
         const double taux_surf = du(fs3.dofmap_host(c, 0)) / r, tauy_surf = dv(fs3.dofmap_host(c, 0)) / r;
         const double ustar = std::pow(taux_surf * taux_surf + tauy_surf * tauy_surf, 1.0 / 4.0);
+        ust.r[at(ust, c)] = ustar;
         const double ftl_surf = ftl.r[at(ftl, c)] / cp, fqw_surf = fqw.r[at(fqw, c)];
         const double fb_surf = gravity * (bt_bl.r[at(bt_bl, c)] * ftl_surf + bq_bl.r[at(bq_bl, c)] * fqw_surf) / r;
         if (ftl_surf > 0.0 && fb_surf > 0.0) {

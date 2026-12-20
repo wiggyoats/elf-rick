@@ -391,6 +391,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the prognostic murk aerosol (the ral4 suite's murk option): its emission from a monthly ancillary (synthetic stand-in), the
       # boundary-layer mixing (tracer_mix), advection as a last_pos tracer and the scavenging in the large-scale precipitation
       "gungho_model|atm_glob_gal10_dump_ancil_murk|atm/glob-gal10-dump-ancil-murk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_vis_out|atm/glob-gal10-dump-ancil-murk-vis-out|1|1|--program-name=lfric_atm --reference-order"
       # the same with CASIM microphysics (casim_cdnc_opt fixed): the murk washed out by the rain and snow falling, in casim_kernel
       "gungho_model|atm_glob_gal10_dump_ancil_murk_casim|atm/glob-gal10-dump-ancil-murk-casim|1|1|--program-name=lfric_atm --reference-order"
       # with ancil_option 'updating' over 8 steps (the monthly emission re-read at the step-6 boundary)
@@ -550,6 +551,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # 'instantaneous' with additive inflation and bias correction applied as tendencies every step, their files (multifile_io)
       # read at the initialisation and replaced at steps 3, 4 and 5
       "gungho_model|atm_glob_gal10_iau_da|atm/glob-gal10-iau-da|1|1|--program-name=lfric_atm --reference-order"
+      # a DA outer loop application (iau_outerloop): the analysis increments are not read, not added to the initial state and the collection is
+      # not removed (instantaneous, without and with additive inflation and bias correction); time_window and time_mixed with control-pert
+      # increments stop in the Fortran on the unset fields (UPSTREAM_ISSUES N45)
+      "gungho_model|atm_glob_gal10_iau_inst_outer|atm/glob-gal10-iau-inst-outer|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_da_outer|atm/glob-gal10-iau-da-outer|1|1|--program-name=lfric_atm --reference-order"
       # 'time_mixed' (analysis increments at the initialisation, control-pert increments over the window, as tendencies), the
       # level-one temperature with snow on four tiles, and dry-density increments
       "gungho_model|atm_glob_gal10_iau_mixed|atm/glob-gal10-iau-mixed|1|1|--program-name=lfric_atm --reference-order"
@@ -579,6 +585,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # (the prime mesh itself as the nudging mesh, -prime, is a Fortran error 'Identical source and target meshes.'; the port refuses the same)
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_orog|atm/glob-gal10-nudge-newtonian-coarse-orog|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse_orog|atm/glob-gal10-nudge-spectral-coarse-orog|1|1|--program-name=lfric_atm --reference-order"
+      # coarse nudging with ancillary orography (orog_init_option 'ancil'; start dump and stand-in ancillaries): the surface altitude mapped down to the nudging mesh
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_aorog|atm/glob-gal10-nudge-newtonian-coarse-aorog|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_aorog|atm/glob-gal10-nudge-spectral-coarse-aorog|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r3|atm/glob-gal10-nudge-newtonian-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r3|atm/glob-gal10-nudge-spectral-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r2|atm/glob-gal10-nudge-newtonian-coarse-r2|1|1|--program-name=lfric_atm --reference-order"

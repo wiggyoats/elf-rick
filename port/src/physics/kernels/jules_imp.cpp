@@ -5,6 +5,8 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <vector>
+#include <algorithm>
 
 #include "physics/fortran.hpp"
 #include "physics/jules/modules/jules_control_init_mod.hpp"
@@ -24,6 +26,12 @@
 #include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/farray.hpp"
+#include "physics/hoc/gen/ls_cld.hpp"
+#include "physics/um/f2c_rt.hpp"
+#include "physics/um/modules/atm_fields_bounds_mod.hpp"
+#include "physics/um/modules/cloud_inputs_mod.hpp"
+#include "physics/um/modules/cv_run_mod.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/modules/gas_calc_all_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -179,12 +187,13 @@ void jules_imp_code(
   theta_field_sizes::t_i_length = n;  // um_sizes_init(ncells)
   theta_field_sizes::t_j_length = 1;
 
-  // The optional diagnostics are not ported (none is requested in the reference configuration).
-  if (snomlt_surf_htf || soil_evap || soil_surf_ht_flux || t1p5m || q1p5m || rh1p5m || qcl1p5m || t1p5m_ssi ||
-      q1p5m_ssi || rh1p5m_ssi || qcl1p5m_ssi || t10m_ssi || q10m_ssi || t1p5m_land || q1p5m_land || rh1p5m_land ||
-      qcl1p5m_land || t1p5m_surft || q1p5m_surft || surf_sw_net || surf_radnet || surf_lw_up ||
-      surf_lw_down)
+  // The optional diagnostics ported: the 1.5 m screen-level family. The others are not ported.
+  if (snomlt_surf_htf || soil_evap || soil_surf_ht_flux || t10m_ssi || q10m_ssi || surf_sw_net || surf_radnet ||
+      surf_lw_up || surf_lw_down)
     throw std::runtime_error("jules_imp: optional diagnostics not ported");
+  const bool want_screen = t1p5m || q1p5m || rh1p5m || qcl1p5m || t1p5m_ssi || q1p5m_ssi || rh1p5m_ssi ||
+                           qcl1p5m_ssi || t1p5m_land || q1p5m_land || rh1p5m_land || qcl1p5m_land || t1p5m_surft ||
+                           q1p5m_surft;
 
   const int outer_iterations = timestepping_config_mod::outer_iterations;
 
@@ -317,6 +326,15 @@ void jules_imp_code(
   // sf_diag flags (alloc_sf_imp leaves them for mt_lfric; none of the diagnostics is requested)
   strnewsfdiag sf_diag;
   sf_diag.sq1p5 = true;
+  if (want_screen) {
+    sf_diag.l_screen_store = true;
+    sf_diag.t1p5m = A2<double>(1, n, 1, 1, 0.0);
+    sf_diag.q1p5m = A2<double>(1, n, 1, 1, 0.0);
+    sf_diag.t1p5m_ssi = A2<double>(1, n, 1, 1, 0.0);
+    sf_diag.q1p5m_ssi = A2<double>(1, n, 1, 1, 0.0);
+    sf_diag.t1p5m_surft = A2<double>(1, std::max(land_field, 1), 1, nsurft, 0.0);
+    sf_diag.q1p5m_surft = A2<double>(1, std::max(land_field, 1), 1, nsurft, 0.0);
+  }
 
   // Local profile and single level fields
   A2<double> fqw(1, n, 1, 1), ftl(1, n, 1, 1), rhokh(1, n, 1, 1), tstar_sice(1, n, 1, 1),
@@ -748,6 +766,84 @@ void jules_imp_code(
         at(lake_evap, m2d(1, LS.land_index(l))) =
             LS.lake_evap(l) * at(tile_fraction, mtile(1, LS.land_index(l)) + lake - 1);
 
+      // 1.5 m screen-level diagnostics (grid-box mean, sea and sea-ice, land mean, land tiles)
+      if (want_screen) {
+        auto qcf_latest = [&](int i) { return bl_option_mod::l_noice_in_turb ? 0.0 : at(m_cf, mwth(1, i) + 1); };
+        // Convert fields to specific quantities, as happens in imp_solver in UM
+        for (int i = 1; i <= n; ++i) {
+          sf_diag.q1p5m(i, 1) = sf_diag.q1p5m(i, 1) / (1.0 + sf_diag.q1p5m(i, 1) + qcf_latest(i));
+          sf_diag.q1p5m_ssi(i, 1) = sf_diag.q1p5m_ssi(i, 1) / (1.0 + sf_diag.q1p5m_ssi(i, 1) + qcf_latest(i));
+        }
+        for (int nn = 1; land_field > 0 && nn <= nsurft; ++nn)
+          for (int m = 1; m <= LS.surft_pts(nn); ++m) {
+            const int l = LS.surft_index(m, nn);
+            const int i = LS.land_index(l);
+            sf_diag.q1p5m_surft(l, nn) =
+                sf_diag.q1p5m_surft(l, nn) / (1.0 + sf_diag.q1p5m_surft(l, nn) + qcf_latest(i));
+          }
+        // ls_cld reads the module bounds: one set of n columns (the whole domain: not chunked)
+        namespace afb = atm_fields_bounds_mod;
+        const afb::array_dims sv_p = afb::pdims, sv_t = afb::tdims, sv_w = afb::wdims, sv_ws = afb::wdims_s,
+                              sv_wl = afb::wdims_l, sv_ts = afb::tdims_s, sv_tl = afb::tdims_l,
+                              sv_ps = afb::pdims_s, sv_pl = afb::pdims_l, sv_u = afb::udims, sv_v = afb::vdims;
+        afb::set_bounds_all(n, 1, 1);
+        std::vector<double> rhcpt(n), qcf_v(n), cf1(n), cfl1(n), cff1(n), qcl_loc(n), work(n);
+        std::vector<int> ntml1(n, 1);
+        std::vector<lg> cumulus1(n, 0);
+        for (int i = 1; i <= n; ++i) {
+          rhcpt[i - 1] = at(rh_crit_wth, mwth(1, i) + 1);
+          qcf_v[i - 1] = qcf_latest(i);
+        }
+        auto cld = [&](double* t, double* q) {
+          int levels = 1, bl_levels = 1, rhc_row_length = n, rhc_rows = 1, err = 0;
+          lg l_mixing_ratio = 0;
+          hoc::ls_cld(&forcing.pstar_ij(1, 1), rhcpt.data(), levels, bl_levels, rhc_row_length, rhc_rows,
+                      ntml1.data(), cumulus1.data(), l_mixing_ratio, t, cf1.data(), q, qcf_v.data(),
+                      qcl_loc.data(), cfl1.data(), cff1.data(), err);
+        };
+        auto rh_out = [&](double* out, const double* t, const double* q) {
+          qsat(work.data(), t, &forcing.pstar_ij(1, 1), n);
+          for (int i = 1; i <= n; ++i) at(out, m2d(1, i)) = std::max(0.0, q[i - 1]) * 100.0 / work[i - 1];
+        };
+        auto put = [&](double* out, const double* v) {
+          for (int i = 1; i <= n; ++i) at(out, m2d(1, i)) = v[i - 1];
+        };
+        if (t1p5m || q1p5m || rh1p5m || qcl1p5m) cld(&sf_diag.t1p5m(1, 1), &sf_diag.q1p5m(1, 1));
+        if (t1p5m) put(t1p5m, &sf_diag.t1p5m(1, 1));
+        if (q1p5m) put(q1p5m, &sf_diag.q1p5m(1, 1));
+        if (qcl1p5m) put(qcl1p5m, qcl_loc.data());
+        if (rh1p5m) rh_out(rh1p5m, &sf_diag.t1p5m(1, 1), &sf_diag.q1p5m(1, 1));
+        if (t1p5m_ssi || q1p5m_ssi || rh1p5m_ssi || qcl1p5m_ssi) cld(&sf_diag.t1p5m_ssi(1, 1), &sf_diag.q1p5m_ssi(1, 1));
+        if (t1p5m_ssi) put(t1p5m_ssi, &sf_diag.t1p5m_ssi(1, 1));
+        if (q1p5m_ssi) put(q1p5m_ssi, &sf_diag.q1p5m_ssi(1, 1));
+        if (qcl1p5m_ssi) put(qcl1p5m_ssi, qcl_loc.data());
+        if (rh1p5m_ssi) rh_out(rh1p5m_ssi, &sf_diag.t1p5m_ssi(1, 1), &sf_diag.q1p5m_ssi(1, 1));
+        if (t1p5m_land || q1p5m_land || rh1p5m_land || qcl1p5m_land) {
+          std::vector<double> t_land(n, 0.0), q_land(n, 0.0);
+          for (int nn = 1; nn <= n_land_tile; ++nn)
+            for (int l = 1; l <= land_field; ++l) {
+              t_land[LS.land_index(l) - 1] = t_land[LS.land_index(l) - 1] + LS.frac_surft(l, nn) * sf_diag.t1p5m_surft(l, nn);
+              q_land[LS.land_index(l) - 1] = q_land[LS.land_index(l) - 1] + LS.frac_surft(l, nn) * sf_diag.q1p5m_surft(l, nn);
+            }
+          cld(t_land.data(), q_land.data());
+          if (t1p5m_land) put(t1p5m_land, t_land.data());
+          if (q1p5m_land) put(q1p5m_land, q_land.data());
+          if (qcl1p5m_land) put(qcl1p5m_land, qcl_loc.data());
+          if (rh1p5m_land) rh_out(rh1p5m_land, t_land.data(), q_land.data());
+        }
+        afb::pdims = sv_p; afb::tdims = sv_t; afb::wdims = sv_w; afb::wdims_s = sv_ws; afb::wdims_l = sv_wl;
+        afb::tdims_s = sv_ts; afb::tdims_l = sv_tl; afb::pdims_s = sv_ps; afb::pdims_l = sv_pl; afb::udims = sv_u;
+        afb::vdims = sv_v;
+        if (t1p5m_surft)
+          for (int nn = 1; nn <= n_land_tile; ++nn)
+            for (int l = 1; l <= land_field; ++l)
+              at(t1p5m_surft, mtile(1, LS.land_index(l)) + nn - 1) = sf_diag.t1p5m_surft(l, nn);
+        if (q1p5m_surft)
+          for (int nn = 1; nn <= n_land_tile; ++nn)
+            for (int l = 1; l <= land_field; ++l)
+              at(q1p5m_surft, mtile(1, LS.land_index(l)) + nn - 1) = sf_diag.q1p5m_surft(l, nn);
+      }
+
       // diagnostics
       if (latent_heat) {
         for (int nn = 1; nn <= n_land_tile; ++nn)
@@ -822,9 +918,15 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   jules_surface_types_mod::init_albedo(nml);
   timestep_mod::init(nml);
   gas_calc_all_mod::init(nml);
+  cv_run_mod::init(nml);
   rad_input_mod::co2_mmr = gas_calc_all_mod::co2_mix_ratio_now;
 
   const int ncol = r.i4s("ncell_2d_no_halos");
+  const bool want_screen = opt(r, "t1p5m_data") || opt(r, "q1p5m_data") || opt(r, "rh1p5m_data") ||
+                           opt(r, "qcl1p5m_data") || opt(r, "t1p5m_ssi_data") || opt(r, "q1p5m_ssi_data") ||
+                           opt(r, "rh1p5m_ssi_data") || opt(r, "qcl1p5m_ssi_data") || opt(r, "t1p5m_land_data") ||
+                           opt(r, "q1p5m_land_data") || opt(r, "rh1p5m_land_data") || opt(r, "qcl1p5m_land_data") ||
+                           opt(r, "t1p5m_surft_data") || opt(r, "q1p5m_surft_data");
   const int ndf_w3 = r.i4s("ndf_w3"), ndf_wth = r.i4s("ndf_wtheta"), ndf_tile = r.i4s("ndf_ads2_tile_fraction"),
             ndf_sice = r.i4s("ndf_a4_sa_ie_ts"), ndf_2d = r.i4s("ndf_a1_te_se_tn"), ndf_soil = r.i4s("ndf_a5_sl_te"),
             ndf_smtile = r.i4s("ndf_a6_te_wr_et"), ndf_bl = r.i4s("ndf_ads7_bl_type_ind");
@@ -946,7 +1048,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
       ndf_bl,
       r.i4s("undf_ads7_bl_type_ind"),
       r.i4("map_ads7_bl_type_ind") + first * ndf_bl);
-  });
+  }, want_screen ? 0 : column_chunk_size);  // (ls_cld reads the module bounds: one chunk of every column)
 }
 
 }  // namespace

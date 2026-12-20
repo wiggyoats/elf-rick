@@ -14,6 +14,9 @@ struct strnewsfdiag {
        l_tau_1 = false, l_tau_surft = false, l_ra = false, l_et_stom = false, l_et_stom_surft = false;
   bool simlt = false, smlt = false;
   A2<double> z0m_gb, z0h_eff_gb, cdr10m_n, cd10m_n, chr10m;
+  // 1.5 m screen diagnostics (screen_tq fills them when l_screen_store; unallocated otherwise)
+  bool l_screen_store = false;
+  A2<double> t1p5m, q1p5m, t1p5m_ssi, q1p5m_ssi, t1p5m_surft, q1p5m_surft;
   bool l_snice = false;  // snow mass-balance diagnostics (snow_jls throws if set)
 };
 
