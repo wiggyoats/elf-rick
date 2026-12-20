@@ -16,7 +16,8 @@
 //     left clean to it;
 //   * colouring, when the kernel updates dofs that neighbouring cells share
 //     (only when threaded; in reference order such loops run in cell order on
-//     one thread, as the unthreaded Fortran does);
+//     one thread, as the unthreaded Fortran does); a kernel that declares `sequential` always runs in cell order on
+//     one host thread;
 //   * a halo exchange, before the loop, of each field it reads further out
 //     than the field is known to be clean, in argument order;
 //   * set_dirty / set_clean on each field it writes, after the loop;
@@ -1773,13 +1774,27 @@ constexpr bool loop_coloured() {
     return writes_shared_dofs<K>();
 }
 
+// A kernel whose result depends on the order its cells are visited in (a counter or a flag one cell sets and the
+// next reads: the first cell to reach a face claims it) declares `static constexpr bool sequential = true`. Its loop
+// runs in cell order on one host thread on every backend, as the unthreaded Fortran PSy loop does (PSyclone would
+// colour it when threaded, which changes the answer), whatever the kernel writes; so a HALO_CELL_COLUMN kernel may
+// write dofs shared between cells.
+template <class K>
+constexpr bool loop_sequential() {
+  if constexpr (requires { requires K::sequential; })
+    return true;
+  else
+    return false;
+}
+
 template <class K, class Q, std::size_t... I, class... A>
 void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequence<I...> seq, const A&... a) {
   constexpr int it = iteration_arg<K>();
   static_assert(it >= 0, "a CELL_COLUMN kernel needs a field or operator argument");
   static_assert(reduction_arg<K>() < 0, "reductions in CELL_COLUMN kernels are not supported yet");
-  static_assert(K::operates_on != OperatesOn::HaloCellColumn || !writes_shared_dofs<K>(),
-                "a HALO_CELL_COLUMN kernel that writes dofs shared between cells is not supported yet");
+  static_assert(K::operates_on != OperatesOn::HaloCellColumn || !writes_shared_dofs<K>() || loop_sequential<K>(),
+                "a HALO_CELL_COLUMN kernel that writes dofs shared between cells is not supported yet (unless it is "
+                "sequential)");
   constexpr int first = first_field_or_operator<K>();
   const FunctionSpace& fs = arg_fs(nth<it>(a...));
   const Mesh& mesh = fs.mesh();
@@ -1797,7 +1812,7 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
   {
     psy::prof::Timer timer(std::string("prefetch:") + kernel_name<K>());
     // A coloured loop in reference order runs serially on the host, so what it touches goes there.
-    if (loop_coloured<K>() && options().reference_order)
+    if (loop_sequential<K>() || (loop_coloured<K>() && options().reference_order))
       prefetch_args<Kokkos::DefaultHostExecutionSpace>(a...);
     else
       prefetch_args<KernelSpace<K>>(a...);
@@ -1813,7 +1828,11 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
                  std::index_sequence<I...>>
       body{k, pack, basis, extras, nlayers};
   setup_timer.stop();
-  if constexpr (loop_coloured<K>())
+  if constexpr (loop_sequential<K>()) {
+    require_host("A sequential kernel");
+    psy::prof::Timer timer(kernel_name<K>());
+    for (int cell = first_cell; cell < ncells; ++cell) body(cell);
+  } else if constexpr (loop_coloured<K>())
     for_each_cell_coloured<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, body);
   else if (first_cell == 0)
     for_each_cell<KernelSpace<K>>(kernel_name<K>(), ncells, body);
