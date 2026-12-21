@@ -34,6 +34,9 @@ struct LandState {
   A1<double> z0m_soil_gb;
   A3<double> hcon_soilt, smvccl_soilt, smvcst_soilt, smvcwt_soilt, sthf_soilt, sthu_soilt, bexp_soilt, sathh_soilt;
   A2<double> cosz_ij;
+  // the skyview correction of the net surface longwave (solinc_data's sky and l_skyview: topography 'horizon')
+  A2<double> sky;
+  bool l_skyview = false;
   // prognostics
   A2<double> canopy_surft, snow_surft, canht_pft, lai_pft, tstar_surft, smc_soilt, gc_surft, snowdepth_surft,
       tsurf_elev_surft;

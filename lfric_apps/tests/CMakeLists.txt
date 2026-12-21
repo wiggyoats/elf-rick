@@ -381,6 +381,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil|atm/glob-gal10-dump-ancil|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (the stand-in ancillaries converted to NetCDF-4 for the parallel XIOS), against lfric_atm.xios-par on 6 ranks
       "gungho_model|atm_glob_gal10_dump_ancil_mpi6|atm/glob-gal10-dump-ancil-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # radiation topography 'horizon' (the regional tasks' 16 horizon directions, one layer): horizon_angle and horizon_aspect read from the
+      # orography ancillary, set_topography, the sun's horizon shading in illuminate, the skyview-corrected longwave; 1 rank and 6 ranks
+      "gungho_model|atm_glob_gal10_dump_ancil_horizon|atm/glob-gal10-dump-ancil-horizon|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_horizon_mpi6|atm/glob-gal10-dump-ancil-horizon-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same with ancil_option 'updating' (8 steps from 2021-04-15 21:00, calendar origin 2021-03-16): the time axes populate at midnight
       # (step 6, also a record boundary) and re-read their records on their update frequency (aerosols 2 h, ozone 3 h)
       "gungho_model|atm_glob_gal10_dump_ancil_upd|atm/glob-gal10-dump-ancil-upd|1|1|--program-name=lfric_atm --reference-order"

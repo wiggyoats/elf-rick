@@ -384,7 +384,9 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions(c
   constexpr int ndiv = 6;                  // dust_parameters_mod: LFRic always sets l_twobin_dust false
   const int rad_nband = nml_.get_logical("jules_radiation", "l_spec_albedo", false) ? 2 : 1;  // check_jules_radiation
   const bool horizon = !rad_none && nml_.get_string("radiation", "topography", "flat") == "horizon";
-  if (horizon) throw std::runtime_error("lfric_atm port: radiation topography = horizon (horizon axes) not ported");
+  // (horizon_angles and horizon_aspects: n_horiz_layer * n_horiz_ang and n_horiz_ang with topography 'horizon', else 1)
+  const int n_horiz_ang = horizon ? nml_.get_int("radiation", "n_horiz_ang") : 1;
+  const int n_horiz_angles = horizon ? nml_.get_int("radiation", "n_horiz_layer") * n_horiz_ang : 1;
   // photol_species: n_phot_spc with StratTrop, the number of photolysis reactions ukca_get_photol_reaction_data returns (set
   // by um_ukca_init, which the port runs lazily and does not yet run for StratTrop: the Fortran case's log, i_ukca_chem_version 117,
   // has 60 FJX_JFACTA lines); else 1
@@ -409,8 +411,8 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions(c
       {"aero_modes", upi::mode_dimen},
       {"sw_bands_aero_modes", rad(upi::sw_band_mode)},
       {"lw_bands_aero_modes", rad(upi::lw_band_mode)},
-      {"horizon_angles", 1},
-      {"horizon_aspects", 1},
+      {"horizon_angles", n_horiz_angles},
+      {"horizon_aspects", n_horiz_ang},
       {"aod_wavel", l_radaer_dims ? 6 : 1},  // npd_ukca_aod_wavel
       {"sw_bands", rad(n_sw_band)},
       {"lw_bands", rad(n_lw_band)},
