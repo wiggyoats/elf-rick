@@ -197,8 +197,10 @@ The CUDA build (Kokkos's `nvcc_wrapper` as the compiler). `lfric_core` adds
 ```bash
 cmake -S . -B build/cuda -DCMAKE_BUILD_TYPE=Release -DKokkos_ENABLE_CUDA=ON -DKokkos_ARCH_AMPERE86=ON \
   -DCMAKE_CXX_COMPILER=$PWD/build/release/_deps/kokkos-src/bin/nvcc_wrapper \
-  -DLFRIC_REFERENCE_DIR=$PWD/reference/run-kgo
+  -DLFRIC_REFERENCE_DIR=$PWD/reference/run-kgo -DLFRIC_XIOS_DIR=$PWD/reference/src/xios-par
 ```
+
+(`LFRIC_XIOS_DIR` is set by the presets; without it the `lfric_atm` cases stop at start-up.)
 
 How results stay identical on the GPU:
 
