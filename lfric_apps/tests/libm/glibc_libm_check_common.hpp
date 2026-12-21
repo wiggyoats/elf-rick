@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 #include "glibc_libm.hpp"
+#include "glibc_libm_tanh.hpp"
 
 namespace g = lfric::glibc_libm;
 static inline std::uint64_t bits(double x) { std::uint64_t u; std::memcpy(&u, &x, 8); return u; }
@@ -52,6 +53,8 @@ static void gen(const std::string& f, Rng& r, long i, double& a, double& b) {
     a = m < 4 ? (r.u01() - 0.5) * 2 : m < 6 ? (r.u01() < 0.5 ? 1 : -1) * (1 - r.u01() * 1e-3) : m == 6 ? (r.u01() - 0.5) * 1e-2 : fromb(r.next());
   } else if (f == "log10") {
     a = m < 2 ? std::ldexp(r.u01() + 0.5, static_cast<int>(r.next() % 2100) - 1074) : m < 4 ? std::exp((r.u01() - 0.5) * 40) : m == 4 ? r.u01() * 1000 : m == 5 ? std::fabs(fromb(r.next())) : m == 6 ? std::pow(10.0, static_cast<int>(r.next() % 40) - 12) : 1 + (r.u01() - 0.5) * 0.2;
+  } else if (f == "tanh" || f == "expm1") {
+    a = m < 3 ? (r.u01() - 0.5) * 40 : m == 3 ? (r.u01() - 0.5) * 3 : m == 4 ? (r.u01() - 0.5) * 1600 : m == 5 ? (r.u01() - 0.5) * 1e-2 : m == 6 ? fromb(r.next()) : (r.u01() - 0.5) * 2;
   } else if (f == "acos") {
     a = m < 4 ? (r.u01() - 0.5) * 2 : m < 6 ? (r.u01() < 0.5 ? 1 : -1) * (1 - r.u01() * 1e-3) : m == 6 ? (r.u01() - 0.5) * 1e-2 : fromb(r.next());
   }
@@ -67,6 +70,8 @@ static double ref(const std::string& f, double a, double b) {
   if (f == "atan2") return std::atan2(a, b);
   if (f == "asin") return std::asin(a);
   if (f == "log10") return std::log10(a);
+  if (f == "tanh") return std::tanh(a);
+  if (f == "expm1") return std::expm1(a);
   return std::acos(a);
 }
 
@@ -82,6 +87,7 @@ static std::vector<double> boundaries(const std::string& f) {
   if (f == "tan") for (double v : {1.259e-8, 0.0608, 0.787, 25.0, 1e8, 0.78539816339744828, 1.5707963267948966, 3.141592653589793, 1e22, 0x1p53, 1e300}) add(v);
   if (f == "atan" || f == "atan2") for (double v : {1.290e-8, 0.0625, 1.0, 16.0, 5.805361265115136e15, 0x1p-500, 0x1p500, 1e-300, 1e300}) add(v);
   if (f == "log10") for (double v : {1.0, 10.0, 100.0, 1e22, 0x1p-1022, 0x1p-1074, 0.1, 2.0}) c.push_back(v);
+  if (f == "tanh" || f == "expm1") for (double v : {0x1p-54, 0x1p-56, 0x1p-1022, 0.34657359027997264, 0.5, 1.0397207708399179, 1.0, 11.0, 22.0, 0.25, 56 * 0.6931471805599453, 709.782712893384}) add(v);
   return c;
 }
 static double ulpstep(double v, long n) {
