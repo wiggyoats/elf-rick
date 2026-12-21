@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
   const long B = 1 << 22;
   Dev d(B);
   int rc = 0;
-  for (int fn = 0; fn < 11; ++fn) {
+  for (int fn = 0; fn < 13; ++fn) {
     const std::string f = names[fn];
     if (which != "all" && which != f) continue;
     long bad = 0, printed = 0, tot = 0;
