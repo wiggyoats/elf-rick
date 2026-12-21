@@ -6772,3 +6772,20 @@ physics of all of them under `src/physics`). It is now split the same way.
 - **Not done.** `f2c_soc.py` (SOCRATES translator, five identical copies), `gen_config.py`, `gen_gascalc.py`, `gen_wrap.py`
   and `fdbg.py` still use the old paths (`../socrates/modules`, `physics/socrates/...`, `physics/kernels`). They were not in
   the task's list and need a coverage case (`SOC_ANNOTATE`) to test.
+
+## 2026-12-21 — conv_gr on the device (WIP, paused, NOT verified)
+
+Work paused at Chris's request. State of branch `device-conv`:
+
+- **Done and compiles:** `tools/gen_conv_device.py` generates `science/physics_schemes/um/conv_device_gen.hpp`
+  (44 convection files plus conv_gr, namespace `cdev`, one CUDA thread per column, arena from `dev_arena.hpp`).
+  `conv_gr.cpp` dispatches to it under `KOKKOS_ENABLE_CUDA` when `devphys::enabled()` and `device_ok()`
+  (host fallback for UKCA tracers, deep convection, smagorinsky, optional-output arrays). The CUDA build compiles clean.
+- **Verified:** host path unchanged (`LFRIC_PHYS_DEVICE=0`, kcap bomex passes).
+- **Not verified:** the device kernel has never completed. `kcap_conv_gr_bomex` hangs (GPU 100%, host spinning).
+  The trace trap never fired, so threads hang early in `conv_gr_code`, before the second function entry. No bit-for-bit
+  result, no CPU suite (558), no GPU gate, no timings, no arena/stack calibration.
+- **Debug leftovers:** the generated header carries `LFRIC_CDEV_TRACE` instrumentation (off unless
+  `LFRIC_CDEV_TRACE_ON`). The `cdev_fail` printf has a cosmetic `\\n` escape bug in the generator.
+- **Next step:** find the hang. Write stage markers to managed memory so the host can read them after a timeout,
+  unit-test the arena alloc/release, and check module constants upload. Then bit-for-bit, calibrate, suite, gate, timings.
