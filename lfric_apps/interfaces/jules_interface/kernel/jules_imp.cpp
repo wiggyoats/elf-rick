@@ -15,6 +15,7 @@
 #include "jules/modules/jules_sea_seaice_mod.hpp"
 #include "jules/land_state.hpp"
 #include "jules/modules/jules_snow_mod.hpp"
+#include "science/physics_schemes/um/modules/radiation_config_mod.hpp"
 #include "jules/modules/jules_soil_mod.hpp"
 #include "jules/modules/jules_surface_mod.hpp"
 #include "jules/modules/jules_surface_types_mod.hpp"
@@ -486,6 +487,13 @@ void jules_imp_code(
       forcing.lw_down_ij(i, 1) = at(lw_down_surf, m2d(1, i));
     }
 
+    // topography 'horizon': the skyview factor corrects the net surface longwave (solinc_data's sky, l_skyview)
+    if (radiation_config_mod::topography == "horizon") {
+      LS.sky = A2<double>(1, n, 1, 1, 0.0);
+      for (int i = 1; i <= n; ++i) LS.sky(i, 1) = at(skyview, m2d(1, i));
+      LS.l_skyview = true;
+    }
+
     for (int l = 1; l <= land_field; ++l)
       for (int nn = 1; nn <= n_land_tile; ++nn)
         LS.sw_surft(l, nn) = at(sw_down_surf, m2d(1, LS.land_index(l))) - at(sw_up_tile, mtile(1, LS.land_index(l)) + nn - 1);
@@ -906,6 +914,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   if (nml.get_string("section_choice", "surface") != "jules")
     throw std::runtime_error("jules_imp: surface scheme other than jules not ported");
+  radiation_config_mod::init_topography(nml);
   planet_constants_mod::init(nml);
   bl_option_mod::init(nml);
   timestepping_config_mod::init(nml);

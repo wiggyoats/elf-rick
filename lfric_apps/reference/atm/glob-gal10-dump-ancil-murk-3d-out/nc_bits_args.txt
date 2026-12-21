@@ -1,0 +1,2 @@
+# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+lfric_murk.nc --skip Mesh2d

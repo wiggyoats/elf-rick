@@ -263,7 +263,10 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     throw std::runtime_error("ancillaries: aerosol emissions other than GC3 and GC5 are not ported");
   const bool gc3 = ukca_emissions && emissions_set == "GC3";
   const std::string topography = nml.get_string("radiation", "topography", "flat");
-  if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
+  const bool horizon = topography == "horizon";
+  const int n_horiz_ang = horizon ? nml.get_int("radiation", "n_horiz_ang") : 0;
+  const int n_horiz_layer = horizon ? nml.get_int("radiation", "n_horiz_layer") : 0;
+  if (horizon && n_horiz_layer != 1) throw std::runtime_error("ancillaries: topography 'horizon' with n_horiz_layer other than 1 is not ported");
   const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
   if (amip_ice_thick) throw std::runtime_error("ancillaries: amip_ice_thick is not ported");
 
@@ -350,9 +353,14 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   static_field("silhouette_area_orog", "orography_subgrid_ancil_path", "m01s00i017");
   Fld* grad_x_orog = nullptr;
   Fld* grad_y_orog = nullptr;
-  if (topography == "slope") {
+  if (topography == "slope" || horizon) {
     grad_x_orog = &static_local("grad_x_orog", 1, "orography_subgrid_ancil_path", "m01s00i005");
     grad_y_orog = &static_local("grad_y_orog", 1, "orography_subgrid_ancil_path", "m01s00i006");
+  }
+  // (the horizon angles and their directions: n_horiz_ang * n_horiz_layer and n_horiz_ang values per cell)
+  if (horizon) {
+    static_field("horizon_angle", "orography_subgrid_ancil_path", "horizon_angle");
+    static_field("horizon_aspect", "orography_subgrid_ancil_path", "horizon_aspect");
   }
   // (init_ancils: EMISSION ANCILS (dust only), glomap dust_and_clim or ukca with a start dump)
   if (glomap == "dust_and_clim" || glomap == "ukca") {
@@ -623,8 +631,9 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     }
   }
 
-  // invoke_5: set_topography (socrates), for topography 'slope': n_horizon_angle = n_horizon_layer = 0
-  if (topography == "slope" && has("slope_angle") && has("slope_aspect") && has("skyview")) {
+  // invoke_5: set_topography (socrates): slope angle, aspect and skyview; with topography 'horizon' the horizon angles are
+  // limited by the slope of the cell and the skyview integrates over the n_horiz_ang directions (n_horizon_angle = 0 for slope)
+  if ((topography == "slope" || horizon) && has("slope_angle") && has("slope_aspect") && has("skyview")) {
     Fld& slope_angle = store["slope_angle"];
     Fld& slope_aspect = store["slope_aspect"];
     Fld& skyview = store["skyview"];
@@ -637,7 +646,22 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
       double work = gx;
       if (std::abs(gx) < eps) work = std::copysign(eps, gx);
       slope_aspect.r[cell_base(slope_aspect, c)] = pi - std::atan(gy / work) + std::copysign(pi / 2.0, work);
-      skyview.r[cell_base(skyview, c)] = 0.0;  // (no horizon angles: the sum over n_ang = 0 directions)
+      double sky = 0.0;
+      if (horizon) {
+        // (n_layer = 1: the horizon_angle and horizon_aspect of direction k are the k-th values of the cell's blocks)
+        double* ha = &store["horizon_angle"].r[cell_base(store["horizon_angle"], c)];
+        double* hs = &store["horizon_aspect"].r[cell_base(store["horizon_aspect"], c)];
+        const double sa = slope_angle.r[i], sp = slope_aspect.r[cell_base(slope_aspect, c)];
+        // the surface horizon angle includes the self-shadowing of the slope of the cell in each direction
+        for (int k = 0; k < n_horiz_ang; ++k)
+          ha[k] = std::min(ha[k], std::atan2(1.0, -std::tan(sa) * std::cos(sp - hs[k])));
+        for (int k = 0; k < n_horiz_ang; ++k) {
+          const double t = std::cos(sa) * std::cos(ha[k]) + std::sin(sa) * std::sin(ha[k]) * std::cos(sp - hs[k]);
+          sky = sky + 1.0 - t * t;
+        }
+        if (n_horiz_ang > 0) sky = sky / (double(n_horiz_ang) * std::cos(sa));
+      }
+      skyview.r[cell_base(skyview, c)] = sky;  // (no horizon angles with 'slope': the sum over n_ang = 0 directions)
     }
   }
 

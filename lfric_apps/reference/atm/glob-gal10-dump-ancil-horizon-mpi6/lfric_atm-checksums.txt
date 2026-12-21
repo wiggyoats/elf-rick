@@ -1,0 +1,9 @@
+Inner product checksum rho = 40DB455F1309660A
+Inner product checksum theta = 4232B328FFAD4944
+Inner product checksum u = 4563194DA456E719
+Inner product checksum mr1 = 3FF9385D328AE9A0
+Inner product checksum mr2 = 3F079D07A9C15C23
+Inner product checksum mr3 = 3EAF7AB7B427995D
+Inner product checksum mr4 = 3EEA9CCEE5743BAE
+Inner product checksum mr5 =                0
+Inner product checksum mr6 =                0
