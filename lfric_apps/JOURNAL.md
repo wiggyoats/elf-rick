@@ -6632,3 +6632,85 @@ Branch `gpu-next`. All results bit for bit (`RESULT: IDENTICAL`), no tolerance.
 - GPU suites: only the known failures (planar default-128-layer and memory cases: agnesi_mountain, bryan_fritsch x2, grabowski_clark,
   warm3dbubble x2, robert_moist x5, robert_moist_lam x2 and the 300-level case; the two 8-rank 2T LAM cases need `build/cuda80`).
 
+
+## 2026-12-20/21 - Six repositories, as the Fortran's
+
+The Fortran is in separate repositories: lfric_core, lfric_apps, and the physics libraries JULES, SOCRATES, UKCA and
+CASIM, with lfric_apps' `dependencies.yaml` pinning the others. The port was one repository (`port/src`, with the
+physics of all of them under `src/physics`). It is now split the same way.
+
+- **Stage 1, in the monorepo (branch `repo-split`).** First a commit of pure moves (`git mv`, 5079 renames, no content
+  change) into top-level folders named as the Fortran repositories: `lfric_core/`, `lfric_apps/`, `jules/`,
+  `socrates/`, `ukca/`, `casim/`. Each file went where its Fortran original is (an index of the Fortran sources by
+  module and routine name); the physics kernels went to `lfric_apps/interfaces/{physics_schemes_interface,
+  jules_interface,socrates_interface}/kernel`, as the Fortran's kernels are in lfric_apps' interfaces. Then the
+  include strings were rewritten to start at each repository's root (9870 includes in 1986 files), and the
+  crossings fixed (below). Each folder is a CMake project; lfric_apps adds the others with `add_subdirectory`.
+- **Where the files went.** lfric_core: `infrastructure/`, `components/driver`, `components/lfric-xios` (the I/O),
+  `components/science` (the finite-element science the applications share: kernels, operators, solvers, builtins,
+  algorithms), `applications/simple_diffusion`. lfric_apps: `applications/{gungho_model,gravity_wave}`,
+  `science/gungho` (dynamics, idealised), `science/physics_schemes/{um,comorph,hoc,stph,f2c}`, `interfaces/`,
+  `tests/`, `tools/`, `reference/` (moved whole; no data file changed), the documents and `compare.py`. The
+  externals: `<name>/<name>/...` (so includes read `jules/...`, as abseil does it).
+- **The port's support code** (the glibc libm port, `gfortran_random`, `fortran_format`, `gfortran_matmul`,
+  `fortran.hpp`/`fortran32.hpp`, `farray.hpp`, the f2c runtimes `f2c_rt.hpp`/`cm_rt.hpp`, the allocators,
+  `column_chunks`, `device_physics`, `kcap`): a folder `lfric_core/support` and an object library
+  `lfric_support`, not a seventh repository. Every repository uses it, as every repository uses lfric_core, so a
+  separate repository would only be one more pin to keep in step.
+- **Crossings, and how each was untangled.** The rule: the externals depend only on lfric_core; lfric_apps may use
+  everything; lfric_core uses nothing else. A script checks every `#include` against it: zero crossings now.
+  - Glue moved to lfric_apps by the Fortran origin of the code: the UKCA and RADAER set-up (`um_ukca_init`,
+    `radaer_init`, `glomap_clim_init`), `socrates_setup`, `socrates_init_mod`, `casim_init`, `casim_ukca_aerosol`, the
+    JULES routines translated for UKCA's dry deposition (`sparm`, `tilepts`, ...; only `aerosol_ukca_kernel_mod` uses
+    them), and the lfric_atm-side modules that had been filed with an external. The UKCA headers that only declare
+    the callbacks of UKCA's API stay in ukca, their definitions are in lfric_apps (as the Fortran's callback pattern).
+  - Host interfaces (`jules/jules/host`, `ukca/ukca/host`, `casim/casim/host`): what an external needs from the UM,
+    declared by the external and defined by lfric_apps. Variables (planet constants, time step, `l_mr_physics`,
+    `co2_mmr`, `delta_lambda`/`delta_phi`, `tdims`, `i_ukca_radaer_prescribe_ssa`, `printstatus`, `ummessage`) are
+    `extern` in the host header, and lfric_apps' module mirrors turned their `inline` definitions into `extern` plus
+    one definition in `science/physics_schemes/um/modules/host_module_variables.cpp`. Parameters (water constants,
+    conversions, `vkman`, `rv`, `max_stress_grad`, `do_not_prescribe`, the print levels) are `constexpr` copies
+    (JULES: namespace `lfric::physics::jules_host::<module>`, reached by prefixing `<module>::` in the JULES files;
+    UKCA: `lfric::physics::uk::<module>`, which UKCA's code finds first), and `host_module_variables.cpp`
+    `static_assert`s each copy equals the UM's. Kept constexpr on purpose: a run-time load would stop GCC folding
+    the libm calls on them, which could change bits. `qsat_mod` and `lsp_sedim_eulexp` (CASIM) are declared in the
+    host headers. The `array_dims` type (UKCA) is defined in UKCA's host header and lfric_apps' `atm_fields_bounds_mod`
+    uses it.
+  - `stochastic_physics_run_mod` (mostly JULES's random-parameter arrays) moved whole into `jules/host`; the
+    stochastic physics in lfric_apps writes it.
+  - UKCA's `l_dust`/`l_twobin_dust` (from JULES's `dust_parameters_mod`: UKCA may not use JULES) are now
+    `ukca_um_legacy_mod` parameters, checked against JULES's at compile time.
+  - SOCRATES's `rad_ccf::repsilon` stays in SOCRATES; lfric_apps' `set_socrates_constants` sets it from the planet
+    constants (SOCRATES included `planet_constants_mod` before).
+  - lfric_core to lfric_apps: `kcap::site_args` (the call-site table generated from `reference/kcap/manifest.json`)
+    is declared in `support/kcap.hpp` and defined in lfric_apps
+    (`interfaces/physics_schemes_interface/kcap/kcap_sites.cpp`); `devphys::qsat_es_wat` (the UM's saturation table
+    in managed memory) moved to `science/physics_schemes/um/qsat_device.cpp`; `xyz2llr`, used by the driver and the
+    XIOS output, moved from the gungho idealised code to `components/science/coordinates.hpp` (`idealised` has a
+    `using`).
+  - The compiled sources are the old ones plus the three new files (`kcap_sites.cpp`, `qsat_device.cpp`,
+    `host_module_variables.cpp`), checked against the compile database of the old build.
+- **Build.** lfric_apps' CMake finds each repository beside it (`../lfric_core`, `../jules`, ..., or `../elf-rick-*`),
+  or at `LFRIC_<NAME>_DIR`. `dependencies.yaml` has the Fortran's format; `tools/fetch_dependencies.py` clones the
+  pinned commits beside lfric_apps. Each external also configures on its own (it then adds lfric_core) as a check
+  that it needs nothing else. All the physics is in object libraries (`lfric_physics`, `lfric_support`,
+  `lfric_<name>`), linked into `gungho_model` and `kcap_tests`, so no static kcap registration is dropped.
+  `LFRIC_PHYSICS_EXCLUDE` (empty since 2026-12-06) is gone. All 558 tests stay in lfric_apps (the unit tests need its
+  reference mesh), with the same names.
+- **Paths.** `port/` is gone: the presets, `tests/CMakeLists.txt`, `check_device_libm.sh` (now scans the
+  applications and dynamics of both lfric_apps and lfric_core, the same files as before), `kcap_check.sh`,
+  `kcap_matrix.sh`, the reference scripts and `gen_sites.py` follow the new layout. Not updated: the f2c translators
+  (`f2c.py`, `f2c_ext.py`, the `*_files.txt` lists) still write the old `src/physics/...` paths; a regeneration needs
+  them moved to the new layout first. The one-off `tools/kcap_deps_*.sh` scripts were left as they were.
+- **Problem: the reference links.** 180 tracked symlinks in `reference/atm/*` (`lut`, `precalc`, `ancil`, ...)
+  pointed out of the repository, `../../../../lfric-kokkos/reference/data-incoming/...`, which only resolved with the
+  main clone named `lfric-kokkos` beside the worktrees. One level deeper they broke and 55 UKCA/dump/ancillary
+  regressions failed to start (`um_read_radaer_lut: Problem opening file lut/nml_ac_lw`). They now point to
+  `../../data-incoming/...`, inside `reference/` (gitignored, where the Met Office data is copied). Only link
+  targets changed.
+- **Problem: the CUDA flags.** The first CUDA build gave different bits in gravity_wave (`bicgstab` residuals from
+  the first iteration). `--fmad=false --expt-relaxed-constexpr` were never in the CMake files: the old build had them
+  in its `CMAKE_CXX_FLAGS` cache. TESTING.md now gives the full configure line.
+- **Stage 1 gates.** thr (release, 558 tests, `ctest -j4 --timeout 1500`): 503 passed on the first run, the 55
+  failures all the missing `lut` link above; after the link fix the 55 pass (`--rerun-failed`), so 558 of 558.
+  `release-rsolver64`: 204 of 204.
