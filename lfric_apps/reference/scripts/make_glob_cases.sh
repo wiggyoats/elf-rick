@@ -491,6 +491,26 @@ PY
         echo "changes from glob-$b: io.write_diag=.true., io.diag_active_files='lfric_vis' (new in iodef.xml: 4ts average of 1ts values of the bl_extra diagnostics), io.write_initial=.false."; } >> "$d/case_info.txt"
       echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
 lfric_vis.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
+    gal10-dump-ancil-murk-3d-out)   # glob-gal10-dump-ancil-murk with write_diag on and the murk itself (aerosol__murk, a 3D field) in a lfric_murk file:
+                       # output_diags_for_bl_extra writes the whole murk when it is sampled; 4ts average, written to lfric_murk.nc. Fortran install/lfric_atm.xios-par-notrap.
+      b=gal10-dump-ancil-murk; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in spec lut precalc dump ancil; do [ -e "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_murk'" io.write_initial=.false.
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+blk = '      <file id="lfric_murk" name="lfric_murk" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" freq_op="1ts">\n'
+blk += '          <field field_ref="aerosol__murk" />\n        </field_group>\n      </file>\n\n'
+k = s.index('      <file id="lfric_averages"')
+open(p, 'w').write(s[:k] + blk + s[k:])
+PY
+      { echo "glob-$b with the 3D murk written: $(head -1 "$R/atm/glob-$b/case_info.txt")"
+        echo "reference made with install/lfric_atm.xios-par-notrap, 1 rank: run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 1"
+        echo "changes from glob-$b: io.write_diag=.true., io.diag_active_files='lfric_murk' (new in iodef.xml: 4ts average of aerosol__murk), io.write_initial=.false."; } >> "$d/case_info.txt"
+      echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
     gal10-stph)   # as gal10 with the climate configurations' stochastic physics (SKEB and SPT, lowres_stp opt), ensemble member 0
       ATM_EXTRA_OPTS=l70_40km,no_aerosol,lowres_stp mk gal10-stph nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-stph/configuration.nml" \

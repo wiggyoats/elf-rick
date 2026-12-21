@@ -1272,8 +1272,11 @@ void AtmPhysics::bl_extra_diags_alg(bool diag_always_on) {
       {"surface__dew_point", "dew_point"},
       {"surface__dew_point_ssi", "dew_point_ssi"},
       {"surface__dew_point_land", "dew_point_land"}};
-  // the murk is written whole when it is sampled (a 3D field: not ported)
-  if (sampled("aerosol__murk")) throw std::runtime_error("atm physics: output of aerosol__murk is not ported");
+  // the murk is written whole when it is sampled (a column per owned cell, as the Fortran field holds it)
+  if (sampled("aerosol__murk") && nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output) {
+    const atm::Fld& murk = store["murk"];
+    model_.output->write_columns("aerosol__murk", murk.r.data(), int(murk.r.size() / std::size_t(store.ncells)), store.nowned);
+  }
   bool any = false;
   std::vector<bool> made;
   for (const Diag& d : diags) {
@@ -1292,8 +1295,6 @@ void AtmPhysics::bl_extra_diags_alg(bool diag_always_on) {
     }
   }
   if (any) {
-    if (nml_.get_logical("microphysics", "microphysics_casim", false))
-      throw std::runtime_error("atm physics: bl_extra_diags with microphysics_casim is not ported");
     store.call("bl_extra_diags", {}, {{"rho_in_w3", "rho"}, {"ms", mrn(imr_s)}, {"mr", mrn(imr_r)}});
     for (std::size_t k = 0; k < std::size(diags); ++k) {
       if (!made[k]) continue;
