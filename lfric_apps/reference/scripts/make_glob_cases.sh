@@ -88,7 +88,7 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-horizon|gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim|gal10-dump-ancil-murk|gal10-dump-ancil-murk-casim|gal10-dump-ancil-murk-upd)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-horizon|gal10-dump-ancil-lake|gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim|gal10-dump-ancil-murk|gal10-dump-ancil-murk-casim|gal10-dump-ancil-murk-upd)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
                   # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
                   # the main checkout's reference/data-incoming (never copied). 4 steps.
                   # gal10-dump: ancil_option 'none' (the C12 ancillaries are not available), so the dump's soil, snow, tile and sea-ice
@@ -229,6 +229,23 @@ PY
           # Not the LAM seuk case: the Fortran cannot read ancillaries with init_option 'analytic' ("No 64-bit field [tstar_sea] in field collection
           # fd_fields", process_ssi), and the suite's seuk start dump is Met Office data)
           python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" $(case $t in *-murk*) echo --murk ;; *-horizon) echo --horizon ;; esac)
+          if [ $t = gal10-dump-ancil-lake ]; then
+            # lake water conservation (nwp_gc6, clim_gc6): the lake evaporation is taken from the soil moisture of the moist land points
+            # (the Fortran writes surface__lake_evap unconditionally, which stops it ("write_method not set up") unless diagnostics are
+            # on: write_diag on, and a lfric_lake file with the two lake diagnostics, 4ts average, as the murk visibility case)
+            $P "$d/configuration.nml" surface.lake_water_conservation=.true. surface.check_soilm_negatives=.true. \
+              io.write_diag=.true. io.diag_active_files="'lfric_lake'" io.write_initial=.false.
+            python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+blk = '      <file id="lfric_lake" name="lfric_lake" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" freq_op="1ts">\n'
+blk += '          <field field_ref="surface__lake_evap" />\n          <field field_ref="soil__soilm_change_lakes" />\n        </field_group>\n      </file>\n\n'
+k = s.index('      <file id="lfric_averages"')
+open(p, 'w').write(s[:k] + blk + s[k:])
+PY
+            echo "lfric_lake.nc --skip Mesh2d" > "$d/nc_bits_args.txt"
+          fi
           if [ $t = gal10-dump-ancil-horizon ]; then
             # (gal10-dump-ancil-horizon: the regional (RAL) tasks' radiation topography 'horizon' (16 horizon directions, one layer): the
             # orography ancillary also holds horizon_angle and horizon_aspect (file_def_ancil_ral.xml has the two fields; our iodef takes
@@ -321,11 +338,11 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
-      for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for f in configuration.nml iodef.xml mesh_C12.nc nc_bits_args.txt; do [ -f "$R/atm/glob-$b/$f" ] && cp "$R/atm/glob-$b/$f" "$d/"; done
       for l in lut precalc spec dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
       for f in "$R"/atm/glob-$b/file_def_*.xml; do [ -f "$f" ] && cp "$f" "$d/"; done
       # the stand-in ancillaries, converted to NetCDF-4 (nccopy -k 4): the parallel-NetCDF XIOS opens a file on several ranks with
