@@ -50,7 +50,7 @@ Everything below matches the Fortran built on the reference machine, bit for bit
 An option the port has not ported stops the run with a message rather than running
 something different.
 
-The test suite has 489 tests, all passing on the reference machine (`TESTING.md`).
+The test suite has 558 tests, all passing on the reference machine (`TESTING.md`).
 
 ## What is not established
 
@@ -110,18 +110,30 @@ serial and OpenMP builds differ from each other.
 
 ## Build and run
 
+The code is in six repositories, as the Fortran's: this one, `lfric_apps` (the models, the
+UM physics, the interfaces to the physics libraries, the tests and the Fortran
+reference), `lfric_core`, and the physics libraries `jules`, `socrates`, `ukca` and
+`casim`. `dependencies.yaml` pins the commit of each of the others, in the format of the
+Fortran's file. The build expects them beside this checkout, named as in the Fortran
+(`../lfric_core`, `../jules`, ...; `../elf-rick-core` etc. also work), or wherever
+`LFRIC_CORE_DIR`, `LFRIC_JULES_DIR`, `LFRIC_SOCRATES_DIR`, `LFRIC_UKCA_DIR` and
+`LFRIC_CASIM_DIR` point.
+
 Needs a C++20 compiler, CMake 3.25 or later, Ninja, MPI and the NetCDF C library.
 Kokkos 5.3.0 and Catch2 3.8.1 are downloaded if not installed. File output needs XIOS
 (`reference/src/xios-par`); without it the port builds without file output.
 
 ```bash
-cd port && cmake --preset release && cmake --build --preset release && ctest --preset release
+mkdir elfric && cd elfric
+git clone <url of elf-rick-apps> lfric_apps
+cd lfric_apps && tools/fetch_dependencies.py      # clones lfric_core, jules, ... beside it, at the pinned commits
+cmake --preset release && cmake --build --preset release && ctest --preset release
 ```
 
 Run an app from a directory holding `configuration.nml` and its mesh:
 
 ```bash
-OMP_NUM_THREADS=1 mpirun -n 6 ../port/build/release/gungho_model configuration.nml
+OMP_NUM_THREADS=1 mpirun -n 6 <lfric_apps>/build/release/gungho_model configuration.nml
 ```
 
 `TESTING.md` has the other presets, the GPU build, and how the Fortran reference is
@@ -129,12 +141,26 @@ built (`reference/scripts`).
 
 ## Layout
 
-- `port/`: the C++ code (`src`), the CMake project and the tests. About 292,000 lines,
-  most of it the `lfric_atm` physics, of which about 111,000 lines were translated from
-  the Fortran by the port's `f2c` tool.
-- `reference/`: the Fortran side: build scripts, configurations, meshes and the Fortran
-  runs the tests compare against.
-- `compare.py`, `compare_nc.sh`: compare a port run with a Fortran run.
+The repositories and what depends on what follow the Fortran. `lfric_apps` uses all the
+others; the physics libraries use only `lfric_core`, and what they need from the model
+that hosts them is declared in their `host/` folder and defined here.
+
+- `lfric_core`: `infrastructure/` (meshes, function spaces, fields, halo exchange, the
+  loop layer that replaces PSyclone's generated code), `components/` (driver, XIOS
+  output, the shared finite-element science), `applications/simple_diffusion`, and
+  `support/`, the port's support library: the ported glibc libm and gfortran runtime
+  routines, the Fortran helpers of the translated physics, and the `kcap` harness.
+- `lfric_apps` (this repository): `applications/` (`gungho_model`, which runs both the
+  dynamical core and `lfric_atm`, and `gravity_wave`), `science/gungho` (the dynamics),
+  `science/physics_schemes` (the UM physics, CoMorph, the HOC boundary layer, the
+  stochastic physics and the `f2c` translator), `interfaces/` (the physics kernels and the
+  glue to JULES, SOCRATES, UKCA and CASIM), `tests/`, `tools/`, and `reference/`: the
+  Fortran side: build scripts, configurations, meshes and the Fortran runs the tests
+  compare against. `compare.py`, `compare_nc.sh`: compare a port run with a Fortran run.
+- `jules`, `socrates`, `ukca`, `casim`: the physics libraries, each in `<name>/<name>/`.
+
+About 292,000 lines in all, most of it the `lfric_atm` physics, of which about 111,000
+lines were translated from the Fortran by the port's `f2c` tool.
 
 Documents:
 

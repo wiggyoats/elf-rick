@@ -7,10 +7,12 @@ For `lfric_atm`, configuration by configuration, see `ATM_SUITE_ROADMAP.md`.
 ## Running the tests
 
 ```bash
-cd port && cmake --preset release && cmake --build --preset release && ctest --preset release
+cmake --preset release && cmake --build --preset release && ctest --preset release
 ```
 
-The full suite had 489 tests on 2026-12-17, all passing on the reference machine (AMD
+(in `lfric_apps`, with the other repositories beside it: README, Build and run.)
+
+The full suite had 558 tests on 2026-12-21, all passing on the reference machine (AMD
 Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, about 30 minutes). They are:
 
 - unit tests, and the halo-exchange tests on 1, 2 and 6 processes;
@@ -23,7 +25,7 @@ Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, about 30 minutes). They ar
 
 Other presets: `debug` (unoptimised, bounds-checked; too slow for the `gravity_wave`
 regressions), `checked` (optimised, bounds-checked) and `release-rsolver64` (a 64-bit
-solver, as LFRic's `rsolver64` builds; its `ctest` runs the 199 tests whose Fortran
+solver, as LFRic's `rsolver64` builds; its `ctest` runs the 204 tests whose Fortran
 reference was made with a 64-bit solver, marked by a file `rsolver64` in the reference
 directory).
 
@@ -188,6 +190,15 @@ CPU and the Fortran, bit for bit:
 - every 6-rank `lfric_atm` case (20 of them), and the limited-area, biperiodic and
   planar multi-rank cases that fit on the card.
 
+The CUDA build (Kokkos's `nvcc_wrapper` as the compiler; `--fmad=false` is required, or
+the results differ from the CPU's in the last bits):
+
+```bash
+cmake -S . -B build/cuda -DCMAKE_BUILD_TYPE=Release -DKokkos_ENABLE_CUDA=ON -DKokkos_ARCH_AMPERE86=ON \
+  -DCMAKE_CXX_COMPILER=$PWD/build/release/_deps/kokkos-src/bin/nvcc_wrapper \
+  "-DCMAKE_CXX_FLAGS=--fmad=false --expt-relaxed-constexpr" -DLFRIC_REFERENCE_DIR=$PWD/reference/run-kgo
+```
+
 How results stay identical on the GPU:
 
 - **Maths library.** CUDA's `exp`, `log`, `pow`, `sin`, `cos` and the like differ from
@@ -209,11 +220,11 @@ Timings on this one card are given for orientation only; they are not a performa
 result (the cases are C12, small enough that launch and synchronisation costs
 dominate, and the CPU comparisons were made on a shared, loaded machine). One process:
 C12 aquaplanet 29 s, `glob-gal10` 47 s. Six processes need NVIDIA MPS
-(`port/tests/gpu_mps_run.sh`) to share the card efficiently: with it the aquaplanet
+(`tests/gpu_mps_run.sh`) to share the card efficiently: with it the aquaplanet
 takes 31 s instead of 82 s, and the 20 six-rank cases 409 s instead of 967 s.
 
-There is no CUDA preset in `CMakePresets.json` yet; `JOURNAL.md` (2026-12-16) gives the
-configure line used for `port/build/cuda`.
+There is no CUDA preset in `CMakePresets.json` yet (the compiler path is only known after a
+first configure); the configure line is above.
 
 ## The Fortran reference build
 
