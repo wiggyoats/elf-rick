@@ -38,6 +38,7 @@
 #include "science/physics_schemes/um/modules/gas_calc_all_mod.hpp"
 #include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
 #include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/radiation_config_mod.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
 #include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
@@ -732,6 +733,12 @@ void jules_exp_code(
     }
   }
   for (int i = 1; i <= n; ++i) forcing.lw_down_ij(i, 1) = at(lw_down_surf, m2d(1, i));
+  // topography 'horizon': the skyview factor corrects the net surface longwave (solinc_data's sky, l_skyview)
+  if (radiation_config_mod::topography == "horizon") {
+    LS.sky = A2<double>(1, n, 1, 1, 0.0);
+    for (int i = 1; i <= n; ++i) LS.sky(i, 1) = at(skyview, m2d(1, i));
+    LS.l_skyview = true;
+  }
 
   // radiation
   for (int i = 1; i <= n; ++i) {
@@ -1128,7 +1135,6 @@ void jules_exp_code(
   (void)sw_down_blue_surf;
   (void)sw_direct_blue_surf;
   (void)cos_zen_angle;
-  (void)skyview;
   (void)rhostar_2d;
   (void)undf_wth;
   (void)undf_w3;
@@ -1162,6 +1168,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   if (nml.get_string("section_choice", "surface") != "jules")
     throw std::runtime_error("jules_exp: surface scheme other than jules not ported");
+  radiation_config_mod::init_topography(nml);
   planet_constants_mod::init(nml);
   planet_constants_mod::init_radius(nml);
   timestep_mod::init(nml);

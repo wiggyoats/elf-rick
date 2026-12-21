@@ -6772,3 +6772,28 @@ physics of all of them under `src/physics`). It is now split the same way.
 - **Not done.** `f2c_soc.py` (SOCRATES translator, five identical copies), `gen_config.py`, `gen_gascalc.py`, `gen_wrap.py`
   and `fdbg.py` still use the old paths (`../socrates/modules`, `physics/socrates/...`, `physics/kernels`). They were not in
   the task's list and need a coverage case (`SOC_ANNOTATE`) to test.
+
+## 2026-12-21 - Options the suite reaches: horizon topography, lake water conservation, CASIM murk visibility, 3D murk
+
+A survey of the suite's 101 task configurations against the values the reference cases cover (list and decisions in ATM_SUITE_ROADMAP.md,
+"Options the suite reaches that still hit a refusal") left four things worth porting; all are bit for bit against new Fortran cases.
+
+- **Radiation topography `horizon`** (all 13 RAL tasks). Needs the horizon angles and aspects read from the orography ancillary, `set_topography`
+  (the Fortran runs it only for a start dump, so the base is the dump + stand-in-ancillary case), the horizon-shaded solar insolation in
+  `illuminate` (`solinc` with `l_shading`: the first-occurrence minloc/maxloc and the three branches), and the skyview correction of the net
+  surface longwave in JULES (`l_skyview`, explicit and implicit). The Fortran's `file_def_ancil_gal.xml` has no horizon fields (`file_def_ancil_ral.xml`
+  has), so the case makes a local copy of the file definition with them; `make_standin_ancils.py --horizon` writes the two multidata fields
+  (16 angles, 16 aspects). The multidata axes `horizon_angles` and `horizon_aspects` are now sized by the run (they were left at the capture's 1).
+  One layer only (`n_horiz_layer` 1, as the suite). Cases `glob-gal10-dump-ancil-horizon` and `-mpi6` (the 6-rank case on `lfric_atm.xios-par`).
+- **`lake_water_conservation`** (nwp_gc6, clim_gc6). The global lake evaporation (cell area times evaporation, summed, times dt) is taken from the bottom
+  soil layer of the moist land points (`generate_land_frac`, `generate_moist_mask`, `apply_lake_correction`). The Fortran writes `surface__lake_evap`
+  unconditionally and stops with "write_method not set up" unless diagnostics are on, so the case turns `write_diag` on with a `lfric_lake` file
+  (lake evaporation and soil moisture change, 4-step average) which is also what the test compares. 1 and 6 ranks (`xios-par-notrap`).
+- **CASIM in the visibility diagnostics** (ral4-uk_MG): `beta_precip`'s CASIM branch (rain and snow extinction from the rain mass, the snow mass and the
+  two numbers; the Fortran also assigns the snow's `c_x`, `d_x` to the module variables `ai`, `bi`, which the convective snow term then uses) and the
+  kernel's rain and snow numbers. Case `glob-gal10-dump-ancil-murk-casim-vis-out`: 641 of the 863 cells differ between the visibility with and without precipitation, so
+  the branch matters in the file.
+- **3D `aerosol__murk` output**: written whole as a column per owned cell. Case `glob-gal10-dump-ancil-murk-3d-out`.
+
+Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), see the roadmap. `iau_ts_start` > 1 stays refused (no suite task uses it; N27).
+

@@ -18,11 +18,11 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
                      double* stellar_irradiance_rts, double* sin_stellar_declination_rts,
                      double* stellar_eqn_of_time_rts, double* orographic_correction_rts,
                      const double* slope_angle, const double* slope_aspect,
-                     const double* /*horizon_angle*/, const double* /*horizon_aspect*/, const double* latitude,
+                     const double* horizon_angle, const double* horizon_aspect, const double* latitude,
                      const double* longitude, int32_t timestep, double dt, int32_t current_year,
                      int32_t day_of_year, double second_of_day, int32_t /*ndf_2d*/, int32_t /*undf_2d*/,
-                     const int32_t* map_2d, int32_t, int32_t, const int32_t* /*map_h_ang*/, int32_t, int32_t,
-                     const int32_t* /*map_h_asp*/) {
+                     const int32_t* map_2d, int32_t, int32_t, const int32_t* map_h_ang, int32_t, int32_t,
+                     const int32_t* map_h_asp) {
   using namespace radiation_config_mod;
   namespace soc = socrates;
   const int n_profile = 1;
@@ -45,9 +45,13 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
 
   // Orographic correction
   bool l_slope, l_shading;
-  if (topography == "horizon")
-    throw std::runtime_error("illuminate: topography horizon not ported");
-  else if (topography == "slope") {
+  int n_horizon_angle = 0, n_horizon_layer = 0;
+  if (topography == "horizon") {
+    l_slope = true;
+    l_shading = true;
+    n_horizon_angle = n_horiz_ang;
+    n_horizon_layer = n_horiz_layer;
+  } else if (topography == "slope") {
     l_slope = true;
     l_shading = false;
   } else {
@@ -84,6 +88,12 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
     a.orographic_correction = orographic_correction_rts + m;
     a.slope_angle = slope_angle + m;
     a.slope_aspect = slope_aspect + m;
+    if (l_shading) {
+      a.n_horiz_ang = n_horizon_angle;
+      a.n_horiz_layer = n_horizon_layer;
+      a.horizon_angle = horizon_angle + (map_h_ang[0] - 1);  // horizon_angle(map_h_ang(1):...)
+      a.horizon_aspect = horizon_aspect + (map_h_asp[0] - 1);
+    }
     {
       using namespace orbit_config_mod;
       a.elements = {epoch, eccentricity, eccentricity_inc, arg_periapsis, arg_periapsis_inc, obliquity,
