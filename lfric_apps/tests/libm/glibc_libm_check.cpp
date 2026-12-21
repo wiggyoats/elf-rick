@@ -1,6 +1,6 @@
 // Checks lfric::glibc_libm (host build) against the installed libm, bit for bit, on random, boundary and swept inputs.
 //   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -DHAVE_TRIG -DHAVE_ACOS -I lfric_core/support glibc_libm_check.cpp -o check
-//   ./check <exp|log|pow|sin|cos|acos|all> <samples per thread> [threads] [sweep]
+//   ./check <exp|log|pow|sin|cos|acos|tanh|expm1|all> <samples per thread> [threads] [sweep]
 // Build with -ffp-contract=off so only the explicit fma() calls fuse.
 #include "glibc_libm_check_common.hpp"
 static double mine(const std::string& f, double a, double b) {
@@ -18,6 +18,8 @@ static double mine(const std::string& f, double a, double b) {
   if (f == "atan") return g::atan(a);
   if (f == "atan2") return g::atan2(a, b);
   if (f == "log10") return g::log10(a);
+  if (f == "tanh") return g::tanh(a);
+  if (f == "expm1") return g::expm1(a);
 #endif
   return 0;
 }
@@ -58,7 +60,7 @@ int main(int argc, char** argv) {
   const long n = argc > 2 ? std::atol(argv[2]) : 1000000;
   const int nt = argc > 3 ? std::atoi(argv[3]) : 4;
   std::vector<std::string> fs;
-  if (which == "all") fs = {"exp", "log", "pow", "sin", "cos", "acos", "asin", "tan", "atan", "atan2", "log10"};
+  if (which == "all") fs = {"exp", "log", "pow", "sin", "cos", "acos", "asin", "tan", "atan", "atan2", "log10", "tanh", "expm1"};
   else fs = {which};
   int rc = 0;
   const bool sweep = argc > 4 && std::string(argv[4]) == "sweep";

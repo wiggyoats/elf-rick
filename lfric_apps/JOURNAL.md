@@ -6797,3 +6797,34 @@ A survey of the suite's 101 task configurations against the values the reference
 
 Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), see the roadmap. `iau_ts_start` > 1 stays refused (no suite task uses it; N27).
 
+
+## 2026-12-21 - Boundary layer on the device: bl_exp and bl_imp (branch device-bl)
+
+- **What runs on the GPU.** `bl_exp` and `bl_imp`, one thread per column, with the scratch in a per-thread arena, as the other
+  device kernels (`LFRIC_KCAP_DEVICE_KERNEL`; `LFRIC_PHYS_DEVICE=0` runs the host code). The device code is generated from the
+  host code by `tools/gen_bl_device.py` into `science/physics_schemes/um/bl_device_gen.hpp` (`--check` compares it with the tree):
+  the host functions are copied into `lfric::physics::bdev` (`V1..A3` arrays over `support/farray_dev.hpp`, `std::exp`/`log`/`pow`/
+  `tanh` etc. replaced by `lfric::dlibm`, `throw` by a trap), with the module variables they read as `__constant__` copies filled
+  by `bdev::upload` (static, one copy per translation unit: it was `inline` at first, so the linker kept one translation unit's
+  copy and `bl_imp` saw `bl_levels == 0`).
+- **libm.** `tanh` and `expm1` were the only unported functions the call tree needs. Ported bit for bit into
+  `support/glibc_libm_tanh.hpp` (the x86_64 FMA variant of glibc 2.43's expm1, an Estrin-scheme polynomial, read from the disassembly
+  of `__expm1_fma`, and tanh over it) and `support/device_libm_tanh.hpp`; the host check (`tests/libm`) gave 0 mismatches over
+  millions of samples and the 2^32 top-bit sweep. The device check (`glibc_libm_device_check.cu`) was extended; see the results below.
+- **Stays on the host.** `bl_exp` when `l_use_surf_in_ri`, `cldbase_opt_dp == 3`, `cldbase_opt_md == 3`, `l_rp2` (the stochastic
+  physics `ritrans` write) or a non-scalar `zht`/`oblen`/`cape` argument is in use; none of these is in a suite case.
+- **Not moved.** `bl_imp2` (about 3000 lines of closure: ls_cld, bm_*, the HoC types), `bl_exp_du`/`bl_imp_du` (they update dofs
+  shared between cells, so the columns are not independent) and `sw_rad_tile` (JULES surface tiles).
+- **Tests.** `kcap_bl_exp_*` and `kcap_bl_imp_*` (bomex, bomex-rand, gal10_bomex): 6 of 6 identical on the GPU. `regression_atm_glob_aqua`
+  and `regression_atm_glob_gal10` pass with the device path on and off.
+- **Timing: the device is slower here.** glob-aqua and glob-gal10 on the RTX 3070, `LFRIC_PHYS_TIMING=1`, kernel seconds over
+  the 24 steps (host code with 4 threads, `LFRIC_PHYS_DEVICE=0`, against the device):
+
+  | kernel | aqua host | aqua device | gal10 host | gal10 device |
+  |---|---|---|---|---|
+  | bl_exp (24 calls) | 0.255 | 0.301 | 0.434 | 0.635 |
+  | bl_imp (96 calls) | 0.087 | 0.387 | 0.123 | 0.622 |
+
+  The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
+  working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
+  threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
