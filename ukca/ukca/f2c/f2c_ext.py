@@ -1246,12 +1246,12 @@ def mirror_vector(M, modname, name):
 def um_module_header(M, m):
     import os
     for d in ('jules/modules', 'um/modules'):  # the JULES mirrors first (same namespaces)
-        p = os.path.join(M.ROOT, 'port/src/physics', d, m + '.hpp')
-        if os.path.exists(p):
+        p = M.find_header(d, m + '.hpp')
+        if p:
             return p
     for d in ('jules/modules', 'um/modules'):  # (a mirror kept under <module>_mod.hpp, in the module's namespace)
-        p = os.path.join(M.ROOT, 'port/src/physics', d, m + '_mod.hpp')
-        if os.path.exists(p) and ('namespace lfric::physics::%s {' % m) in open(p).read():
+        p = M.find_header(d, m + '_mod.hpp')
+        if p and ('namespace lfric::physics::%s {' % m) in open(p).read():
             return p
     return None
 
@@ -1395,7 +1395,7 @@ def modgen2(M, need, moddir, report):
             txt = open(existing).read()
             miss = [n for n in names if not re.search(r'\b%s\b' % re.escape(mangle(n)), txt)]
             if miss:
-                report.append('%s lacks: %s' % (existing[existing.index('physics/'):], ' '.join(miss)))
+                report.append('%s lacks: %s' % (M.inc_of_path(existing), ' '.join(miss)))
             continue
         R = M.Routine()
         R.name = defmod
@@ -1446,8 +1446,8 @@ def modgen2(M, need, moddir, report):
 def mod_include(M, m):
     h = um_module_header(M, m)
     if h:
-        return h[h.index('physics/'):]
-    return 'physics/ukca/modules/%s.hpp' % m
+        return M.inc_of_path(h)
+    return M.inc('physics/ukca/modules/%s.hpp' % m)
 
 
 def subst_params(M, e, modname, depth=0):

@@ -1,4 +1,6 @@
 #!/bin/bash
-cd ~/game-opt/lfric-kokkos/port
-U=src/physics/um
-tools/kcap_check.sh mphys $U/ls_ppn.cpp $U/ls_ppnc.cpp "$U/lsp_ice-lspice3d.cpp" $U/lsp_init.cpp $U/lsp_settle.cpp $U/lsp_fall.cpp $U/lsp_sedim_eulexp.cpp $U/lsp_subgrid.cpp $U/lsp_nucleation.cpp $U/lsp_deposition.cpp $U/lsp_riming.cpp $U/lsp_orogwater.cpp $U/lsp_capture.cpp $U/lsp_evap_snow.cpp $U/lsp_melting.cpp $U/lsp_evap.cpp $U/lsp_accretion.cpp $U/lsp_autoc.cpp $U/lsp_tidy.cpp $U/lsp_froude_moist.cpp $U/lsp_taper_ndrop.cpp $U/mphys_air_density_mod.cpp $U/lspcon-lspcon3c.cpp $U/gammaf-lspcon3c.cpp $U/lsp_moments.cpp $U/lsp_combine_precfrac.cpp $U/lsp_graup_autoc.cpp $U/lsp_evap_precfrac.cpp $U/lsp_fall_precfrac.cpp $U/lsp_update_precfrac.cpp $U/qsat_mod.cpp 2>&1
+A=$(cd "$(dirname "$0")/.." && pwd)   # lfric_apps
+X=$(cd "$A/.." && pwd)                 # the directory holding the clones (jules/, ukca/, ...)
+JU=${LFRIC_JULES_DIR:-$X/jules}/jules  # translated JULES
+UM=$A/science/physics_schemes/um       # translated UM
+"$A/tools/kcap_check.sh" mphys $UM/ls_ppn.cpp $UM/ls_ppnc.cpp "$UM/lsp_ice-lspice3d.cpp" $UM/lsp_init.cpp $UM/lsp_settle.cpp $UM/lsp_fall.cpp $UM/lsp_sedim_eulexp.cpp $UM/lsp_subgrid.cpp $UM/lsp_nucleation.cpp $UM/lsp_deposition.cpp $UM/lsp_riming.cpp $UM/lsp_orogwater.cpp $UM/lsp_capture.cpp $UM/lsp_evap_snow.cpp $UM/lsp_melting.cpp $UM/lsp_evap.cpp $UM/lsp_accretion.cpp $UM/lsp_autoc.cpp $UM/lsp_tidy.cpp $UM/lsp_froude_moist.cpp $UM/lsp_taper_ndrop.cpp $UM/mphys_air_density_mod.cpp $UM/lspcon-lspcon3c.cpp $UM/gammaf-lspcon3c.cpp $UM/lsp_moments.cpp $UM/lsp_combine_precfrac.cpp $UM/lsp_graup_autoc.cpp $UM/lsp_evap_precfrac.cpp $UM/lsp_fall_precfrac.cpp $UM/lsp_update_precfrac.cpp $UM/qsat_mod.cpp 2>&1

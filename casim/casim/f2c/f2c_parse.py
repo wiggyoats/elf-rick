@@ -1,9 +1,153 @@
 # Fortran (free form) reader for the conv_gr port: logical lines, declarations,
 # statement tree, expression AST.  Used by f2c.py.
-import re, os, sys, pickle
+import re, os, sys, pickle, tempfile, hashlib
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', '..'))  # repo root
+def _find_apps():
+    """The lfric_apps clone: LFRIC_APPS_DIR, else an ancestor of this file, else a clone beside this repository."""
+    d = os.environ.get('LFRIC_APPS_DIR')
+    if d:
+        return os.path.abspath(os.path.expanduser(d))
+    p = os.path.dirname(os.path.abspath(__file__))
+    while p != os.path.dirname(p):
+        if os.path.basename(p) in ('lfric_apps', 'elf-rick-apps'):
+            return p
+        p = os.path.dirname(p)
+    p = os.path.dirname(os.path.abspath(__file__))
+    while p != os.path.dirname(p):
+        for n in ('lfric_apps', 'elf-rick-apps'):
+            if os.path.isdir(os.path.join(os.path.dirname(p), n, 'reference')):
+                return os.path.join(os.path.dirname(p), n)
+        p = os.path.dirname(p)
+    raise SystemExit('lfric_apps not found: set LFRIC_APPS_DIR')
+
+
+ROOT = _find_apps()  # the lfric_apps clone (reference/ lives here)
 WORK = os.path.join(ROOT, 'reference/src/lfric_apps/applications/lfric_atm/working')
+
+
+# ---------------------------------------------------------------- where headers live
+# The generated code names headers by their place in the six repositories (lfric_apps, lfric_core, jules, socrates,
+# ukca, casim; each also exists as a separate elf-rick-<name> clone).  An include path is relative to the root of the
+# repository that holds the header, e.g. "science/physics_schemes/um/x.hpp" (lfric_apps), "support/x.hpp"
+# (lfric_core), "ukca/host/x.hpp" (ukca).  The old monorepo names the translators were written for ("physics/um/x.hpp")
+# are still what they ask for; inc() and header_dirs() turn them into the layout.
+_REPOS = (('apps', 'lfric_apps'), ('core', 'lfric_core'), ('jules', 'jules'), ('socrates', 'socrates'), ('ukca', 'ukca'), ('casim', 'casim'))
+_REPO_OF_TOP = {'science': 'apps', 'interfaces': 'apps', 'support': 'core', 'jules': 'jules', 'socrates': 'socrates', 'ukca': 'ukca', 'casim': 'casim'}
+
+
+def _clone_dirs():
+    base = os.path.dirname(ROOT)
+    d = {}
+    for short, name in _REPOS:
+        p = os.environ.get('LFRIC_%s_DIR' % name.upper())
+        if short == 'apps':
+            p = ROOT
+        for c in ([os.path.expanduser(p)] if p else []) + [os.path.join(base, name), os.path.join(base, 'elf-rick-' + short)]:
+            if os.path.isdir(c):
+                d[short] = os.path.abspath(c)
+                break
+    return d
+
+
+CLONES = _clone_dirs()
+
+
+def _home():
+    """The repository this copy of the translator lives in (decides which host/ shims it prefers)."""
+    p = os.path.dirname(os.path.abspath(__file__))
+    while p != os.path.dirname(p):
+        b = os.path.basename(p)
+        for short, name in _REPOS:
+            if b in (name, 'elf-rick-' + short):
+                return short
+        p = os.path.dirname(p)
+    return 'apps'
+
+
+HOME = _home()
+
+
+def repo_dir(subdir):
+    """(repository root, path) for an include directory such as 'science/physics_schemes/um'"""
+    r = CLONES.get(_REPO_OF_TOP.get(subdir.split('/')[0], 'apps'))
+    return (r, os.path.join(r, subdir)) if r else (None, None)
+
+
+def _old_dir_candidates(d):
+    """Include directories, best first, for the old monorepo directory physics/<d> (d relative to physics/)."""
+    first, _, rest = d.partition('/')
+    tail = ('/' + rest) if rest else ''
+    if first == 'um':
+        host = {'jules': ['jules/host'], 'ukca': ['ukca/host'], 'casim': ['casim/host']}.get(HOME, [])
+        if host:  # jules, ukca and casim build on their own: they see the UM only through their host/ shims
+            return [h + tail.replace('/modules', '') for h in host]
+        return ['science/physics_schemes/um' + tail, 'jules/host' + tail.replace('/modules', '')]
+    if first in ('comorph', 'hoc', 'stph'):
+        return ['science/physics_schemes/' + d]
+    if first == 'ukca':
+        return ['ukca' + tail, 'interfaces/physics_schemes_interface/ukca' + tail, 'science/physics_schemes/ukca' + tail]
+    if first == 'socrates':
+        return ['socrates' + tail, 'interfaces/socrates_interface' + tail]
+    if first == 'jules':
+        return ['jules' + tail, 'interfaces/jules_interface' + tail] + ([] if tail else ['science/physics_schemes/um'])
+    if first == 'casim':
+        return ['casim' + tail, 'interfaces/physics_schemes_interface/casim' + tail, 'science/physics_schemes/casim' + tail]
+    if first == 'kernels':
+        return ['interfaces/%s_interface/kernel' % x for x in ('physics_schemes', 'socrates', 'jules')]
+    return [d]
+
+
+def header_dirs(d):
+    """[(absolute directory, include directory)] where the old physics/<d> headers can be, best first (only existing repos)"""
+    out = []
+    for c in _old_dir_candidates(d):
+        r, p = repo_dir(c)
+        if r:
+            out.append((p, c))
+    return out
+
+
+def find_header(old_dir, name):
+    """Absolute path of header <name> (e.g. 'cv_run_mod.hpp') that used to be in physics/<old_dir>, or None."""
+    for p, c in header_dirs(old_dir):
+        if os.path.isfile(os.path.join(p, name)):
+            return os.path.join(p, name)
+    return None
+
+
+def inc(old):
+    """'physics/um/modules/cv_run_mod.hpp' (old name) -> the include path in the repository layout."""
+    assert old.startswith('physics/'), old
+    d, _, b = old[len('physics/'):].rpartition('/')
+    if d in ('', 'um', 'comorph') and 'core' in CLONES and os.path.isfile(os.path.join(CLONES['core'], 'support', b)):
+        return 'support/' + b
+    for p, c in header_dirs(d):
+        if os.path.isfile(os.path.join(p, b)):
+            return c + '/' + b
+    return _old_dir_candidates(d)[0] + '/' + b
+
+
+def inc_of_path(path):
+    """include path of an existing header found with find_header()"""
+    for short, name in _REPOS:
+        r = CLONES.get(short)
+        if r and path.startswith(r + os.sep):
+            rel = os.path.relpath(path, r)
+            if short in ('jules', 'ukca', 'casim', 'socrates') and rel.split(os.sep)[0] == name:
+                return rel.replace(os.sep, '/')
+            if short in ('apps', 'core'):
+                return rel.replace(os.sep, '/')
+    raise ValueError(path)
+
+
+def repo_rel(path):
+    """path of a generated file relative to the repository clone that holds it (for the *_files.txt lists)"""
+    path = os.path.abspath(path)
+    for short, name in _REPOS:
+        r = CLONES.get(short)
+        if r and path.startswith(r + os.sep):
+            return os.path.relpath(path, r).replace(os.sep, '/')
+    return path
 
 
 def logical_lines(path):
@@ -995,7 +1139,7 @@ def parse_file(path, want_bodies=True):
 
 
 # ---------------------------------------------------------------- index
-IDX = os.path.join(ROOT, 'port', 'build', 'f2c_index_%s.pkl' % os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # one cache per f2c copy
+IDX = os.path.join(os.environ.get('F2C_CACHE') or tempfile.gettempdir(), 'f2c_index_%s_%s.pkl' % (os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), hashlib.md5(os.path.realpath(WORK).encode()).hexdigest()[:8]))  # one cache per f2c copy
 
 
 def build_index():
