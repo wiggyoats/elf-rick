@@ -6714,3 +6714,18 @@ physics of all of them under `src/physics`). It is now split the same way.
 - **Stage 1 gates.** thr (release, 558 tests, `ctest -j4 --timeout 1500`): 503 passed on the first run, the 55
   failures all the missing `lut` link above; after the link fix the 55 pass (`--rerun-failed`), so 558 of 558.
   `release-rsolver64`: 204 of 204.
+- **GPU gate (stage 1).** CUDA build (`nvcc_wrapper`, Ampere 86, 128 layers, `--fmad=false`), run through the GPU
+  queue in groups of at most 40 tests, the 6-rank ones under MPS: 15 failures, exactly the known ones and the same
+  list as the integration build's gate (agnesi_mountain; bryan_fritsch dry and moist mpi_10, grabowski_clark mpi_10,
+  warm3dbubble x2, robert_moist x6 including 300_levels_mpi_10, robert_moist_lam x2; `lam_ral4_2T_seuk` and
+  `lam_ral4_lbcfile_2T_seuk`), so 539 of the 554 tests the gate selects pass. The gate selects tests by an anchored
+  regular expression of their names, which misses 4 unit tests whose names have parentheses, as in the integration
+  gate. No MPS daemon left running.
+- **Stage 2: six repositories.** `git filter-repo` on fresh clones of the monorepo branch, one per repository, keeping
+  the history of every file under all its earlier names (followed through the renames; lfric_apps also keeps the
+  history of deleted files), then the repository's folder moved to the root. Each tip's tree is identical to the
+  monorepo folder. Private repositories `wiggyoats/elf-rick-{core,apps,jules,socrates,ukca,casim}`;
+  `dependencies.yaml` in elf-rick-apps pins the commits of the other five. From fresh clones (elf-rick-apps, then
+  `tools/fetch_dependencies.py`), `cmake --preset release`, `ctest -j4 --timeout 1500`: 558 of 558 pass (2755 s).
+  Each physics library also configures and compiles on its own with only lfric_core beside it. The GPU suite was not
+  rerun on the split repositories (their trees are identical to the monorepo branch that passed it).
