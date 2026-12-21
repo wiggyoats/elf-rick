@@ -44,10 +44,16 @@ void illuminate(const IlluminateArgs& a) {
       for (int i = 0; i < n; ++i) a.stellar_irradiance[i] = a.stellar_constant * scs * lit_frac[i];
 
     if (a.has_slope_flags && a.orographic_correction) {
-      if (a.l_shading) throw std::runtime_error("illuminate: horizon shading not ported");
-      if (a.l_slope) {
+      if (a.l_slope || a.l_shading) {
         std::vector<double> oc(n);
-        solinc(n, cos_zen.data(), sol_az.data(), a.slope_aspect, a.slope_angle, oc.data());
+        if (a.l_shading) {
+          if (a.n_horiz_layer != 1) throw std::runtime_error("illuminate: horizon shading with n_horiz_layer other than 1 not ported");
+          // horiz_ang(n_horiz_layer, n_horiz_ang, n_profile) and horiz_asp(n_horiz_ang, n_profile) are the flat arrays
+          solinc(n, cos_zen.data(), sol_az.data(), a.slope_aspect, a.slope_angle, oc.data(), true, a.n_horiz_ang,
+                 a.horizon_aspect, a.horizon_angle, cz_beg.data(), cz_end.data());
+        } else {
+          solinc(n, cos_zen.data(), sol_az.data(), a.slope_aspect, a.slope_angle, oc.data());
+        }
         for (int i = 0; i < n; ++i) a.orographic_correction[i] = oc[i];
       } else {
         for (int i = 0; i < n; ++i) a.orographic_correction[i] = 1.0;
