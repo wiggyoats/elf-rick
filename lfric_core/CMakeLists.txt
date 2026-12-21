@@ -83,6 +83,18 @@ target_include_directories(lfric PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(lfric PUBLIC cxx_std_20)
 target_link_libraries(lfric PUBLIC Kokkos::kokkos MPI::MPI_CXX lfric_netcdf)
 target_compile_options(lfric PUBLIC -Wall -Wextra)
+# CUDA (nvcc through Kokkos's nvcc_wrapper): without --fmad=false nvcc fuses multiply-adds and the results
+# differ from the CPU's in the last bits; the port's constexpr helpers are called from device code, which
+# needs --expt-relaxed-constexpr. Added here so a CUDA build cannot leave them out; flags already given in
+# CMAKE_CXX_FLAGS are not repeated.
+if(Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES)
+  foreach(flag --fmad=false --expt-relaxed-constexpr)
+    string(FIND " ${CMAKE_CXX_FLAGS} " " ${flag} " given)
+    if(given EQUAL -1)
+      target_compile_options(lfric PUBLIC ${flag})
+    endif()
+  endforeach()
+endif()
 if(LFRIC_STRICT_FP)
   target_compile_options(lfric PUBLIC -ffp-contract=off)
 endif()
