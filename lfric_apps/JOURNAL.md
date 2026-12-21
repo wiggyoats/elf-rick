@@ -6789,3 +6789,20 @@ Work paused at Chris's request. State of branch `device-conv`:
   `LFRIC_CDEV_TRACE_ON`). The `cdev_fail` printf has a cosmetic `\\n` escape bug in the generator.
 - **Next step:** find the hang. Write stage markers to managed memory so the host can read them after a timeout,
   unit-test the arena alloc/release, and check module constants upload. Then bit-for-bit, calibrate, suite, gate, timings.
+
+### 2026-12-21 (later) - conv_gr device: what the hang is (paused again, NOT fixed)
+
+- **The "hang" is a trap, not a loop.** Stage markers (mapped host memory, one int per column thread, debug-only via
+  `CDEV_STAGES=1 tools/gen_conv_device.py`, which defines `LFRIC_CDEV_STAGES` in the header, adds a 30 s watchdog and an
+  upload read-back in `run_device`) showed all threads at `cor_engy_6a`. A second run (markers on every statement) no longer
+  hung: it printed `conv_gr device code: unsupported path at conv_device_gen.hpp line 1765` for every column, then
+  `cudaErrorLaunchFailure`. The old hang came with the broken `\\n` in `cdev_fail`'s printf (fixed in the generator PRELUDE).
+- **Line 1765 is the `else` of `if (l_mr_physics || l_improve_cv_cons)` in `cor_engy_6a`** (host: "lines 433-445 not
+  ported", never reached on the host). The outer condition (`cor_method` mx_rho or rho) was true on the device and the inner
+  false, so on the device `l_mr_physics` and `l_improve_cv_cons` both read false (host: `l_improve_cv_cons` defaults true).
+  Most likely the `__constant__` replicas do not hold the uploaded values (upload ineffective), or `l_mr_physics` is false on
+  the host in a conv-only run while the host path never reaches the branch for another reason.
+- **Next step:** build with `CDEV_STAGES=1` (generator now has `verify_upload()`, reads every replica back and prints
+  `upload mismatch: <module>::<var>`; that build was started but killed unfinished), run kcap_conv_gr_bomex via gpu_run.py,
+  fix the upload (check `cudaMemcpyToSymbolAsync` ordering in `run_device`), then regenerate WITHOUT `CDEV_STAGES` for
+  the final commit. The committed header is currently the stage-instrumented one (WIP). Then bit for bit, CPU suite, timings.
