@@ -335,7 +335,11 @@ bool run_device_bl_imp(kcap::Record& r, const kcap::Context& ctx, const int seg_
   f.ndf_bl = r.i4s("ndf_ads2_bl_type_ind");
   f.unused41 = r.i4s("undf_ads2_bl_type_ind");
   bdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), cached);
+#ifdef LFRIC_BDEV_INTERLEAVED
+  bdev::launch_interleaved(f, seg_len, bl_imp_arena_bytes(f.nlayers, true), "bl_imp");
+#else
   devphys::launch_columns(f, seg_len, bl_imp_arena_bytes(f.nlayers, cached), cached, in.next_slot(), "bl_imp");
+#endif
   // bl_imp2 reads these next (jules_imp, on the host between the two, does not)
   if (bl_imp2_runs_on_device(ctx.config))
     for (const char* n : {"dqw_data", "dtl_data", "dqw_nt_data", "dtl_nt_data", "ct_ctq_data"}) in.stay(n);

@@ -289,6 +289,49 @@ Fld& Store::create_like(const std::string& name, const Fld& like) {
   return f_[name] = std::move(f);
 }
 
+const Store::CellMap& Store::cell_map(const Fld& f) {
+  CellMap& m = cell_maps_[{f.fs.get(), f.ndf, f.ndata, ncells, false}];
+  if (!m.fs) {
+    std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
+    for (int c = 0; c < ncells; ++c)
+      for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+    m.map = std::move(map);
+    m.fs = f.fs;  // (last: the entry counts as made from here on)
+  }
+  return m;
+}
+
+const Store::CellMap& Store::stencil_map(const Fld& f) {
+  CellMap& m = cell_maps_[{f.fs.get(), f.ndf, f.ndata, ncells, true}];
+  if (!m.fs) {
+    const auto& st = f.fs->stencil_region(1);
+    const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+    const auto dm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+    int maxsize = 1;
+    for (int c = 0; c < ncells; ++c) maxsize = std::max(maxsize, ls(c));
+    std::vector<std::int32_t> map(std::size_t(f.ndf) * maxsize * ncells, 0);
+    for (int c = 0; c < ncells; ++c)
+      for (int k = 0; k < ls(c); ++k)
+        for (int df = 0; df < f.ndf; ++df) {
+          const int b = dm(c, k, df);
+          int v = b + 1;
+          if (f.ndata != 1) {
+            int ref = df;
+            if (f.ndf == 2 && df == 1) ref = 0;
+            if (f.ndf == 6 && df == 5) ref = 4;
+            if (f.ndf == 12 && df >= 8) ref = df - 8;
+            const int bb = dm(c, k, ref);
+            v = bb * f.ndata + 1 + (b - bb);
+          }
+          map[std::size_t(df) + std::size_t(f.ndf) * (k + std::size_t(maxsize) * c)] = v;
+        }
+    m.map = std::move(map);
+    m.stencil_size = maxsize;
+    m.fs = f.fs;
+  }
+  return m;
+}
+
 Fld& Store::operator[](const std::string& name) {
   auto it = f_.find(name);
   if (it == f_.end()) throw std::runtime_error("atm physics: no field " + name + " in the store");
@@ -550,10 +593,8 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       } else if (starts("undf_")) {
         rec.put_i4(n, f.fs->undf() * f.ndata);
       } else {
-        std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
-        for (int c = 0; c < ncells; ++c)
-          for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
-        rec.put_i4(n, map.data(), map.size(), {f.ndf, ncells, 0});
+        const std::vector<std::int32_t>& map = cell_map(f).map;
+        rec.put_i4(n, map.data(), map.size(), {f.ndf, ncells, 0});  // (a copy: a kernel cannot change the kept map)
       }
     } else if (n.size() > 13 && n.compare(n.size() - 13, 13, "_stencil_size") == 0) {
       // a mesh of one cell: depth-0 stencils (each cell is its own); else the depth-1 region stencil of the field's
@@ -571,32 +612,10 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       if (it == by_psy.end()) throw std::runtime_error("atm physics: " + key + ": " + n + " names no field of the call");
       const Fld& f = *it->second;
       if (!depth0) {
-        const auto& st = f.fs->stencil_region(1);
-        const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
-        const auto dm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
-        int maxsize = 1;
-        for (int c = 0; c < ncells; ++c) maxsize = std::max(maxsize, ls(c));
-        std::vector<std::int32_t> map(std::size_t(f.ndf) * maxsize * ncells, 0);
-        for (int c = 0; c < ncells; ++c)
-          for (int m = 0; m < ls(c); ++m)
-            for (int df = 0; df < f.ndf; ++df) {
-              const int b = dm(c, m, df);
-              int v = b + 1;
-              if (f.ndata != 1) {
-                int ref = df;
-                if (f.ndf == 2 && df == 1) ref = 0;
-                if (f.ndf == 6 && df == 5) ref = 4;
-                if (f.ndf == 12 && df >= 8) ref = df - 8;
-                const int bb = dm(c, m, ref);
-                v = bb * f.ndata + 1 + (b - bb);
-              }
-              map[std::size_t(df) + std::size_t(f.ndf) * (m + std::size_t(maxsize) * c)] = v;
-            }
-        rec.put_i4(n, map.data(), map.size(), {f.ndf, maxsize, ncells});
+        const CellMap& m = stencil_map(f);
+        rec.put_i4(n, m.map.data(), m.map.size(), {f.ndf, m.stencil_size, ncells});
       } else {
-        std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
-        for (int c = 0; c < ncells; ++c)
-          for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+        const std::vector<std::int32_t>& map = cell_map(f).map;
         rec.put_i4(n, map.data(), map.size(), {f.ndf, 1, ncells});
       }
     } else {
@@ -673,9 +692,7 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
     for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)
     auto triple = [&](const char* suffix, Fld& f) {
-      std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
-      for (int c = 0; c < ncells; ++c)
-        for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+      const std::vector<std::int32_t>& map = cell_map(f).map;
       rec.put_i4(std::string("ndf_") + suffix, f.ndf);
       rec.put_i4(std::string("undf_") + suffix, f.fs->undf() * f.ndata);
       rec.put_i4(std::string("map_") + suffix, map.data(), map.size(), {f.ndf, ncells, 0});
