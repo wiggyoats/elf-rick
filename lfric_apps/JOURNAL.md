@@ -6828,3 +6828,50 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
+
+## 2026-12-22 - More boundary layer and surface kernels on the device, and cheaper launches (branch device-bl-2, opt-in)
+
+**NOT BUILT, NOT TESTED.** Written without a build or a run. The CPU side of the changed files and, with stand-ins for the CUDA
+names, the CUDA side were put through `g++ -fsyntax-only`; nvcc has not seen any of it. Everything new needs
+`LFRIC_BL2_DEVICE=1`; without it `bl_exp` and `bl_imp` mirror and upload on every call as before (through the shared
+`launch_columns`), and the four other kernels run on the host.
+
+- **sw_rad_tile** (`sw_rad_tile_device_gen.hpp`): the tile albedos with `jules_land_albedo`, `albpft`, `albsnow_ts`, `jules_ssi_albedo`
+  and the Jin et al. sea albedo. Host: `l_urban2t`, `l_rp2`, elevated ice or rock tiles, the options JULES refuses, and calls with
+  values the Jin routines refuse (the sun's cosine outside 0-1, too much chlorophyll, wavelengths past the tables).
+- **bl_exp_du, bl_imp_du** (`bl_du_device_gen.hpp`): the Fortran runs the cells uncoloured, because the face selectors give each face
+  to exactly one cell. So no sum is shared, and the order of the cells cannot matter as long as that holds. The runners test it on
+  the maps of each call (`ranges_disjoint`: no two cells write the same dof) and use the host loop when it does not.
+- **bl_imp2** (`bl_imp2_device_gen.hpp`): PC2, or no cloud scheme. Host: the Smith scheme (`ls_arcld` reads bounds of the whole domain),
+  the bimodal scheme (`bm_cld` calls `erf`; glibc's is not ported), HoC, the Leonard terms and water tracers.
+- **Generator.** `gen_bl_device.py` has a table of targets for the three headers and writes each kernel's functor from its signature.
+  For all four headers it now stops at a call not known to run on the device (nvcc only warns, and drops the code after it), a
+  string, a `std::` name without a device version, and a write to a module variable. For the three new ones it also stops when the
+  number of traps in a function changes: each trap has a condition in the runner's `device_options_ok`.
+- **Why a launch was expensive** (from the code, not measured): the arena limit cut 864 columns into two launches in both kernels
+  (the second of `bl_exp` had about a dozen columns and takes as long as a full one); `bl_imp` reserved about 20 times the arena it needs; the
+  dofmaps and integer fields were rewritten in shared managed buffers and faulted in again on every call; every input was
+  sent back to the host after every launch; `bl_exp` and `bl_imp` uploaded over 100 module constants per call.
+- **What replaces it** (`lfric_core/support/device_mirror_cache.hpp`, which states the rules): value-held arrays keep a device buffer
+  with a shadow of its bytes, compared in full on every call; an entry the kernel can write is invalid from before the launch until
+  it has been copied back. Constants are compared the same way. Fields held by reference are never cached (managed memory is
+  coherent); inputs get the read-mostly advice, and what the next device kernel reads is not sent back. The arena is one device buffer.
+- **Not done.** The arena still gives each column its own contiguous slice, so the threads of a warp touch separate cache lines; an
+  interleaved arena would need strided arrays. `atm_fields.cpp` still rebuilds every dofmap on every call. The host loops of
+  `bl_exp_du` and `bl_imp_du` are serial and could use the same disjointness test to run in chunks.
+- **Doubts.** (1) The arena sizes are counted by hand: too small a one traps, it does not corrupt. (2) The read-mostly advice may
+  cost more than it saves where the host rewrites a field between launches. (3) The constant cache assumes nothing reloads the
+  CUDA module. (4) `sw_rad_tile` has no captured calls, so only the model runs compare it.
+
+**To verify** (in `lfric_apps`, after the CUDA configure of TESTING.md; nvcc and GPU queue rules as usual):
+
+```bash
+tools/gen_bl_device.py --check
+cmake --build build/cuda -j8 2>&1 | tee build.log; grep -E "2001[14]" build.log     # expect no output; -DLFRIC_BDEV_STRICT makes them errors
+ctest --test-dir build/cuda -R 'kcap_bl_(exp|imp|imp2|exp_du|imp_du)_'                # switch off: as before
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_bl_(exp|imp|imp2|exp_du|imp_du)_'  # prints the arena peaks
+LFRIC_BL2_DEVICE=1 LFRIC_PHYS_TIMING=1 ctest --test-dir build/cuda -V -R 'regression_atm_glob_(aqua|gal10)$'
+```
+
+The `LFRIC_BDEV_PEAK` lines also show which kernels really ran on the device; a missing kernel fell back to the host. Then the four
+`l_albedo_obs` cases, a bimodal, the Smith, an urban and the HoC case with the switch on, and the full CPU suite.
