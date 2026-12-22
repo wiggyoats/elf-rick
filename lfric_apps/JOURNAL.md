@@ -6846,7 +6846,8 @@ was compiled for CUDA. The design is in ATM_SUITE_ROADMAP.md, "The aerosol mesh"
 - **Doubts.** (1) N51's reproduction needs the port's local cell order to be the Fortran's on both meshes. (2) The moisture maps take a Wtheta column and a shifted W3 column to be numbered alike.
   (3) The checkpoint's `_cf` grids for the aerosol mesh have not been tried in XIOS. (4) `lfric_atm` may refuse a two-mesh multigrid chain (`-mg`).
 - **Seen in passing, not changed.** `glomap_aerosol_alg` clips negative dust to zero at every call; the port's prime-mesh path does not, so it could differ from the Fortran in a run where
-  the transport leaves negative dust (the present cases match). `nudging.cpp` always prolongs linearly and does not look at `recovery_order`.
+  the transport leaves negative dust (the present cases match). (Corrected 2026-12-22: `nudging.cpp`'s always linear
+  prolongation, listed here as a gap, is right: `nudging_alg_mod.X90` 199-201 passes `recovery_order_linear` itself, not the namelist's `recovery_order`.)
 
 **To verify** (the `caero` cases need `glob-gal10-dump-ancil` and `glob-gal10-dump-ancil-upd` made first; the `-mpi6` cases need `lfric_atm.xios-par`):
 
