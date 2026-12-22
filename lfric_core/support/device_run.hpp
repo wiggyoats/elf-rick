@@ -1,9 +1,10 @@
 // What the host does around a launch of a generated column kernel: the arguments' way to the device and back, and the timing of the
-// parts (CUDA builds only). Used by the kernels over dev_column.hpp's storage (mphys, jules_exp).
+// parts (CUDA builds only). Used by the kernels over dev_column.hpp's storage (mphys, jules_exp, ...).
 #pragma once
 
 #include <Kokkos_Core.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -137,6 +138,32 @@ class DeviceArrays {
   std::vector<devphys::Mirror> mirrors_;
   std::vector<bool> written_;
 };
+
+// Launches the columns [0, ncells) of the functor f over dev_column.hpp's interleaved arena, `words` 8-byte words a column, and copies the
+// written arguments back; after it they are on the host. f.first is the first column of a launch: at most 8192 at a time, and at most
+// 256 MB of arena. The arena is shared by the kernels that use this function (one runs at a time).
+template <class F>
+void launch_columns(const char* kernel, F& f, DeviceArrays& arrays, DeviceTiming& timing, const int ncells, const std::size_t words) {
+  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
+  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
+  static devarena::DeviceBuffer buffer;
+  void* arena = buffer.get(devarena::interleaved_bytes(std::min(chunk, ncells), words));
+  int last = 0;
+  for (int first = 0; first < ncells; first += chunk) {
+    f.first = first;
+    last = std::min(chunk, ncells - first);
+    devarena::column_launch_interleaved(f, last, arena, words);
+  }
+  timing.mark(DeviceTiming::launch, false);
+  timing.mark(DeviceTiming::kernel, true);
+  if (std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "%s device: arena peak %zu of %zu words, %d columns\n", kernel, devarena::interleaved_peak(arena, last, words),
+                 words, ncells);
+  arrays.copy_back();
+  devphys::wait();
+  timing.mark(DeviceTiming::copy_back, false);
+  timing.stop();
+}
 
 // An environment switch: true when `variable` starts with `value`.
 inline bool environment_is(const char* variable, const char value) {

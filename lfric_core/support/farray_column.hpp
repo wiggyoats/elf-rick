@@ -114,6 +114,10 @@ struct V4 {
   KOKKOS_INLINE_FUNCTION V4 view() const { return *this; }
 };
 
+// a with other lower bounds (farray.hpp's rebound).
+template <class T>
+KOKKOS_INLINE_FUNCTION V2<T> rebound(V2<T> a, int lo1, int n1, int lo2) { return {a.p, lo1, n1, lo2}; }
+
 // A whole-domain field (n1 cells, one level) in device memory, contiguous.
 template <class T>
 struct GV2 {

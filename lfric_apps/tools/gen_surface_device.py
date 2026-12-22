@@ -231,7 +231,7 @@ def generic(t):
     t = re.sub(r"std::find\((\w+)\.begin\(\), \1\.end\(\), (\w+)\) != \1\.end\(\)", r"\1.has(\2)", t)
     t = re.sub(r"\bstatic const\b", "const", t)
     t = t.replace("L.z0h_z0m[", "tables::z0h_z0m[")
-    t = re.sub(r"(?<![&\w)\]])&(\w[\w.]*)\(", r"\1.at(", t)  # the address of an array's element
+    t = re.sub(r"(?<![&\w)\]])&((?:\w+->)?\w[\w.]*)\(", r"\1.at(", t)  # the address of an array's element
     t = re.sub(r"\b(\w+)\.v\.data\(\)", r"\1.data()", t)
     for fn in ("exp", "log", "log10", "sin", "cos", "acos", "asin", "atan", "tan", "pow", "tanh"):
         t = re.sub(r"\bstd::%s\(" % fn, "lfric::dlibm::%s(" % fn, t)
@@ -692,10 +692,10 @@ def strip_leading_comments(sig):
     return re.sub(r"^(\s*//[^\n]*\n)+", "", sig).strip()
 
 
-def default_arguments(apps):
+def default_arguments(apps, files=FILES):
     """(file, function) -> the signature with default arguments, from the host's header, for the functions that have some."""
     out = {}
-    for rel in FILES:
+    for rel in files:
         h = os.path.join(apps, rel[:-4] + ".hpp") if rel.endswith(".cpp") else None
         if not h or not os.path.exists(h):
             continue
