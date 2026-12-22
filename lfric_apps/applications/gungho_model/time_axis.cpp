@@ -175,11 +175,15 @@ Dur file_update_frequency(const std::string& config_path, const std::string& fil
 
 
 
-// seconds_from_date: a date before the time origin in another year is shifted by whole years of the Gregorian
-// calendar; the dates of one year need no shift
+// seconds_from_date (see time_axis.hpp)
 double seconds_from_date(const Date& d, const Date& time_origin) {
-  if (d.seconds() < time_origin.seconds() && d.year != time_origin.year)
-    throw std::runtime_error("ancillary: seconds_from_date for a date of another year is not ported");
+  if (d.seconds() < time_origin.seconds() && d.year != time_origin.year) {
+    // XIOS takes a date of an earlier year as one of the origin's year (CDate::operator Time), and lfric_xios_utils_mod adds the difference
+    // of the years times the length of the date's year: exact for the year before the origin's
+    const auto year_start = [](const int year) { return Date{year, 1, 1, 0.0}.seconds(); };
+    const double second_of_year = d.seconds() - year_start(d.year), year_length = year_start(d.year + 1) - year_start(d.year);
+    return year_start(time_origin.year) + second_of_year + (d.year - time_origin.year) * year_length;
+  }
   return d.seconds();
 }
 

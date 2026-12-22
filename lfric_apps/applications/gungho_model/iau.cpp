@@ -785,16 +785,18 @@ void iau_initial_update(Model& model) {
   // gungho_driver's initialise: the analysis increments of the modes 'instantaneous' and 'time_mixed' are added to the initial state
   // (the weight 1 of the instantaneous mode, or of time_mixed), then the land-surface and SST increments; each collection is then removed
   // (iau_outerloop: not added, and the collection is not removed)
+  // (a restart adds none of them: its checkpoint has them already)
+  const bool restart = model.config.io.checkpoint_read;
   if ((s.iau.mode == "instantaneous" || s.iau.mode == "time_mixed") && !s.iau.outerloop) {
-    update_iau(model, model.config.time.timestep_start, true, false, false, false);
+    if (!restart) update_iau(model, model.config.time.timestep_start, true, false, false, false);
     st.ainc = IncSet{};  // remove_field_collection("iau_fields")
   }
   if (s.iau.surf) {
-    add_surf_inc(model, st);
+    if (!restart) add_surf_inc(model, st);
     st.surf_alive = false;
   }
   if (s.iau.sst) {
-    update_iau_sst(model, st);
+    if (!restart) update_iau_sst(model, st);
     st.sst_alive = false;
   }
 }

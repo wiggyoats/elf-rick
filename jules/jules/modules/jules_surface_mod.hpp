@@ -93,6 +93,9 @@ inline bool l_epot_corr = false, l_mo_buoyancy_calc = false;
 
 // jules_physics_init_mod, the jules_surface part (idempotent). Options not ported throw.
 inline void init_explicit(const lfric::NamelistFile& nml) {
+  // (jules_land_sf_explicit's correction of the downward longwave for the tiles' elevation, lw_down_elevcorr_surft)
+  if (nml.get_logical("jules_surface", "l_elev_lw_down", false))
+    throw std::runtime_error("jules_surface_mod: l_elev_lw_down not ported");
   init_formdrag(nml);
   beta_cnv_bl = nml.get_real("jules_surface", "beta_cnv_bl");
   const std::string cmi = nml.get_string("jules_surface", "cor_mo_iter");
@@ -111,7 +114,7 @@ inline void init_explicit(const lfric::NamelistFile& nml) {
 }
 
 // ---- added for surf_hyd / ice_htc (HYD_B) ----
-inline bool l_point_data = false;    // module default .false. (not set by LFRic jules_physics_init)
+inline bool l_point_data = false;    // module default; not read from the namelist: the model refuses .true. (gungho_model.cpp)
 inline bool l_land_ice_imp = false;  // module default; LFRic sets it from the namelist
 inline void init_land_ice(const lfric::NamelistFile& nml) {
   l_land_ice_imp = nml.get_logical("jules_surface", "l_land_ice_imp");

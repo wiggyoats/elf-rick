@@ -131,7 +131,7 @@ struct Settings {
     bool on = false;
     r_def mix_factor = 0.0, max_diff_factor = 0.0;
     bool conservative_diffusion = false, density_weighted = false, fullstress = false;
-    bool use_geo = false;  // smag_l_calc = 'UseGeo'
+    bool use_geo = false;  // smag_l_calc = 'use_geo'
     bool fast_um = false;  // smagorinsky_placement = 'fast' with the UM boundary layer: done by the fast physics (see atm_physics)
     bool outer_um = false;  // placement 'outer' with the UM boundary layer: after the fast physics of each outer iteration
     bool end_um = false;    // placement 'end' with the UM boundary layer: in mixing_alg at the end of the step
@@ -164,6 +164,12 @@ struct Settings {
     int eos_height = 0;
     bool sort_theta = false;
   } start_dump;
+  // init_option 'checkpoint_dump': the initial state read from a checkpoint file (of another run) in the start dump's place,
+  // <start_dump_directory>/<start_dump_filename>; a new run otherwise (checkpoint_read is a restart)
+  struct CheckpointDump {
+    bool on = false;
+    std::string path;  // (without the .nc)
+  } checkpoint_dump;
   // ancil_option 'fixed' or 'updating' (ancil.cpp): the ancillary files are read at start-up (and with 'updating' again as the clock runs); their directory and the
   // paths of the &files namelist (relative to it, without the .nc)
   struct Ancil {
@@ -172,6 +178,7 @@ struct Settings {
     std::string directory;
     std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory
     std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
+    bool idealised = false;  // ancil_option 'idealised' (`on` is false): the radiatively active gases, and the internal flux
   } ancil;
   // The aerosol mesh of &multires_coupling (coarse_aerosol.cpp): the GLOMAP climatology, RADAER and stratospheric aerosol chain on a
   // coarser mesh (coarse_rad_aerosol), and the ozone and aerosol ancillaries read on it (&initialization coarse_*_ancil)

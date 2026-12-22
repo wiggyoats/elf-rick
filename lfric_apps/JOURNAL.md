@@ -6950,3 +6950,73 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 
 
 No existing test shows the partition change. The cheapest check is a C24_MG case with the four-mesh chain (`gm-baroclinic-c24`'s configuration) on 18 ranks against the Fortran: the port used to share the third mesh 3 x 1 and
 the others 1 x 3; the Fortran shares them all 1 x 3.
+
+## 2026-12-22 - Review of the device boundary layer and the four suite options, by reading (branch review-fixes)
+
+Read against the Fortran: the device boundary layer (`git diff cf0280dd accdde3d`) and the options merged by 50c30f56. NOT BUILT, NOT TESTED.
+
+- **Fixed: refusals that were traps on the device.** `run_device` in `bl_exp.cpp` tested four options, but `bl_device_gen.hpp` turns some forty
+  refusals of the host call tree into traps. With `sbl_opt='lem'`, for example, a CUDA run ended with "CUDA kernel launch failed" where the host
+  names the option. `device_options_ok` now tests the condition of each and leaves the call to the host code. `bl_imp`'s call tree has none.
+- **Fixed: options that were ignored.** `l_elev_lw_down=.true.` (`jules_land_sf_explicit_jls.F90`: the downward longwave corrected for the tiles'
+  elevation), `blayer_placement='slow'` and `convection_placement='slow'` (`slow_physics_alg_mod.X90`) ran as if off or 'fast'. They are now refused.
+  Older than the reviewed changes; no reference case sets them.
+- **Upstream notes:** N48 (lake evaporation written unconditionally), N49 (`set_topography` with several horizon layers), N50 (`beta_precip` writes
+  `ai` and `bi`).
+- **Arena, counted from the declarations:** about 990 bytes a level plus 12 kB on `bl_exp`'s deepest call chain against 2400 a level plus 64 kB;
+  210 plus 1.2 kB on `bl_imp`'s against 4000 plus 64 kB.
+
+To verify: build (host and CUDA), then in the CUDA build
+`ctest -R "kcap_bl_exp|kcap_bl_imp|regression_atm_glob_(aqua|gal10)$"`, and check that `bl_exp` still runs on the device for them (`LFRIC_BDEV_PEAK=1`
+prints a line for each call); a copy of `glob-gal10` with `blayer.sbl_opt='lem'` should stop with "ex_coef: sbl_op not ported" on the CUDA build. The
+whole suite on the host for the three new refusals. `python3 lfric_apps/tools/gen_bl_device.py --check`.
+
+## 2026-12-22 - Audit of the namelist options (branch review-fixes)
+
+By reading; NOT BUILT, NOT TESTED (`gungho_model.cpp` and `smagorinsky.cpp` syntax-checked only). The table of all 1472 options is `OPTION_AUDIT.md`, the
+script that lists them `tools/option_audit.py`.
+
+- **Were ignored, and set by tasks of the suite (refused by name until ported):** `surf_temp_forcing='int_flux'` and
+  `ancil_option='idealised'` (camembert_case3_gj1214b-C12), `init_option='checkpoint_dump'`, which runs as 'analytic' (the three nwp_gal10 DA tasks).
+  All four tasks stopped before for another reason.
+- **Refused now** (`refuse_ignored_options`, at the start of `Settings::from_file`): `spinup_alpha`, `broken_w2_projection`, `calculate_detj='averaged'`,
+  the departure-point methods other than 'ffsl' / 'timeaverage', `n_orog_smooth`, `coarse_aerosol_transport`, an orography mesh other than the prime
+  mesh, `w0_multigrid_mapping` with coarse nudging, `calendar_type='d360'` with physics, `mphys_erosion`, `llcs_first_outer`, `l_point_data`,
+  ancillaries with an analytic start, `init_option='fe_start_dump'`, `internal_flux_method='non_uniform'`. `smag_l_calc='use_geo'` had a refusal that
+  compared with 'UseGeo' and never fired. No reference case or suite configuration sets one of these values (a script evaluated the conditions over them).
+- **`gen_bl_device.py`** now stops, when it writes and with `--check`, if a trap of `bl_device_gen.hpp` is reached under a condition for which
+  `device_options_ok()` does not return false (`tools/bl_device_traps.py`). It works on the text of the conditions. Four conditions it cannot see
+  from the options are listed in it with the reason.
+- **Doubts:** the integers and reals marked "used" were checked by name, not by comparing the arithmetic; the `gungho_model` tasks of the suite had no
+  configurations to check.
+
+To verify: build, then the whole suite on the host (no case may stop with "is not ported" that ran before), and copies of a case with a refused value,
+e.g. `glob-gal10` with `calculate_detj='averaged'` and a Smagorinsky case without boundary layer with `smag_l_calc='use_geo'`, which must stop with the
+option's name. `python3 lfric_apps/tools/gen_bl_device.py --check` and `python3 lfric_apps/tools/bl_device_traps.py`.
+
+## 2026-12-22 - The options the audit left: internal flux, idealised ancillaries, checkpoint dump (branch suite-options-3)
+
+NOT BUILT, NOT TESTED (each changed file syntax-checked only). Based on review-fixes, where the three are refused by name.
+
+- **`surf_temp_forcing='int_flux'`**: `AtmPhysics::surf_temp_forcing_alg` (internal_flux_kernel) before `jules_exp`; the flux uniform or from the file
+  `int_flux_ancil`. The field is checkpointed.
+- **`ancil_option='idealised'`**: `ancil::read_idealised_fields`, the gases whose `*_rad_opt` is 'ancil' from `gas_mmr_ancil`.
+- **`init_option='checkpoint_dump'`**: `starts_from_checkpoint` is true for it and for a restart. A checkpoint dump is a new run otherwise: the random seed
+  and the energy correction start afresh, `zero_w2v_wind` applies, the time-varying ancillaries are populated, `process_inputs_alg` does the sea ice, the sea
+  surface temperature and the snow analysis. With it the ancillary orography and the sources 'surf' (one record, no interpolation).
+- **`amip_ice_thick`** and daily series of the sea surface temperature and sea ice, which the climate tasks use.
+- **Port errors fixed on the way:** the two sea axes were always yearly climatologies; a restart with an IAU added the analysis increments again;
+  `fail_on_non_converged` and `adv_turb_field` were true when left out of the namelist (the Fortran: false); a record in the year before the calendar origin stopped
+  the run; `iau_sst` stopped every checkpoint for a field that exists only with the ocean coupling.
+- **Audit:** `OPTION_AUDIT.md` has a column for what was compared; `tools/option_coverage.py` lists the values of the suite that no reference case has.
+- **Cases** (`make_glob_cases.sh`, stand-in inputs of `make_standin_option_inputs.py`; tests left out until the checksums exist): camembert, camembert-nonuni,
+  gal10-ckptdump, gal10-ckptdump-anc, gal10-dump-ancil-upd-reynolds. Nothing was made or run except the stand-in files, in a scratch directory.
+- **Doubts:** whether the Fortran runs camembert with the ga9 spectra (they lack hydrogen's bands; hd209458b runs with them); the yearly test of the sea axes asks XIOS
+  for the field's axis after the context is closed, a call the port did not make before; the snow analysis' values are ours and may meet limits in JULES;
+  no case has the internal flux in a checkpoint or a restart with an IAU.
+
+To verify, in this order: build; the whole host suite (the changes to the time axes, the solvers' defaults and the IAU touch cases that ran); then in the reference tree
+`bash lfric_apps/reference/scripts/make_glob_cases.sh camembert camembert-nonuni gal10-ckptdump gal10-ckptdump-anc gal10-dump-ancil-upd-reynolds`,
+`bash lfric_apps/reference/scripts/run_atm.sh glob-<case>` for each, configure again, and
+`ctest -R "atm_glob_(camembert|gal10_ckptdump|gal10_dump_ancil_upd_reynolds)"`. The two ckptdump cases need the checkpoint of
+`glob-gal10-dump-ancil-ckpt-w2` (run it first if its restart file is not there).

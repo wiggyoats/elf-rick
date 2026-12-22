@@ -13,6 +13,10 @@
 
 namespace gungho_model {
 
+// gungho_init_fields' prognostic_init_choice == init_option_checkpoint_dump: the initial state comes from a checkpoint file. Either
+// a restart (checkpoint_read) or a new run whose start dump is a checkpoint (init_option 'checkpoint_dump').
+bool starts_from_checkpoint(const Model& model);
+
 // create_checkpoint_list: the steps a run writes checkpoints at (its checkpoint_times, and its last step with
 // end_of_run_checkpoint), in order.
 std::vector<int> checkpoint_steps(const Model& model);
@@ -28,7 +32,7 @@ std::vector<std::string> checkpoint_field_names(const Model& model);
 
 // Adds the files of a run that writes checkpoints to the XIOS set-up (gungho_setup_io's init_gungho_files and the persistor).
 void checkpoint_setup_output(const Model& model, lfric::io::XiosSetup& setup);
-// Adds the file of a restart to the XIOS set-up (init_gungho_files' lfric_checkpoint_read) and the persistor's restart
+// Adds the file of a restart, or of the checkpoint dump, to the XIOS set-up (init_gungho_files' lfric_checkpoint_read) and the persistor's restart
 // fields (restart_<name>, add_field with mode RESTARTING), when the run reads a checkpoint.
 void checkpoint_setup_input(const Model& model, lfric::io::XiosSetup& setup);
 

@@ -362,6 +362,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gc6|atm/glob-gc6|1|1|--program-name=lfric_atm --reference-order"
       # thai_ben1-C48_MG's isot_dry_atm start (TRAPPIST-1e constants, tidally locked orbit, dry, L38 40 km) with the ga9 spectra, 4 steps
       "gungho_model|atm_glob_thai_isot|atm/glob-thai-isot|1|1|--program-name=lfric_atm --reference-order"
+      # camembert_case3_gj1214b-C12 (a sub-Neptune: the grey surface warmed by an internal flux, surf_temp_forcing 'int_flux', the gases from a
+      # stand-in file, ancil_option 'idealised') with the ga9 spectra, 24 steps; and with the flux from a file too
+      "gungho_model|atm_glob_camembert|atm/glob-camembert|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_camembert_nonuni|atm/glob-camembert-nonuni|1|1|--program-name=lfric_atm --reference-order"
       # hd209458b-C24 (the hot Jupiter HD 209458b on C24, 66 levels to 9000 km, flexchem) as the suite runs it: 6 ranks, all 120 steps, with the ga9 spectra
       "gungho_model|atm_glob_hd209458b|atm/glob-hd209458b|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with GLOMAP-mode dust (aerosol um, glomap_mode dust_and_clim): the UKCA aerosol step
@@ -461,6 +465,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3|atm/glob-gal10-dump-ancil-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2|atm/glob-gal10-dump-ancil-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3|atm/glob-gal10-dump-ancil-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # a new run whose start dump is the checkpoint of step 2 (init_option 'checkpoint_dump', the suite's cycling tasks), with the sea surface
+      # temperature, sea ice and snow from stand-in analyses (the sources 'surf'), and with the climatologies
+      "gungho_model|atm_glob_gal10_ckptdump|atm/glob-gal10-ckptdump|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckptdump_anc|atm/glob-gal10-ckptdump-anc|1|1|--program-name=lfric_atm --reference-order"
+      # updating ancillaries with daily series of the sea surface temperature and sea ice (the climate tasks' reynolds opt) and amip_ice_thick
+      "gungho_model|atm_glob_gal10_dump_ancil_upd_reynolds|atm/glob-gal10-dump-ancil-upd-reynolds|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (Fortran lfric_atm.xios-par-notrap)
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w2_mpi6|atm/glob-gal10-dump-ancil-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3_mpi6|atm/glob-gal10-dump-ancil-ckpt-w3-mpi6|6|1|--program-name=lfric_atm --reference-order"

@@ -254,7 +254,7 @@ void initialise_physics(Model& model) {
     model.atm = std::make_shared<AtmPhysics>(model, model.config_path);
     model.atm->initialise();
     // gungho_init_fields' checkpoint branch: the physics fields from the checkpoint, over the defaults
-    if (model.config.io.checkpoint_read) {
+    if (starts_from_checkpoint(model)) {
       read_checkpoint_physics(model);
       model.atm->restart_ancillaries();
     }
