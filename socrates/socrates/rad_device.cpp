@@ -146,7 +146,6 @@ struct Common {
   bool rescale = false, quad = false, orog = false, orog_fix = false;
   int n_type = 0, n_comp = 0, n_subcol = 0, n_subcol_req = 0;
   std::vector<int> type_comp, reorder;
-  const strcld* cld = nullptr;  // of the first cloudy segment, for the sub-columns of the k-terms
 
   bool same(const Common& o) const {
     return isolir == o.isolir && n_layer == o.n_layer && i_2stream == o.i_2stream && rescale == o.rescale && quad == o.quad &&
@@ -190,7 +189,6 @@ std::string check_segment(const RadianceCalcDev& r, Common& c, bool& cloudy) {
   const strcld& cld = r.cld;
   cloudy = true;
   c.cloud_set = true;
-  c.cld = &cld;
   c.n_type = cld.n_cloud_type;
   c.n_comp = cld.n_condensed;
   c.n_subcol = r.dimen.nd_subcol_gen;
@@ -236,6 +234,10 @@ struct Terms {
     return i_major == o.i_major && scatter == o.scatter && minor == o.minor && minor_first == o.minor_first && minor_grey == o.minor_grey &&
            minor_weight == o.minor_weight;
   }
+  // (the sub-columns: only cloudy segments have them)
+  bool same_subcolumns(const Terms& o) const {
+    return first_sub == o.first_sub && sub_term == o.sub_term && sub_index == o.sub_index && sub_inv == o.sub_inv;
+  }
 };
 
 std::string make_terms(const RadianceCalcDev& r, Terms& t) {
@@ -271,25 +273,23 @@ std::string make_terms(const RadianceCalcDev& r, Terms& t) {
   return "";
 }
 
-// The sub-columns of the band's k-terms (mcica_sample).
-void add_subcolumns(const Common& c, const int i_band, Terms& t) {
+// The sub-columns of the band's k-terms (mcica_sample), from the tables of a cloudy segment.
+std::string add_subcolumns(const strcld& cld, const Common& c, const int i_band, Terms& t) {
   const int n_term = int(t.scatter.size());
   t.first_sub.assign(1, 0);
   for (int iex = 1; iex <= n_term; ++iex) {
-    if (c.cld) {
-      for (int m = c.cld->first_subcol_k(i_band, iex); m <= c.cld->first_subcol_k(i_band, iex + 1) - 1; ++m) {
-        int index_subcol = m % c.n_subcol_req;
-        if (index_subcol == 0) index_subcol = c.n_subcol_req;
-        t.sub_term.push_back(iex - 1);
-        t.sub_index.push_back(c.reorder[std::size_t(index_subcol - 1)] - 1);
-      }
-      t.sub_inv.push_back(1.0e+00 / c.cld->subcol_k(i_band, iex));
-      if (int(t.sub_term.size()) == t.first_sub.back()) throw std::runtime_error("rad_device: a k-term without sub-column");
-    } else {
-      t.sub_inv.push_back(1.0);
+    const int first = cld.first_subcol_k(i_band, iex), last = cld.first_subcol_k(i_band, iex + 1) - 1;
+    if (first < 1 || last < first || last - first >= c.n_subcol_req) return "sub-columns of a k-term";
+    for (int m = first; m <= last; ++m) {
+      int index_subcol = m % c.n_subcol_req;
+      if (index_subcol == 0) index_subcol = c.n_subcol_req;
+      t.sub_term.push_back(iex - 1);
+      t.sub_index.push_back(c.reorder[std::size_t(index_subcol - 1)] - 1);
     }
+    t.sub_inv.push_back(1.0e+00 / cld.subcol_k(i_band, iex));
     t.first_sub.push_back(int(t.sub_term.size()));
   }
+  return "";
 }
 
 template <class Exec, class Kernel>
@@ -418,14 +418,18 @@ class Engine {
       if (!why[q].empty()) continue;
       Terms mine;
       why[q] = make_terms(r, mine);
+      if (why[q].empty() && t.cloudy) why[q] = add_subcolumns(r.cld, common_, i_band, mine);
       if (!why[q].empty()) continue;
-      if (!have) {
-        terms = mine;
-        have = true;
-      } else if (!(terms == mine)) {
+      if (have && !(terms == mine)) {
         why[q] = "k-terms differ between segments";
         continue;
       }
+      if (t.cloudy && !terms.first_sub.empty() && !terms.same_subcolumns(mine)) {
+        why[q] = "sub-columns differ between segments";
+        continue;
+      }
+      if (!have || (t.cloudy && terms.first_sub.empty())) terms = mine;
+      have = true;
       r.staged = true;
       any_clear_out_ = any_clear_out_ || r.l_clear_band;
     }
@@ -433,7 +437,10 @@ class Engine {
       if (!why[q].empty() && env_on("LFRIC_RAD_DEVICE_REQUIRE"))
         throw std::runtime_error("rad_device: band " + std::to_string(i_band) + " needs the host code (" + why[q] + ") and LFRIC_RAD_DEVICE_REQUIRE is set");
     if (have) {
-      add_subcolumns(common_, i_band, terms);
+      if (terms.first_sub.empty()) {  // no cloudy segment in this band
+        terms.first_sub.assign(terms.scatter.size() + 1, 0);
+        terms.sub_inv.assign(terms.scatter.size(), 1.0);
+      }
       kernels(tasks, terms, tm, clock);
     }
     clock.reset();

@@ -463,6 +463,7 @@ struct Combine {
   Band b;
   KOKKOS_INLINE_FUNCTION double mix(const D& sub, const double clear, const int c, const int lev, const int t) const {
     if (!b.cloudy[c]) return clear;
+    if (b.term_first_sub[t + 1] == b.term_first_sub[t]) return clear;  // (the column's segment is solved by the host)
     double x = sub(c, lev, b.term_first_sub[t]);
     for (int s = b.term_first_sub[t] + 1; s < b.term_first_sub[t + 1]; ++s) x = x + sub(c, lev, s);
     x = x * b.term_sub_inv[t];
