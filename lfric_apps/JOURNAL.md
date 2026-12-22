@@ -6828,3 +6828,46 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
+
+## 2026-12-22 - Review of the device boundary layer and the four suite options, by reading (branch review-fixes)
+
+Read against the Fortran: the device boundary layer (`git diff cf0280dd accdde3d`) and the options merged by 50c30f56. NOT BUILT, NOT TESTED.
+
+- **Fixed: refusals that were traps on the device.** `run_device` in `bl_exp.cpp` tested four options, but `bl_device_gen.hpp` turns some forty
+  refusals of the host call tree into traps. With `sbl_opt='lem'`, for example, a CUDA run ended with "CUDA kernel launch failed" where the host
+  names the option. `device_options_ok` now tests the condition of each and leaves the call to the host code. `bl_imp`'s call tree has none.
+- **Fixed: options that were ignored.** `l_elev_lw_down=.true.` (`jules_land_sf_explicit_jls.F90`: the downward longwave corrected for the tiles'
+  elevation), `blayer_placement='slow'` and `convection_placement='slow'` (`slow_physics_alg_mod.X90`) ran as if off or 'fast'. They are now refused.
+  Older than the reviewed changes; no reference case sets them.
+- **Upstream notes:** N48 (lake evaporation written unconditionally), N49 (`set_topography` with several horizon layers), N50 (`beta_precip` writes
+  `ai` and `bi`).
+- **Arena, counted from the declarations:** about 990 bytes a level plus 12 kB on `bl_exp`'s deepest call chain against 2400 a level plus 64 kB;
+  210 plus 1.2 kB on `bl_imp`'s against 4000 plus 64 kB.
+
+To verify: build (host and CUDA), then in the CUDA build
+`ctest -R "kcap_bl_exp|kcap_bl_imp|regression_atm_glob_(aqua|gal10)$"`, and check that `bl_exp` still runs on the device for them (`LFRIC_BDEV_PEAK=1`
+prints a line for each call); a copy of `glob-gal10` with `blayer.sbl_opt='lem'` should stop with "ex_coef: sbl_op not ported" on the CUDA build. The
+whole suite on the host for the three new refusals. `python3 lfric_apps/tools/gen_bl_device.py --check`.
+
+## 2026-12-22 - Audit of the namelist options (branch review-fixes)
+
+By reading; NOT BUILT, NOT TESTED (`gungho_model.cpp` and `smagorinsky.cpp` syntax-checked only). The table of all 1472 options is `OPTION_AUDIT.md`, the
+script that lists them `tools/option_audit.py`.
+
+- **Were ignored, and set by tasks of the suite (refused by name until ported):** `surf_temp_forcing='int_flux'` and
+  `ancil_option='idealised'` (camembert_case3_gj1214b-C12), `init_option='checkpoint_dump'`, which runs as 'analytic' (the three nwp_gal10 DA tasks).
+  All four tasks stopped before for another reason.
+- **Refused now** (`refuse_ignored_options`, at the start of `Settings::from_file`): `spinup_alpha`, `broken_w2_projection`, `calculate_detj='averaged'`,
+  the departure-point methods other than 'ffsl' / 'timeaverage', `n_orog_smooth`, `coarse_aerosol_transport`, an orography mesh other than the prime
+  mesh, `w0_multigrid_mapping` with coarse nudging, `calendar_type='d360'` with physics, `mphys_erosion`, `llcs_first_outer`, `l_point_data`,
+  ancillaries with an analytic start, `init_option='fe_start_dump'`, `internal_flux_method='non_uniform'`. `smag_l_calc='use_geo'` had a refusal that
+  compared with 'UseGeo' and never fired. No reference case or suite configuration sets one of these values (a script evaluated the conditions over them).
+- **`gen_bl_device.py`** now stops, when it writes and with `--check`, if a trap of `bl_device_gen.hpp` is reached under a condition for which
+  `device_options_ok()` does not return false (`tools/bl_device_traps.py`). It works on the text of the conditions. Four conditions it cannot see
+  from the options are listed in it with the reason.
+- **Doubts:** the integers and reals marked "used" were checked by name, not by comparing the arithmetic; the `gungho_model` tasks of the suite had no
+  configurations to check.
+
+To verify: build, then the whole suite on the host (no case may stop with "is not ported" that ran before), and copies of a case with a refused value,
+e.g. `glob-gal10` with `calculate_detj='averaged'` and a Smagorinsky case without boundary layer with `smag_l_calc='use_geo'`, which must stop with the
+option's name. `python3 lfric_apps/tools/gen_bl_device.py --check` and `python3 lfric_apps/tools/bl_device_traps.py`.
