@@ -21,12 +21,16 @@ struct restrict_scalar_unweighted_kernel {
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(2), psy::GH_FINE));    // fine
   static constexpr auto operates_on = psy::CELL_COLUMN;
 
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<Real>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::CellMap& cell_map, const psy::out<Real>& coarse,
                                const psy::in_fine<Real>& fine) const {
     const int ndf = fine.ndf();
     const Real denom = Real(1) / static_cast<Real>(cell_map.ncpc_x() * cell_map.ncpc_y());
     const int top_df = col.nlayers - 2 + ndf;
-    Real coarse_value[max_restrict_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(Real, coarse_value, column_levels);
     for (int k = 0; k <= top_df; ++k) coarse_value[k] = 0;
     for (int y = 0; y < cell_map.ncpc_y(); ++y)
       for (int x = 0; x < cell_map.ncpc_x(); ++x)
@@ -66,6 +70,9 @@ struct restrict_scalar_masked_kernel {
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(2), psy::GH_FINE));    // mask_fine
   static constexpr auto operates_on = psy::CELL_COLUMN;
 
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<Real>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::CellMap& cell_map, const psy::out<Real>& coarse,
                                const psy::in_fine<Real>& fine, const psy::in_fine<Real>& mask_fine) const {
     const int ndf = fine.ndf();
@@ -75,7 +82,8 @@ struct restrict_scalar_masked_kernel {
         non_zero_cells = non_zero_cells + mask_fine(cell_map(x, y), ndf - 1, 0);
     const Real denom = non_zero_cells > Real(0.5) ? Real(1) / non_zero_cells : Real(1);
     const int top_df = col.nlayers - 2 + ndf;
-    Real coarse_value[max_restrict_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(Real, coarse_value, column_levels);
     for (int k = 0; k <= top_df; ++k) coarse_value[k] = 0;
     for (int y = 0; y < cell_map.ncpc_y(); ++y)
       for (int x = 0; x < cell_map.ncpc_x(); ++x)
