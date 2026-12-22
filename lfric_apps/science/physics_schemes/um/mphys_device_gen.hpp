@@ -12,8 +12,9 @@
 #include <limits>
 #include <type_traits>
 
-#include "support/dev_arena.hpp"
+#include "support/dev_column.hpp"
 #include "support/device_libm.hpp"
+#include "support/device_libm_sincosf.hpp"
 #include "support/fortran.hpp"
 #include "science/physics_schemes/um/ls_ppn.hpp"
 #include "science/physics_schemes/um/ls_ppnc.hpp"
@@ -42,14 +43,10 @@
 
 namespace lfric::physics::mdev {
 
-using lfric::physics::devarena::dvec;
-
-// float sin and acos are not ported to the device (glibc's sinf/acosf): the seeder-feeder orographic scheme (lsp_orogwater)
-// is the only user, and the host runs microphysics itself when l_orograin is on.
-namespace unported {
-KOKKOS_INLINE_FUNCTION float sin(float) { LFRIC_MDEV_FAIL(); return 0.0f; }
-KOKKOS_INLINE_FUNCTION float acos(float) { LFRIC_MDEV_FAIL(); return 0.0f; }
-}  // namespace unported
+using lfric::physics::devarena::lptr;
+using lfric::physics::devarena::lvec;
+using lfric::physics::devarena::no_fill;
+using lfric::physics::devarena::pvec;
 
 // jules_hydrology_mod's l_var_rainfrac (set from the namelist by mphys.cpp, which also copies it here)
 __constant__ bool jules_hydrology_l_var_rainfrac;
@@ -337,162 +334,278 @@ namespace timestep_mod {
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::timestep_mod::recip_timestep)>> recip_timestep;
 }  // namespace timestep_mod
 
-// The run-time module variables, copied to the device (call before a launch, on the host).
-inline void upload(cudaStream_t stream) {
-  cudaMemcpyToSymbolAsync(mdev::cloud_inputs_mod::falliceshear_method, &lfric::physics::cloud_inputs_mod::falliceshear_method, sizeof(lfric::physics::cloud_inputs_mod::falliceshear_method), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::cloud_inputs_mod::i_cld_vn, &lfric::physics::cloud_inputs_mod::i_cld_vn, sizeof(lfric::physics::cloud_inputs_mod::i_cld_vn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::cloud_inputs_mod::ice_width, &lfric::physics::cloud_inputs_mod::ice_width, sizeof(lfric::physics::cloud_inputs_mod::ice_width), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::cloud_inputs_mod::l_subgrid_qv, &lfric::physics::cloud_inputs_mod::l_subgrid_qv, sizeof(lfric::physics::cloud_inputs_mod::l_subgrid_qv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::cloud_inputs_mod::rhcrit, &lfric::physics::cloud_inputs_mod::rhcrit, sizeof(lfric::physics::cloud_inputs_mod::rhcrit), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::extrusion_config_mod::planet_radius, &lfric::physics::extrusion_config_mod::planet_radius, sizeof(lfric::physics::extrusion_config_mod::planet_radius), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::free_tracers_inputs_mod::l_wtrac, &lfric::physics::free_tracers_inputs_mod::l_wtrac, sizeof(lfric::physics::free_tracers_inputs_mod::l_wtrac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::gen_phys_inputs_mod::l_mr_physics, &lfric::physics::gen_phys_inputs_mod::l_mr_physics, sizeof(lfric::physics::gen_phys_inputs_mod::l_mr_physics), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::ai, &lfric::physics::lsprec_mod::ai, sizeof(lfric::physics::lsprec_mod::ai), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::apb1, &lfric::physics::lsprec_mod::apb1, sizeof(lfric::physics::lsprec_mod::apb1), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::apb2, &lfric::physics::lsprec_mod::apb2, sizeof(lfric::physics::lsprec_mod::apb2), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::apb3, &lfric::physics::lsprec_mod::apb3, sizeof(lfric::physics::lsprec_mod::apb3), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::apb4, &lfric::physics::lsprec_mod::apb4, sizeof(lfric::physics::lsprec_mod::apb4), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::apb5, &lfric::physics::lsprec_mod::apb5, sizeof(lfric::physics::lsprec_mod::apb5), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::apb6, &lfric::physics::lsprec_mod::apb6, sizeof(lfric::physics::lsprec_mod::apb6), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::area_ratio_expn, &lfric::physics::lsprec_mod::area_ratio_expn, sizeof(lfric::physics::lsprec_mod::area_ratio_expn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::area_ratio_prefac, &lfric::physics::lsprec_mod::area_ratio_prefac, sizeof(lfric::physics::lsprec_mod::area_ratio_prefac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::aut_qc, &lfric::physics::lsprec_mod::aut_qc, sizeof(lfric::physics::lsprec_mod::aut_qc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::bi, &lfric::physics::lsprec_mod::bi, sizeof(lfric::physics::lsprec_mod::bi), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::cff_spread_rate, &lfric::physics::lsprec_mod::cff_spread_rate, sizeof(lfric::physics::lsprec_mod::cff_spread_rate), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::constp, &lfric::physics::lsprec_mod::constp, sizeof(lfric::physics::lsprec_mod::constp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::cp, &lfric::physics::lsprec_mod::cp, sizeof(lfric::physics::lsprec_mod::cp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::cx, &lfric::physics::lsprec_mod::cx, sizeof(lfric::physics::lsprec_mod::cx), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::delta_lambda, &lfric::physics::lsprec_mod::delta_lambda, sizeof(lfric::physics::lsprec_mod::delta_lambda), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::delta_phi, &lfric::physics::lsprec_mod::delta_phi, sizeof(lfric::physics::lsprec_mod::delta_phi), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::ec_auto, &lfric::physics::lsprec_mod::ec_auto, sizeof(lfric::physics::lsprec_mod::ec_auto), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::f_cons, &lfric::physics::lsprec_mod::f_cons, sizeof(lfric::physics::lsprec_mod::f_cons), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::fsd_eff_lam, &lfric::physics::lsprec_mod::fsd_eff_lam, sizeof(lfric::physics::lsprec_mod::fsd_eff_lam), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::fsd_eff_phi, &lfric::physics::lsprec_mod::fsd_eff_phi, sizeof(lfric::physics::lsprec_mod::fsd_eff_phi), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::g, &lfric::physics::lsprec_mod::g, sizeof(lfric::physics::lsprec_mod::g), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::ice_width, &lfric::physics::lsprec_mod::ice_width, sizeof(lfric::physics::lsprec_mod::ice_width), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::lam_evap_enh, &lfric::physics::lsprec_mod::lam_evap_enh, sizeof(lfric::physics::lsprec_mod::lam_evap_enh), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::lcrcp, &lfric::physics::lsprec_mod::lcrcp, sizeof(lfric::physics::lsprec_mod::lcrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::lfrcp, &lfric::physics::lsprec_mod::lfrcp, sizeof(lfric::physics::lsprec_mod::lfrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::nscalesf, &lfric::physics::lsprec_mod::nscalesf, sizeof(lfric::physics::lsprec_mod::nscalesf), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::one_minus_epsilon, &lfric::physics::lsprec_mod::one_minus_epsilon, sizeof(lfric::physics::lsprec_mod::one_minus_epsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::qclmin_rime, &lfric::physics::lsprec_mod::qclmin_rime, sizeof(lfric::physics::lsprec_mod::qclmin_rime), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::r, &lfric::physics::lsprec_mod::r, sizeof(lfric::physics::lsprec_mod::r), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::recip_epsilon, &lfric::physics::lsprec_mod::recip_epsilon, sizeof(lfric::physics::lsprec_mod::recip_epsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::repsilon, &lfric::physics::lsprec_mod::repsilon, sizeof(lfric::physics::lsprec_mod::repsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::rho_q_veloc, &lfric::physics::lsprec_mod::rho_q_veloc, sizeof(lfric::physics::lsprec_mod::rho_q_veloc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::timestep, &lfric::physics::lsprec_mod::timestep, sizeof(lfric::physics::lsprec_mod::timestep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::timestep_mp, &lfric::physics::lsprec_mod::timestep_mp, sizeof(lfric::physics::lsprec_mod::timestep_mp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::tnuc, &lfric::physics::lsprec_mod::tnuc, sizeof(lfric::physics::lsprec_mod::tnuc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::lsprec_mod::two_d_fsd_factor, &lfric::physics::lsprec_mod::two_d_fsd_factor, sizeof(lfric::physics::lsprec_mod::two_d_fsd_factor), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_bypass_mod::l_crystals, &lfric::physics::mphys_bypass_mod::l_crystals, sizeof(lfric::physics::mphys_bypass_mod::l_crystals), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_bypass_mod::l_ref_diag, &lfric::physics::mphys_bypass_mod::l_ref_diag, sizeof(lfric::physics::mphys_bypass_mod::l_ref_diag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_diags_mod::l_piacw_diag, &lfric::physics::mphys_diags_mod::l_piacw_diag, sizeof(lfric::physics::mphys_diags_mod::l_piacw_diag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_diags_mod::l_pracw_diag, &lfric::physics::mphys_diags_mod::l_pracw_diag, sizeof(lfric::physics::mphys_diags_mod::l_pracw_diag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_diags_mod::l_praut_diag, &lfric::physics::mphys_diags_mod::l_praut_diag, sizeof(lfric::physics::mphys_diags_mod::l_praut_diag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_diags_mod::l_psacw_diag, &lfric::physics::mphys_diags_mod::l_psacw_diag, sizeof(lfric::physics::mphys_diags_mod::l_psacw_diag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::a_ratio_exp, &lfric::physics::mphys_inputs_mod::a_ratio_exp, sizeof(lfric::physics::mphys_inputs_mod::a_ratio_exp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::a_ratio_fac, &lfric::physics::mphys_inputs_mod::a_ratio_fac, sizeof(lfric::physics::mphys_inputs_mod::a_ratio_fac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::ai, &lfric::physics::mphys_inputs_mod::ai, sizeof(lfric::physics::mphys_inputs_mod::ai), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::ar, &lfric::physics::mphys_inputs_mod::ar, sizeof(lfric::physics::mphys_inputs_mod::ar), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::arc, &lfric::physics::mphys_inputs_mod::arc, sizeof(lfric::physics::mphys_inputs_mod::arc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::arcl_inhom_sc, &lfric::physics::mphys_inputs_mod::arcl_inhom_sc, sizeof(lfric::physics::mphys_inputs_mod::arcl_inhom_sc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::aut_qc, &lfric::physics::mphys_inputs_mod::aut_qc, sizeof(lfric::physics::mphys_inputs_mod::aut_qc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::bi, &lfric::physics::mphys_inputs_mod::bi, sizeof(lfric::physics::mphys_inputs_mod::bi), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::c_r_correl, &lfric::physics::mphys_inputs_mod::c_r_correl, sizeof(lfric::physics::mphys_inputs_mod::c_r_correl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::casim_aerosol_couple_choice, &lfric::physics::mphys_inputs_mod::casim_aerosol_couple_choice, sizeof(lfric::physics::mphys_inputs_mod::casim_aerosol_couple_choice), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::casim_aerosol_option, &lfric::physics::mphys_inputs_mod::casim_aerosol_option, sizeof(lfric::physics::mphys_inputs_mod::casim_aerosol_option), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::casim_aerosol_process_level, &lfric::physics::mphys_inputs_mod::casim_aerosol_process_level, sizeof(lfric::physics::mphys_inputs_mod::casim_aerosol_process_level), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::casim_iopt_act, &lfric::physics::mphys_inputs_mod::casim_iopt_act, sizeof(lfric::physics::mphys_inputs_mod::casim_iopt_act), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::casim_iopt_inuc, &lfric::physics::mphys_inputs_mod::casim_iopt_inuc, sizeof(lfric::physics::mphys_inputs_mod::casim_iopt_inuc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::casim_moments_choice, &lfric::physics::mphys_inputs_mod::casim_moments_choice, sizeof(lfric::physics::mphys_inputs_mod::casim_moments_choice), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::ci_input, &lfric::physics::mphys_inputs_mod::ci_input, sizeof(lfric::physics::mphys_inputs_mod::ci_input), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::cic_input, &lfric::physics::mphys_inputs_mod::cic_input, sizeof(lfric::physics::mphys_inputs_mod::cic_input), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::di_input, &lfric::physics::mphys_inputs_mod::di_input, sizeof(lfric::physics::mphys_inputs_mod::di_input), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::dic_input, &lfric::physics::mphys_inputs_mod::dic_input, sizeof(lfric::physics::mphys_inputs_mod::dic_input), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::fcrit, &lfric::physics::mphys_inputs_mod::fcrit, sizeof(lfric::physics::mphys_inputs_mod::fcrit), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::graupel_option, &lfric::physics::mphys_inputs_mod::graupel_option, sizeof(lfric::physics::mphys_inputs_mod::graupel_option), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::heavy_rain_evap_fac, &lfric::physics::mphys_inputs_mod::heavy_rain_evap_fac, sizeof(lfric::physics::mphys_inputs_mod::heavy_rain_evap_fac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::i_mcr_iter, &lfric::physics::mphys_inputs_mod::i_mcr_iter, sizeof(lfric::physics::mphys_inputs_mod::i_mcr_iter), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::i_update_precfrac, &lfric::physics::mphys_inputs_mod::i_update_precfrac, sizeof(lfric::physics::mphys_inputs_mod::i_update_precfrac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_auto_debias, &lfric::physics::mphys_inputs_mod::l_auto_debias, sizeof(lfric::physics::mphys_inputs_mod::l_auto_debias), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_autoconv_murk, &lfric::physics::mphys_inputs_mod::l_autoconv_murk, sizeof(lfric::physics::mphys_inputs_mod::l_autoconv_murk), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_casim, &lfric::physics::mphys_inputs_mod::l_casim, sizeof(lfric::physics::mphys_inputs_mod::l_casim), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_diff_icevt, &lfric::physics::mphys_inputs_mod::l_diff_icevt, sizeof(lfric::physics::mphys_inputs_mod::l_diff_icevt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_droplet_tpr, &lfric::physics::mphys_inputs_mod::l_droplet_tpr, sizeof(lfric::physics::mphys_inputs_mod::l_droplet_tpr), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_fsd_generator, &lfric::physics::mphys_inputs_mod::l_fsd_generator, sizeof(lfric::physics::mphys_inputs_mod::l_fsd_generator), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_het_freezing_rain, &lfric::physics::mphys_inputs_mod::l_het_freezing_rain, sizeof(lfric::physics::mphys_inputs_mod::l_het_freezing_rain), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_ice_shape_parameter, &lfric::physics::mphys_inputs_mod::l_ice_shape_parameter, sizeof(lfric::physics::mphys_inputs_mod::l_ice_shape_parameter), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_improve_precfrac_checks, &lfric::physics::mphys_inputs_mod::l_improve_precfrac_checks, sizeof(lfric::physics::mphys_inputs_mod::l_improve_precfrac_checks), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_mcr_arcl, &lfric::physics::mphys_inputs_mod::l_mcr_arcl, sizeof(lfric::physics::mphys_inputs_mod::l_mcr_arcl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_mcr_precfrac, &lfric::physics::mphys_inputs_mod::l_mcr_precfrac, sizeof(lfric::physics::mphys_inputs_mod::l_mcr_precfrac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_mcr_qcf2, &lfric::physics::mphys_inputs_mod::l_mcr_qcf2, sizeof(lfric::physics::mphys_inputs_mod::l_mcr_qcf2), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_mcr_qgraup, &lfric::physics::mphys_inputs_mod::l_mcr_qgraup, sizeof(lfric::physics::mphys_inputs_mod::l_mcr_qgraup), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_mcr_qrain, &lfric::physics::mphys_inputs_mod::l_mcr_qrain, sizeof(lfric::physics::mphys_inputs_mod::l_mcr_qrain), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_mphys_nonshallow, &lfric::physics::mphys_inputs_mod::l_mphys_nonshallow, sizeof(lfric::physics::mphys_inputs_mod::l_mphys_nonshallow), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_no_cf, &lfric::physics::mphys_inputs_mod::l_no_cf, sizeof(lfric::physics::mphys_inputs_mod::l_no_cf), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_orograin, &lfric::physics::mphys_inputs_mod::l_orograin, sizeof(lfric::physics::mphys_inputs_mod::l_orograin), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_orograin_block, &lfric::physics::mphys_inputs_mod::l_orograin_block, sizeof(lfric::physics::mphys_inputs_mod::l_orograin_block), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_orogrime, &lfric::physics::mphys_inputs_mod::l_orogrime, sizeof(lfric::physics::mphys_inputs_mod::l_orogrime), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_proc_fluxes, &lfric::physics::mphys_inputs_mod::l_proc_fluxes, sizeof(lfric::physics::mphys_inputs_mod::l_proc_fluxes), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_progn_tnuc, &lfric::physics::mphys_inputs_mod::l_progn_tnuc, sizeof(lfric::physics::mphys_inputs_mod::l_progn_tnuc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_psd, &lfric::physics::mphys_inputs_mod::l_psd, sizeof(lfric::physics::mphys_inputs_mod::l_psd), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_rain, &lfric::physics::mphys_inputs_mod::l_rain, sizeof(lfric::physics::mphys_inputs_mod::l_rain), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_shape_rime, &lfric::physics::mphys_inputs_mod::l_shape_rime, sizeof(lfric::physics::mphys_inputs_mod::l_shape_rime), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_subgrid_graupel_frac, &lfric::physics::mphys_inputs_mod::l_subgrid_graupel_frac, sizeof(lfric::physics::mphys_inputs_mod::l_subgrid_graupel_frac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_subgrid_qcl_mp, &lfric::physics::mphys_inputs_mod::l_subgrid_qcl_mp, sizeof(lfric::physics::mphys_inputs_mod::l_subgrid_qcl_mp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_use_bmass_autoconv, &lfric::physics::mphys_inputs_mod::l_use_bmass_autoconv, sizeof(lfric::physics::mphys_inputs_mod::l_use_bmass_autoconv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_use_nitrate_autoconv, &lfric::physics::mphys_inputs_mod::l_use_nitrate_autoconv, sizeof(lfric::physics::mphys_inputs_mod::l_use_nitrate_autoconv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_use_ocff_autoconv, &lfric::physics::mphys_inputs_mod::l_use_ocff_autoconv, sizeof(lfric::physics::mphys_inputs_mod::l_use_ocff_autoconv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_use_seasalt_autoconv, &lfric::physics::mphys_inputs_mod::l_use_seasalt_autoconv, sizeof(lfric::physics::mphys_inputs_mod::l_use_seasalt_autoconv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_use_sulphate_autoconv, &lfric::physics::mphys_inputs_mod::l_use_sulphate_autoconv, sizeof(lfric::physics::mphys_inputs_mod::l_use_sulphate_autoconv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::l_warm_new, &lfric::physics::mphys_inputs_mod::l_warm_new, sizeof(lfric::physics::mphys_inputs_mod::l_warm_new), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::mp_czero, &lfric::physics::mphys_inputs_mod::mp_czero, sizeof(lfric::physics::mphys_inputs_mod::mp_czero), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::mp_dz_scal, &lfric::physics::mphys_inputs_mod::mp_dz_scal, sizeof(lfric::physics::mphys_inputs_mod::mp_dz_scal), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::mp_tau_lim, &lfric::physics::mphys_inputs_mod::mp_tau_lim, sizeof(lfric::physics::mphys_inputs_mod::mp_tau_lim), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::ndrop_surf, &lfric::physics::mphys_inputs_mod::ndrop_surf, sizeof(lfric::physics::mphys_inputs_mod::ndrop_surf), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::niters_mp, &lfric::physics::mphys_inputs_mod::niters_mp, sizeof(lfric::physics::mphys_inputs_mod::niters_mp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::nscalesf, &lfric::physics::mphys_inputs_mod::nscalesf, sizeof(lfric::physics::mphys_inputs_mod::nscalesf), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::nsigmasf, &lfric::physics::mphys_inputs_mod::nsigmasf, sizeof(lfric::physics::mphys_inputs_mod::nsigmasf), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::qclrime, &lfric::physics::mphys_inputs_mod::qclrime, sizeof(lfric::physics::mphys_inputs_mod::qclrime), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::sediment_loc, &lfric::physics::mphys_inputs_mod::sediment_loc, sizeof(lfric::physics::mphys_inputs_mod::sediment_loc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::timestep_mp_in, &lfric::physics::mphys_inputs_mod::timestep_mp_in, sizeof(lfric::physics::mphys_inputs_mod::timestep_mp_in), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::wvarfac, &lfric::physics::mphys_inputs_mod::wvarfac, sizeof(lfric::physics::mphys_inputs_mod::wvarfac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::x1r, &lfric::physics::mphys_inputs_mod::x1r, sizeof(lfric::physics::mphys_inputs_mod::x1r), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::x2r, &lfric::physics::mphys_inputs_mod::x2r, sizeof(lfric::physics::mphys_inputs_mod::x2r), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::mphys_inputs_mod::z_surf, &lfric::physics::mphys_inputs_mod::z_surf, sizeof(lfric::physics::mphys_inputs_mod::z_surf), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::murk_inputs_mod::l_murk_advect, &lfric::physics::murk_inputs_mod::l_murk_advect, sizeof(lfric::physics::murk_inputs_mod::l_murk_advect), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::planet_constants_mod::g, &lfric::physics::planet_constants_mod::g, sizeof(lfric::physics::planet_constants_mod::g), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::planet_constants_mod::kappa, &lfric::physics::planet_constants_mod::kappa, sizeof(lfric::physics::planet_constants_mod::kappa), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::planet_constants_mod::p_zero, &lfric::physics::planet_constants_mod::p_zero, sizeof(lfric::physics::planet_constants_mod::p_zero), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::planet_constants_mod::repsilon, &lfric::physics::planet_constants_mod::repsilon, sizeof(lfric::physics::planet_constants_mod::repsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::qsat_data_real32_mod::es, &lfric::physics::qsat_data_real32_mod::es, sizeof(lfric::physics::qsat_data_real32_mod::es), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::qsat_data_real32_mod::es_wat, &lfric::physics::qsat_data_real32_mod::es_wat, sizeof(lfric::physics::qsat_data_real32_mod::es_wat), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::science_fixes_mod::i_fix_mphys_drop_settle, &lfric::physics::science_fixes_mod::i_fix_mphys_drop_settle, sizeof(lfric::physics::science_fixes_mod::i_fix_mphys_drop_settle), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::science_fixes_mod::l_fix_gr_autoc, &lfric::physics::science_fixes_mod::l_fix_gr_autoc, sizeof(lfric::physics::science_fixes_mod::l_fix_gr_autoc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::science_fixes_mod::l_fix_mcr_frac_ice, &lfric::physics::science_fixes_mod::l_fix_mcr_frac_ice, sizeof(lfric::physics::science_fixes_mod::l_fix_mcr_frac_ice), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::science_fixes_mod::l_fix_riming, &lfric::physics::science_fixes_mod::l_fix_riming, sizeof(lfric::physics::science_fixes_mod::l_fix_riming), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::science_fixes_mod::l_fix_tidy_rainfracs, &lfric::physics::science_fixes_mod::l_fix_tidy_rainfracs, sizeof(lfric::physics::science_fixes_mod::l_fix_tidy_rainfracs), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(mdev::timestep_mod::recip_timestep, &lfric::physics::timestep_mod::recip_timestep, sizeof(lfric::physics::timestep_mod::recip_timestep), 0, cudaMemcpyHostToDevice, stream);
+// The run-time module variables, copied to the device when they changed (call before a launch, on the host). static:
+// the __constant__ replicas belong to the translation unit, so this function must too.
+[[maybe_unused]] static void upload(cudaStream_t stream, const bool& l_var_rainfrac) {
+  static devarena::ConstantCache cache;
+  cache.begin(stream);
+  cache.update(mdev::cloud_inputs_mod::falliceshear_method, lfric::physics::cloud_inputs_mod::falliceshear_method);
+  cache.update(mdev::cloud_inputs_mod::i_cld_vn, lfric::physics::cloud_inputs_mod::i_cld_vn);
+  cache.update(mdev::cloud_inputs_mod::ice_width, lfric::physics::cloud_inputs_mod::ice_width);
+  cache.update(mdev::cloud_inputs_mod::l_subgrid_qv, lfric::physics::cloud_inputs_mod::l_subgrid_qv);
+  cache.update(mdev::cloud_inputs_mod::rhcrit, lfric::physics::cloud_inputs_mod::rhcrit);
+  cache.update(mdev::extrusion_config_mod::planet_radius, lfric::physics::extrusion_config_mod::planet_radius);
+  cache.update(mdev::free_tracers_inputs_mod::l_wtrac, lfric::physics::free_tracers_inputs_mod::l_wtrac);
+  cache.update(mdev::gen_phys_inputs_mod::l_mr_physics, lfric::physics::gen_phys_inputs_mod::l_mr_physics);
+  cache.update(mdev::lsprec_mod::ai, lfric::physics::lsprec_mod::ai);
+  cache.update(mdev::lsprec_mod::apb1, lfric::physics::lsprec_mod::apb1);
+  cache.update(mdev::lsprec_mod::apb2, lfric::physics::lsprec_mod::apb2);
+  cache.update(mdev::lsprec_mod::apb3, lfric::physics::lsprec_mod::apb3);
+  cache.update(mdev::lsprec_mod::apb4, lfric::physics::lsprec_mod::apb4);
+  cache.update(mdev::lsprec_mod::apb5, lfric::physics::lsprec_mod::apb5);
+  cache.update(mdev::lsprec_mod::apb6, lfric::physics::lsprec_mod::apb6);
+  cache.update(mdev::lsprec_mod::area_ratio_expn, lfric::physics::lsprec_mod::area_ratio_expn);
+  cache.update(mdev::lsprec_mod::area_ratio_prefac, lfric::physics::lsprec_mod::area_ratio_prefac);
+  cache.update(mdev::lsprec_mod::aut_qc, lfric::physics::lsprec_mod::aut_qc);
+  cache.update(mdev::lsprec_mod::bi, lfric::physics::lsprec_mod::bi);
+  cache.update(mdev::lsprec_mod::cff_spread_rate, lfric::physics::lsprec_mod::cff_spread_rate);
+  cache.update(mdev::lsprec_mod::constp, lfric::physics::lsprec_mod::constp);
+  cache.update(mdev::lsprec_mod::cp, lfric::physics::lsprec_mod::cp);
+  cache.update(mdev::lsprec_mod::cx, lfric::physics::lsprec_mod::cx);
+  cache.update(mdev::lsprec_mod::delta_lambda, lfric::physics::lsprec_mod::delta_lambda);
+  cache.update(mdev::lsprec_mod::delta_phi, lfric::physics::lsprec_mod::delta_phi);
+  cache.update(mdev::lsprec_mod::ec_auto, lfric::physics::lsprec_mod::ec_auto);
+  cache.update(mdev::lsprec_mod::f_cons, lfric::physics::lsprec_mod::f_cons);
+  cache.update(mdev::lsprec_mod::fsd_eff_lam, lfric::physics::lsprec_mod::fsd_eff_lam);
+  cache.update(mdev::lsprec_mod::fsd_eff_phi, lfric::physics::lsprec_mod::fsd_eff_phi);
+  cache.update(mdev::lsprec_mod::g, lfric::physics::lsprec_mod::g);
+  cache.update(mdev::lsprec_mod::ice_width, lfric::physics::lsprec_mod::ice_width);
+  cache.update(mdev::lsprec_mod::lam_evap_enh, lfric::physics::lsprec_mod::lam_evap_enh);
+  cache.update(mdev::lsprec_mod::lcrcp, lfric::physics::lsprec_mod::lcrcp);
+  cache.update(mdev::lsprec_mod::lfrcp, lfric::physics::lsprec_mod::lfrcp);
+  cache.update(mdev::lsprec_mod::nscalesf, lfric::physics::lsprec_mod::nscalesf);
+  cache.update(mdev::lsprec_mod::one_minus_epsilon, lfric::physics::lsprec_mod::one_minus_epsilon);
+  cache.update(mdev::lsprec_mod::qclmin_rime, lfric::physics::lsprec_mod::qclmin_rime);
+  cache.update(mdev::lsprec_mod::r, lfric::physics::lsprec_mod::r);
+  cache.update(mdev::lsprec_mod::recip_epsilon, lfric::physics::lsprec_mod::recip_epsilon);
+  cache.update(mdev::lsprec_mod::repsilon, lfric::physics::lsprec_mod::repsilon);
+  cache.update(mdev::lsprec_mod::rho_q_veloc, lfric::physics::lsprec_mod::rho_q_veloc);
+  cache.update(mdev::lsprec_mod::timestep, lfric::physics::lsprec_mod::timestep);
+  cache.update(mdev::lsprec_mod::timestep_mp, lfric::physics::lsprec_mod::timestep_mp);
+  cache.update(mdev::lsprec_mod::tnuc, lfric::physics::lsprec_mod::tnuc);
+  cache.update(mdev::lsprec_mod::two_d_fsd_factor, lfric::physics::lsprec_mod::two_d_fsd_factor);
+  cache.update(mdev::mphys_bypass_mod::l_crystals, lfric::physics::mphys_bypass_mod::l_crystals);
+  cache.update(mdev::mphys_bypass_mod::l_ref_diag, lfric::physics::mphys_bypass_mod::l_ref_diag);
+  cache.update(mdev::mphys_diags_mod::l_piacw_diag, lfric::physics::mphys_diags_mod::l_piacw_diag);
+  cache.update(mdev::mphys_diags_mod::l_pracw_diag, lfric::physics::mphys_diags_mod::l_pracw_diag);
+  cache.update(mdev::mphys_diags_mod::l_praut_diag, lfric::physics::mphys_diags_mod::l_praut_diag);
+  cache.update(mdev::mphys_diags_mod::l_psacw_diag, lfric::physics::mphys_diags_mod::l_psacw_diag);
+  cache.update(mdev::mphys_inputs_mod::a_ratio_exp, lfric::physics::mphys_inputs_mod::a_ratio_exp);
+  cache.update(mdev::mphys_inputs_mod::a_ratio_fac, lfric::physics::mphys_inputs_mod::a_ratio_fac);
+  cache.update(mdev::mphys_inputs_mod::ai, lfric::physics::mphys_inputs_mod::ai);
+  cache.update(mdev::mphys_inputs_mod::ar, lfric::physics::mphys_inputs_mod::ar);
+  cache.update(mdev::mphys_inputs_mod::arc, lfric::physics::mphys_inputs_mod::arc);
+  cache.update(mdev::mphys_inputs_mod::arcl_inhom_sc, lfric::physics::mphys_inputs_mod::arcl_inhom_sc);
+  cache.update(mdev::mphys_inputs_mod::aut_qc, lfric::physics::mphys_inputs_mod::aut_qc);
+  cache.update(mdev::mphys_inputs_mod::bi, lfric::physics::mphys_inputs_mod::bi);
+  cache.update(mdev::mphys_inputs_mod::c_r_correl, lfric::physics::mphys_inputs_mod::c_r_correl);
+  cache.update(mdev::mphys_inputs_mod::casim_aerosol_couple_choice, lfric::physics::mphys_inputs_mod::casim_aerosol_couple_choice);
+  cache.update(mdev::mphys_inputs_mod::casim_aerosol_option, lfric::physics::mphys_inputs_mod::casim_aerosol_option);
+  cache.update(mdev::mphys_inputs_mod::casim_aerosol_process_level, lfric::physics::mphys_inputs_mod::casim_aerosol_process_level);
+  cache.update(mdev::mphys_inputs_mod::casim_iopt_act, lfric::physics::mphys_inputs_mod::casim_iopt_act);
+  cache.update(mdev::mphys_inputs_mod::casim_iopt_inuc, lfric::physics::mphys_inputs_mod::casim_iopt_inuc);
+  cache.update(mdev::mphys_inputs_mod::casim_moments_choice, lfric::physics::mphys_inputs_mod::casim_moments_choice);
+  cache.update(mdev::mphys_inputs_mod::ci_input, lfric::physics::mphys_inputs_mod::ci_input);
+  cache.update(mdev::mphys_inputs_mod::cic_input, lfric::physics::mphys_inputs_mod::cic_input);
+  cache.update(mdev::mphys_inputs_mod::di_input, lfric::physics::mphys_inputs_mod::di_input);
+  cache.update(mdev::mphys_inputs_mod::dic_input, lfric::physics::mphys_inputs_mod::dic_input);
+  cache.update(mdev::mphys_inputs_mod::fcrit, lfric::physics::mphys_inputs_mod::fcrit);
+  cache.update(mdev::mphys_inputs_mod::graupel_option, lfric::physics::mphys_inputs_mod::graupel_option);
+  cache.update(mdev::mphys_inputs_mod::heavy_rain_evap_fac, lfric::physics::mphys_inputs_mod::heavy_rain_evap_fac);
+  cache.update(mdev::mphys_inputs_mod::i_mcr_iter, lfric::physics::mphys_inputs_mod::i_mcr_iter);
+  cache.update(mdev::mphys_inputs_mod::i_update_precfrac, lfric::physics::mphys_inputs_mod::i_update_precfrac);
+  cache.update(mdev::mphys_inputs_mod::l_auto_debias, lfric::physics::mphys_inputs_mod::l_auto_debias);
+  cache.update(mdev::mphys_inputs_mod::l_autoconv_murk, lfric::physics::mphys_inputs_mod::l_autoconv_murk);
+  cache.update(mdev::mphys_inputs_mod::l_casim, lfric::physics::mphys_inputs_mod::l_casim);
+  cache.update(mdev::mphys_inputs_mod::l_diff_icevt, lfric::physics::mphys_inputs_mod::l_diff_icevt);
+  cache.update(mdev::mphys_inputs_mod::l_droplet_tpr, lfric::physics::mphys_inputs_mod::l_droplet_tpr);
+  cache.update(mdev::mphys_inputs_mod::l_fsd_generator, lfric::physics::mphys_inputs_mod::l_fsd_generator);
+  cache.update(mdev::mphys_inputs_mod::l_het_freezing_rain, lfric::physics::mphys_inputs_mod::l_het_freezing_rain);
+  cache.update(mdev::mphys_inputs_mod::l_ice_shape_parameter, lfric::physics::mphys_inputs_mod::l_ice_shape_parameter);
+  cache.update(mdev::mphys_inputs_mod::l_improve_precfrac_checks, lfric::physics::mphys_inputs_mod::l_improve_precfrac_checks);
+  cache.update(mdev::mphys_inputs_mod::l_mcr_arcl, lfric::physics::mphys_inputs_mod::l_mcr_arcl);
+  cache.update(mdev::mphys_inputs_mod::l_mcr_precfrac, lfric::physics::mphys_inputs_mod::l_mcr_precfrac);
+  cache.update(mdev::mphys_inputs_mod::l_mcr_qcf2, lfric::physics::mphys_inputs_mod::l_mcr_qcf2);
+  cache.update(mdev::mphys_inputs_mod::l_mcr_qgraup, lfric::physics::mphys_inputs_mod::l_mcr_qgraup);
+  cache.update(mdev::mphys_inputs_mod::l_mcr_qrain, lfric::physics::mphys_inputs_mod::l_mcr_qrain);
+  cache.update(mdev::mphys_inputs_mod::l_mphys_nonshallow, lfric::physics::mphys_inputs_mod::l_mphys_nonshallow);
+  cache.update(mdev::mphys_inputs_mod::l_no_cf, lfric::physics::mphys_inputs_mod::l_no_cf);
+  cache.update(mdev::mphys_inputs_mod::l_orograin, lfric::physics::mphys_inputs_mod::l_orograin);
+  cache.update(mdev::mphys_inputs_mod::l_orograin_block, lfric::physics::mphys_inputs_mod::l_orograin_block);
+  cache.update(mdev::mphys_inputs_mod::l_orogrime, lfric::physics::mphys_inputs_mod::l_orogrime);
+  cache.update(mdev::mphys_inputs_mod::l_proc_fluxes, lfric::physics::mphys_inputs_mod::l_proc_fluxes);
+  cache.update(mdev::mphys_inputs_mod::l_progn_tnuc, lfric::physics::mphys_inputs_mod::l_progn_tnuc);
+  cache.update(mdev::mphys_inputs_mod::l_psd, lfric::physics::mphys_inputs_mod::l_psd);
+  cache.update(mdev::mphys_inputs_mod::l_rain, lfric::physics::mphys_inputs_mod::l_rain);
+  cache.update(mdev::mphys_inputs_mod::l_shape_rime, lfric::physics::mphys_inputs_mod::l_shape_rime);
+  cache.update(mdev::mphys_inputs_mod::l_subgrid_graupel_frac, lfric::physics::mphys_inputs_mod::l_subgrid_graupel_frac);
+  cache.update(mdev::mphys_inputs_mod::l_subgrid_qcl_mp, lfric::physics::mphys_inputs_mod::l_subgrid_qcl_mp);
+  cache.update(mdev::mphys_inputs_mod::l_use_bmass_autoconv, lfric::physics::mphys_inputs_mod::l_use_bmass_autoconv);
+  cache.update(mdev::mphys_inputs_mod::l_use_nitrate_autoconv, lfric::physics::mphys_inputs_mod::l_use_nitrate_autoconv);
+  cache.update(mdev::mphys_inputs_mod::l_use_ocff_autoconv, lfric::physics::mphys_inputs_mod::l_use_ocff_autoconv);
+  cache.update(mdev::mphys_inputs_mod::l_use_seasalt_autoconv, lfric::physics::mphys_inputs_mod::l_use_seasalt_autoconv);
+  cache.update(mdev::mphys_inputs_mod::l_use_sulphate_autoconv, lfric::physics::mphys_inputs_mod::l_use_sulphate_autoconv);
+  cache.update(mdev::mphys_inputs_mod::l_warm_new, lfric::physics::mphys_inputs_mod::l_warm_new);
+  cache.update(mdev::mphys_inputs_mod::mp_czero, lfric::physics::mphys_inputs_mod::mp_czero);
+  cache.update(mdev::mphys_inputs_mod::mp_dz_scal, lfric::physics::mphys_inputs_mod::mp_dz_scal);
+  cache.update(mdev::mphys_inputs_mod::mp_tau_lim, lfric::physics::mphys_inputs_mod::mp_tau_lim);
+  cache.update(mdev::mphys_inputs_mod::ndrop_surf, lfric::physics::mphys_inputs_mod::ndrop_surf);
+  cache.update(mdev::mphys_inputs_mod::niters_mp, lfric::physics::mphys_inputs_mod::niters_mp);
+  cache.update(mdev::mphys_inputs_mod::nscalesf, lfric::physics::mphys_inputs_mod::nscalesf);
+  cache.update(mdev::mphys_inputs_mod::nsigmasf, lfric::physics::mphys_inputs_mod::nsigmasf);
+  cache.update(mdev::mphys_inputs_mod::qclrime, lfric::physics::mphys_inputs_mod::qclrime);
+  cache.update(mdev::mphys_inputs_mod::sediment_loc, lfric::physics::mphys_inputs_mod::sediment_loc);
+  cache.update(mdev::mphys_inputs_mod::timestep_mp_in, lfric::physics::mphys_inputs_mod::timestep_mp_in);
+  cache.update(mdev::mphys_inputs_mod::wvarfac, lfric::physics::mphys_inputs_mod::wvarfac);
+  cache.update(mdev::mphys_inputs_mod::x1r, lfric::physics::mphys_inputs_mod::x1r);
+  cache.update(mdev::mphys_inputs_mod::x2r, lfric::physics::mphys_inputs_mod::x2r);
+  cache.update(mdev::mphys_inputs_mod::z_surf, lfric::physics::mphys_inputs_mod::z_surf);
+  cache.update(mdev::murk_inputs_mod::l_murk_advect, lfric::physics::murk_inputs_mod::l_murk_advect);
+  cache.update(mdev::planet_constants_mod::g, lfric::physics::planet_constants_mod::g);
+  cache.update(mdev::planet_constants_mod::kappa, lfric::physics::planet_constants_mod::kappa);
+  cache.update(mdev::planet_constants_mod::p_zero, lfric::physics::planet_constants_mod::p_zero);
+  cache.update(mdev::planet_constants_mod::repsilon, lfric::physics::planet_constants_mod::repsilon);
+  cache.update(mdev::qsat_data_real32_mod::es, lfric::physics::qsat_data_real32_mod::es);
+  cache.update(mdev::qsat_data_real32_mod::es_wat, lfric::physics::qsat_data_real32_mod::es_wat);
+  cache.update(mdev::science_fixes_mod::i_fix_mphys_drop_settle, lfric::physics::science_fixes_mod::i_fix_mphys_drop_settle);
+  cache.update(mdev::science_fixes_mod::l_fix_gr_autoc, lfric::physics::science_fixes_mod::l_fix_gr_autoc);
+  cache.update(mdev::science_fixes_mod::l_fix_mcr_frac_ice, lfric::physics::science_fixes_mod::l_fix_mcr_frac_ice);
+  cache.update(mdev::science_fixes_mod::l_fix_riming, lfric::physics::science_fixes_mod::l_fix_riming);
+  cache.update(mdev::science_fixes_mod::l_fix_tidy_rainfracs, lfric::physics::science_fixes_mod::l_fix_tidy_rainfracs);
+  cache.update(mdev::timestep_mod::recip_timestep, lfric::physics::timestep_mod::recip_timestep);
+  cache.update(mdev::jules_hydrology_l_var_rainfrac, l_var_rainfrac);
+  cache.end();
 }
+
+// The 8-byte words per column of the interleaved arena: every lvec of the code below, as if all were alive at once.
+constexpr std::size_t column_words(int nlayers) { return std::size_t(43) * (nlayers + 1) + devarena::detail::col_header; }
 
 // ---- work arrays of ls_ppnc
 struct PpncWork {
-  dvec<float> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used;
-  dvec<float> diag[33];
-  dvec<char> bland_store;
+  pvec<float, 1> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used;
+  pvec<float, 1> diag[33];
+  pvec<char, 2> bland_store;
+};
+
+// LsPpnArgs with the device's pointers to the arrays over the levels
+struct LsPpnArgs {
+  int ni = 0;
+  int nz = 0;
+  lptr<double> p_theta_levels;
+  lptr<double> deltaz;
+  lptr<double> r_theta_levels;
+  lptr<double> r_rho_levels;
+  lptr<double> cf;
+  lptr<double> cfl;
+  lptr<double> cff;
+  lptr<double> precfrac;
+  lptr<const double> rhcrit;
+  lptr<const double> f_arr;
+  const double* cos_theta_latitude = nullptr;
+  lptr<double> rho_r2;
+  lptr<double> rho_dry;
+  lptr<double> q;
+  lptr<double> qcf;
+  lptr<double> qcl;
+  lptr<double> qcf2;
+  lptr<double> qrain;
+  lptr<double> qgraup;
+  lptr<double> t;
+  lptr<double> u_on_p;
+  lptr<double> v_on_p;
+  lptr<const double> ukca_cdnc;
+  double* lsrain = nullptr;
+  double* lssnow = nullptr;
+  double* lsgraup_mean = nullptr;
+  lptr<double> lsrain3d;
+  lptr<double> lssnow3d;
+  lptr<double> lsgraup3d;
+  lptr<double> rainfrac3d;
+  lptr<double> n_drop_tpr;
+  lptr<double> n_drop_3d;
+  lptr<double> rhodz_dry;
+  lptr<double> rhodz_moist;
+  double* ls_rainfrac = nullptr;
+  const int* land_index = nullptr;
+  int land_points = 0;
+  bool l_var_rainfrac = false;
+  const double* hmteff = nullptr;
+  const double* zb = nullptr;
+  lptr<double> tnuc_new;
+  lptr<double> aerosol;
+  lptr<double> praut;
+  lptr<double> pracw;
+  lptr<double> piacw;
+  lptr<double> psacw;
+};
+
+// LsPpncArgs with the device's pointers to the arrays over the levels
+struct LsPpncArgs {
+  int level = 0;
+  const int* ix = nullptr;
+  int n = 0;
+  int ni = 0;
+  double* lsrain = nullptr;
+  double* lssnow = nullptr;
+  double* lssnow2 = nullptr;
+  double* lsgraup = nullptr;
+  double* droplet_flux = nullptr;
+  lptr<double> cf;
+  lptr<double> cfl;
+  lptr<double> cff;
+  lptr<double> qcf;
+  lptr<double> qcl;
+  lptr<double> t;
+  lptr<double> qcf2;
+  lptr<double> qrain;
+  lptr<double> qgraup;
+  lptr<double> n_drop_out;
+  lptr<double> aerosol;
+  lptr<double> q;
+  lptr<const double> tnuc_new;
+  lptr<const double> n_drop_tpr;
+  const double* hmteff = nullptr;
+  const double* zb = nullptr;
+  lptr<const double> p_theta_levels;
+  lptr<const double> r_theta_levels;
+  lptr<const double> deltaz;
+  lptr<const double> rhodz_dry;
+  lptr<const double> rhodz_moist;
+  lptr<const double> rhcrit;
+  lptr<const double> f_arr;
+  const double* cos_theta_latitude = nullptr;
+  double* vfall = nullptr;
+  double* vfall2 = nullptr;
+  double* vfall_rain = nullptr;
+  double* vfall_graup = nullptr;
+  double* frac_ice_above = nullptr;
+  double* cttemp = nullptr;
+  double* rainfrac = nullptr;
+  const double* rainfrac_impr = nullptr;
+  lptr<double> precfrac_k;
+  double* precfrac_fall = nullptr;
+  int niters_mp = 0;
+  lptr<const double> uk;
+  lptr<const double> vk;
+  lptr<const double> ukp1;
+  lptr<const double> vkp1;
+  lptr<double> praut;
+  lptr<double> pracw;
+  lptr<double> piacw;
+  lptr<double> psacw;
 };
 
 // ---- forward declarations
 
 KOKKOS_INLINE_FUNCTION void qsat_wat_mix(float* qs, const float* t, const float* p, int npnts);
 KOKKOS_INLINE_FUNCTION void qsat_mix(float* qs, const float* t, const float* p, int npnts);
-KOKKOS_INLINE_FUNCTION void lsp_accretion(int points, float timestep, const float* qgraup, float* qcl, float* qrain, const float* cfliq,
+KOKKOS_INLINE_FUNCTION void lsp_accretion(int /*points = 1*/, float timestep, const float* qgraup, float* qcl, float* qrain, const float* cfliq,
                    const float* rainfrac, const float* rain_liq, const float* rain_mix, const float* /*rho*/,
                    const float* /*corr*/, const float* /*dhir*/, const float* rain_nofall, float* ptransfer,
                    float one_over_tsi, const float* r_theta_levels_c, const float* fv_cos_theta_latitude_c,
                    const float* f_arr1, const float* f_arr2, const float* f_arr3, bool l_update_dqprec,
                    float* dqprec_liq, float* dqprec_mix, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* qgraup, float* qcl, float* qrain, const float* /*t*/,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_autoc(int /*points = 1*/, float timestep, const float* qgraup, float* qcl, float* qrain, const float* /*t*/,
                const float* /*p*/, const float* cfliq, const float* /*rhcpt*/, const float* area_liq,
                const float* area_mix, const float* area_ice, float* rainfrac, float* rain_liq, float* rain_mix,
                float* rain_ice, float* rain_clear, float* rain_new, const float* /*rho*/, const float* /*rhor*/,
@@ -501,14 +614,14 @@ KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* q
                const float* fv_cos_theta_latitude_c, const float* f_arr1, const float* f_arr2,
                const float* f_arr3, float* dqprec_liq, float* dqprec_mix, float* dqprec_new,
                float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_capture(int points, float timestep, float* qcf, float* qrain, float* qgraup, float* t, const float* cficei,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_capture(int /*points = 1*/, float timestep, float* qcf, float* qrain, float* qgraup, float* t, const float* cficei,
                  float* rainfrac, float* rain_liq, float* rain_mix, float* rain_ice, float* rain_clear,
                  const float* rho, const float* rhor, float m0_, const float* /*tcg*/, const float* /*tcgi*/,
                  const float* corr, const float* /*dhir*/, const float* ice_nofall, const float* rain_nofall,
                  float lfrcp_, int ice_type, bool l_psd, float* ptransfer, float one_over_tsi,
                  const bool* l_use_agg_vt, float* dqprec_mix, float* dqprec_ice, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_combine_precfrac(int points, const float* mass1, const float* mass2, float* frac1, const float* frac2);
-KOKKOS_INLINE_FUNCTION void lsp_deposition(int points, float timestep, float* q, float* qcl, float* qcf, const float* qcft, float* t,
+KOKKOS_INLINE_FUNCTION void lsp_combine_precfrac(int /*points = 1*/, const float* mass1, const float* mass2, float* frac1, const float* frac2);
+KOKKOS_FORCEINLINE_FUNCTION void lsp_deposition(int /*points = 1*/, float timestep, float* q, float* qcl, float* qcf, const float* qcft, float* t,
                     const float* p, const float* q_ice_1, const float* q_ice_2, const float* area_ice_1,
                     const float* area_ice_2, const float* esi, const float* qs, const float* qsl,
                     const float* area_mix, const float* cfliq, const float* cfice, const float* cficei,
@@ -517,22 +630,22 @@ KOKKOS_INLINE_FUNCTION void lsp_deposition(int points, float timestep, float* q,
                     const float* lheat_correc_ice, const float* ice_nofall, float lfrcp, float lsrcp, int ice_type,
                     bool l_psd, float* ptransfer, float* graut_psdep, float one_over_tsi, float* cftransfer,
                     float* cfltransfer, float* cfftransfer, const bool* l_use_agg_vt);
-KOKKOS_INLINE_FUNCTION void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain, float* t, const float* qgraup,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_evap(int /*points = 1*/, float timestep, const float* p, float* q, float* qrain, float* t, const float* qgraup,
               const float* q_ice, const float* q_clear, float* rainfrac, float* rain_liq, float* rain_mix,
               float* rain_ice, float* rain_clear, const float* rho, const float* /*corr*/, const float* corr2,
               const float* rocor, const float* /*dhir*/, float lcrcp, const float* lheat_correc_liq,
               const float* qsl, const float* esw, const float* rain_nofall, float* ptransfer, float* rftransfer,
               float one_over_tsi, float* dqprec_ice, float* dqprec_clear, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_evap_precfrac(int /*points*/, int npts, const int* ix, bool l_qpr2, const float* rainfrac,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_evap_precfrac(int /*points*/, int npts, const int* ix, bool l_qpr2, const float* rainfrac,
                        const float* rain_clear, const float* rain_ice, float* dqprec_clear, float* dqprec_ice,
                        const float* qpr, const float* qpr2, const float* dqpr, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_evap_snow(int points, float timestep, float* q, const float* q_ice, float* qcf, const float* qcft, float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_evap_snow(int /*points = 1*/, float timestep, float* q, const float* q_ice, float* qcf, const float* qcft, float* t,
                    const float* p, const float* esw, const float* qsl, const float* area_ice, const float* cficei,
                    float* cf, float* cff, const float* rho, const float* tcg, const float* tcgi, const float* corr2,
                    const float* rocor, const float* ice_nofall, const float* lheat_correc_liq, float lsrcp,
                    int ice_type, bool l_psd, float* ptransfer, float one_over_tsi, float* cftransfer,
                    float* cfftransfer, const bool* l_use_agg_vt);
-KOKKOS_INLINE_FUNCTION void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* t, float* qcf_agg_0,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_ice(int /*points = 1*/, const float* rho, const float* rhor, const float* t, float* qcf_agg_0,
                   float* qcf_cry_0, const float* cfice, const float* cficei, const float* cfl, float* vf_agg,
                   float* vf_cry, const float* corr, const float* tcgi, const float* tcgci, const float* snow_agg,
                   const float* snow_cry, float* vm_used, const float* dhi, const float* dhir, const float* frac_agg,
@@ -542,7 +655,7 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_ice(int points, const float* rho, const flo
                   const float* uk, const float* vkp1, const float* vk, float one_over_tsi,
                   const float* r_theta_levels_c, const float* fv_cos_theta_latitude_c, const bool* l_use_agg_vt,
                   float one_over_tsi_unused);
-KOKKOS_INLINE_FUNCTION void lsp_fall(int points, float* qcf_cry_0, float* qcf_agg_0, const float* frac_agg, float* qrain_0, float* qgraup_0,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall(int /*points = 1*/, float* qcf_cry_0, float* qcf_agg_0, const float* frac_agg, float* qrain_0, float* qgraup_0,
               const float* t, const float* snow_agg, const float* snow_cry, const float* rainrate,
               const float* grauprate, float* snowt_agg, float* snowt_cry, float* rainratet, float* graupratet,
               float* vf_agg, float* vf_cry, float* vf_rain, float* vf_graup, const float* area_clear,
@@ -553,24 +666,24 @@ KOKKOS_INLINE_FUNCTION void lsp_fall(int points, float* qcf_cry_0, float* qcf_ag
               float* d_qgraup_dt, float one_over_tsi, float* cftransfer, float* cfftransfer, const float* uk,
               const float* vk, const float* ukp1, const float* vkp1, const float* r_theta_levels_c,
               const float* fv_cos_theta_latitude_c, const bool* l_use_agg_vt, float* vm_used);
-KOKKOS_INLINE_FUNCTION void lsp_fall_graupel(int points, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_graupel(int /*points = 1*/, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
                       const float* dhi, const float* dhir, const float* grauprate, float* graupratet, float* vf_graup,
                       float one_over_tsi, const float* rainfrac, float* d_qgraup_dt);
-KOKKOS_INLINE_FUNCTION void lsp_fall_rain(int points, float* qrain_0, const float* rho, const float* rhor, const float* corr,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_rain(int /*points = 1*/, float* qrain_0, const float* rho, const float* rhor, const float* corr,
                    const float* dhi, const float* dhir, const float* rainrate, float* rainratet, float* vf_rain,
                    float one_over_tsi, const float* rainfrac, float* d_qrain_dt);
-KOKKOS_INLINE_FUNCTION void lsp_fall_precfrac(int points, const float* qrain, const float* qgraup, const float* rainrate,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_precfrac(int /*points = 1*/, const float* qrain, const float* qgraup, const float* rainrate,
                        const float* grauprate, const float* dhi, const float* rhor, float* precfrac_k,
                        float* precfrac_fall);
-KOKKOS_INLINE_FUNCTION void lsp_froude_moist(int levels, int points, const double* u, const double* v, const double* theta,
-                      const double* rho_levels, const double* theta_levels, double* hmteff, double* zb);
-KOKKOS_INLINE_FUNCTION void lsp_graup_autoc(int points, float timestep, const float* qrain, float* qcf_agg, float* qgraup, const float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_froude_moist(int levels, int /*points = 1*/, lptr<const double> u, lptr<const double> v, lptr<const double> theta,
+                      lptr<const double> rho_levels, lptr<const double> theta_levels, double* hmteff, double* zb);
+KOKKOS_FORCEINLINE_FUNCTION void lsp_graup_autoc(int /*points = 1*/, float timestep, const float* qrain, float* qcf_agg, float* qgraup, const float* t,
                      const float* rho, const float* psacw, const float* psdep, float* ptransfer,
                      const float* agg_nofall, float one_over_tsi, const float* area_mix, const float* area_mix_orog,
                      const bool* l_enh_rime, float* dqprec_mix, float* dqprec_ice, float* dqprec_new,
                      const float* rain_mix, const float* rain_ice, float* rain_new, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a);
-KOKKOS_INLINE_FUNCTION void lsp_init(int points, float /*timestep*/, float timestep_mp, const float* t, const float* p, const float* cttemp,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a);
+KOKKOS_FORCEINLINE_FUNCTION void lsp_init(int /*points = 1*/, float /*timestep*/, float timestep_mp, const float* t, const float* p, const float* cttemp,
               const float* deltaz, const float* rhodz_dry, const float* rhodz_moist, float* rho, float* rhor,
               float* dhi, float* dhir, const float* qcf, const float* qcf2, float* /*qrain*/, float* qgraup,
               float* rainrate, float* qcf_agg, float* qcf_cry, float* qcf_tot, float* frac_agg, float* qs,
@@ -582,7 +695,7 @@ KOKKOS_INLINE_FUNCTION void lsp_init(int points, float /*timestep*/, float times
               float* tcgci, float* tcgg, float* tcggi, const float* cficekeep, float* vm_cry, float* vm_agg,
               bool* l_use_agg_vt, float* vm_used, float* graut_psdep, float* graut_psacw, float* psacw_prev,
               float* rainfrac, const float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_melting(int points, float timestep, const float* q, const float* q_ice, const float* qgraup, float* qcf,
+KOKKOS_INLINE_FUNCTION void lsp_melting(int /*points = 1*/, float timestep, const float* q, const float* q_ice, const float* qgraup, float* qcf,
                  const float* qcft, float* qrain, const float* qsl, float* t, const float* p, const float* area_liq,
                  const float* area_mix, const float* area_ice, const float* area_clear, const float* cficei,
                  const float* frac_ice_above, float* rainfrac, float* rain_liq, float* rain_mix, float* rain_ice,
@@ -592,11 +705,11 @@ KOKKOS_INLINE_FUNCTION void lsp_melting(int points, float timestep, const float*
                  float one_over_tsi, float* cftransfer, float* cfftransfer, float* rftransfer,
                  const bool* l_use_agg_vt, float* dqprec_ice, float* dqprec_mix, float* dqprec_new,
                  float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_moments(int points, const double* rho, const double* t, const double* qcf, const double* cficei,
+KOKKOS_INLINE_FUNCTION void lsp_moments(int /*points = 1*/, const double* rho, const double* t, const double* qcf, const double* cficei,
                  double n_out, double* moment_out);
-KOKKOS_INLINE_FUNCTION void lsp_moments(int points, const float* rho, const float* t, const float* qcf, const float* cficei, float n_out,
+KOKKOS_INLINE_FUNCTION void lsp_moments(int /*points = 1*/, const float* rho, const float* t, const float* qcf, const float* cficei, float n_out,
                  float* moment_out);
-KOKKOS_INLINE_FUNCTION void lsp_nucleation(int points, float /*timestep*/, float* q, float* qcl, const float* tnuc_new, float* qrain,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_nucleation(int /*points = 1*/, float /*timestep*/, float* q, float* qcl, const float* tnuc_new, float* qrain,
                     float* qcf, float* qgraup, float* t, const float* qs, const float* qsl, const float* cfliq,
                     const float* area_liq, const float* area_mix, float* cf, float* cfl, float* cff,
                     float* rainfrac, const float* rain_liq, const float* rain_mix, const float* rain_ice,
@@ -606,35 +719,35 @@ KOKKOS_INLINE_FUNCTION void lsp_nucleation(int points, float /*timestep*/, float
                     float* /*hettransfer2*/, float* homtransfer, float* homtransfer2, float one_over_tsi,
                     float* /*cftransfer*/, float* cfltransfer, float* cfftransfer, float* rf_transfer_diag,
                     float* dqprec_liq, float* dqprec_mix, float* dqprec_ice, float* dqprec_clear);
-KOKKOS_INLINE_FUNCTION void lsp_orogwater(int points, const float* hmteff, const float* zb, const float* r_theta_levels_c,
+KOKKOS_INLINE_FUNCTION void lsp_orogwater(int /*points = 1*/, const float* hmteff, const float* zb, const float* r_theta_levels_c,
                    const float* r_theta_surf_c, const float* fv_cos_theta_latitude_c, const float* p,
                    const float* t, const float* q, const float* qsl, const float* esw, const float* qcl,
                    float* ql_orog, float* cf_orog);
-KOKKOS_INLINE_FUNCTION void lsp_riming(int points, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
+KOKKOS_INLINE_FUNCTION void lsp_riming(int /*points = 1*/, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
                 const float* area_mix, const float* cfliq, const float* cficei, const float* rho, float m0,
                 const float* tcg, const float* tcgi, const float* corr, const float* ice_nofall,
                 float lfrcp, int ice_type, bool l_psd, float* ptransfer, float one_over_tsi,
                 const bool* l_use_agg_vt);
-KOKKOS_INLINE_FUNCTION void lsp_riming_sphere(int points, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
+KOKKOS_INLINE_FUNCTION void lsp_riming_sphere(int /*points = 1*/, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
                        const float* area_mix, const float* cfliq, const float* cficei, const float* rho, float m0_,
                        const float* tcg, const float* tcgi, const float* corr, const float* ice_nofall,
                        float lfrcp_, int ice_type, bool l_psd, float* ptransfer, float one_over_tsi,
                        const bool* l_use_agg_vt);
-KOKKOS_INLINE_FUNCTION void lsp_riming_graupel(int points, float timestep_mp, float one_over_tsi, const float* qrain, float* qcl,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_riming_graupel(int /*points = 1*/, float timestep_mp, float one_over_tsi, const float* qrain, float* qcl,
                         float* qgraup, float* t, const float* cfliq, const float* rho, const float* tcgg,
                         const float* tcggi, const float* corr, float* pgacw, const float* rainfraci,
                         const float* rain_liq, const float* rain_mix, const float* graup_nofall, float* dqprec_liq,
                         float* dqprec_mix, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void lsp_sedim_eulexp(int points, float m0, const float* dhi, const float* dhir, const float* rho, const float* rhor,
+KOKKOS_INLINE_FUNCTION void lsp_sedim_eulexp(int /*points = 1*/, float m0, const float* dhi, const float* dhir, const float* rho, const float* rhor,
                       const float* flux_fromabove, float* fallspeed_thislayer, float* mixratio_thislayer,
                       float* fallspeed_fromabove, float* total_flux_out);
-KOKKOS_INLINE_FUNCTION void lsp_settle(int points, float one_over_tsi, float* q, float* qcl, float* t, float* droplet_flux,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_settle(int /*points = 1*/, float one_over_tsi, float* q, float* qcl, float* t, float* droplet_flux,
                 const bool* /*bland*/, const float* cfliq, const float* rho, const float* rhor, const float* corr2,
                 float lcrcp, const float* dhi, const float* dhir, const float* n_drop_tpr, float* ptransfer_qcl,
                 float* ptransfer_q);
-KOKKOS_INLINE_FUNCTION void lsp_qclear(const float* q, const float* qsmr, const float* qsmr_wat, const float* qcf,
-                const float* cloud_liq_frac, const float* cloud_frac, const float* rhcrit, float* q_clear, int npnts);
-KOKKOS_INLINE_FUNCTION void lsp_subgrid(int points, float* q, float* qcf_cry, float* qcf_agg, const float* qcftot, float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_qclear(const float* q, const float* qsmr, const float* qsmr_wat, const float* qcf,
+                const float* cloud_liq_frac, const float* cloud_frac, const float* rhcrit, float* q_clear, int /*npnts = 1*/);
+KOKKOS_FORCEINLINE_FUNCTION void lsp_subgrid(int /*points = 1*/, float* q, float* qcf_cry, float* qcf_agg, const float* qcftot, float* t,
                  const float* qsl, const float* qs, const float* snow_cry, const float* snow_agg,
                  const float* cry_nofall, const float* agg_nofall, float* q_ice, float* q_clear, float* q_ice_1,
                  float* q_ice_2, float* area_liq, float* area_mix, float* area_ice, float* area_clear,
@@ -643,8 +756,8 @@ KOKKOS_INLINE_FUNCTION void lsp_subgrid(int points, float* q, float* qcf_cry, fl
                  float* cf, float* cff, float* rainfrac, float* rainfraci, const float* precfrac_k, float* rain_new,
                  float* dqprec_liq, float* dqprec_mix, float* dqprec_ice, float* dqprec_clear, float* dqprec_new,
                  float lsrcp, const float* rhcpt);
-KOKKOS_INLINE_FUNCTION void lsp_taper_ndrop(int ni, int nz, const double* ukca_cdnc, double* n_drop_tpr);
-KOKKOS_INLINE_FUNCTION void lsp_tidy(int points, float one_over_tsi, float* q, const float* qcl, float* qcf, float* /*qcf2*/, float* qrain,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_taper_ndrop(int /*ni = 1*/, int nz, lptr<const double> ukca_cdnc, lptr<double> n_drop_tpr);
+KOKKOS_FORCEINLINE_FUNCTION void lsp_tidy(int /*points = 1*/, float one_over_tsi, float* q, const float* qcl, float* qcf, float* /*qcf2*/, float* qrain,
               const float* qgraup, float* t, const float* area_liq, const float* area_mix, const float* area_ice,
               const float* cfice, const float* cficei, float* cf, float* cfl, float* cff, float* rainfrac,
               float* rain_liq, float* rain_mix, float* rain_ice, float* rain_clear, const float* q_ice,
@@ -654,17 +767,17 @@ KOKKOS_INLINE_FUNCTION void lsp_tidy(int points, float one_over_tsi, float* q, c
               float* psdep, float* /*pidep*/, float* psmlt, float* /*pimlt*/, float* prevp, float* cftransfer,
               float* cfltransfer, float* cfftransfer, float* rftransfer, float* precfrac_k,
               float* precfrac_fall);
-KOKKOS_INLINE_FUNCTION void lsp_update_precfrac(int points, const float* rain_liq, const float* rain_mix, const float* rain_ice,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_update_precfrac(int /*points = 1*/, const float* rain_liq, const float* rain_mix, const float* rain_ice,
                          const float* rain_clear, const float* rain_new, const float* dqprec_liq,
                          const float* dqprec_mix, const float* dqprec_ice, const float* dqprec_clear,
                          const float* dqprec_new, const float* qrain, const float* qgraup, float* precfrac_k);
-KOKKOS_INLINE_FUNCTION void ls_ppn_dev(LsPpnArgs& a);
-KOKKOS_INLINE_FUNCTION void ls_ppnc_dev(LsPpncArgs& a);
-KOKKOS_INLINE_FUNCTION void mphys_air_density(int ni, int nz, const double* r_theta_levels, const double* r_rho_levels,
-                       const double* rho_dry, const double* rho_r2, double* rhodz_dry, double* rhodz_moist,
-                       double* deltaz);
-KOKKOS_INLINE_FUNCTION void qsat_mix_real32(float* qs, const float* t, const float* p, int npnts, const float* es);
-KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const double* ml_wth, const double* ms_wth,
+KOKKOS_FORCEINLINE_FUNCTION void ls_ppn_dev(LsPpnArgs& a);
+KOKKOS_FORCEINLINE_FUNCTION void ls_ppnc_dev(LsPpncArgs& a);
+KOKKOS_FORCEINLINE_FUNCTION void mphys_air_density(int /*ni = 1*/, int nz, lptr<const double> r_theta_levels, lptr<const double> r_rho_levels,
+                       lptr<const double> rho_dry, lptr<const double> rho_r2, lptr<double> rhodz_dry, lptr<double> rhodz_moist,
+                       lptr<double> deltaz);
+KOKKOS_FORCEINLINE_FUNCTION void qsat_mix_real32(float* qs, const float* t, const float* p, int /*npnts = 1*/, const float* es);
+KOKKOS_FORCEINLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t /*seg_len = 1*/, const double* mv_wth, const double* ml_wth, const double* ms_wth,
                 const double* mr_wth, const double* mg_wth, const double* cf_wth, const double* cfl_wth,
                 const double* cff_wth, const double* u_in_w3, const double* v_in_w3, const double* theta_in_wth,
                 const double* exner_in_wth, const double* wetrho_in_w3, const double* dry_rho_in_w3,
@@ -683,12 +796,13 @@ KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const d
 // ---- from science/physics_schemes/um/lsp_accretion.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_accretion(int points, float timestep, const float* qgraup, float* qcl, float* qrain, const float* cfliq,
+KOKKOS_INLINE_FUNCTION void lsp_accretion(int /*points = 1*/, float timestep, const float* qgraup, float* qcl, float* qrain, const float* cfliq,
                    const float* rainfrac, const float* rain_liq, const float* rain_mix, const float* /*rho*/,
                    const float* /*corr*/, const float* /*dhir*/, const float* rain_nofall, float* ptransfer,
                    float one_over_tsi, const float* r_theta_levels_c, const float* fv_cos_theta_latitude_c,
                    const float* f_arr1, const float* f_arr2, const float* f_arr3, bool l_update_dqprec,
                    float* dqprec_liq, float* dqprec_mix, float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_warm_new;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_fsd_generator;
@@ -701,8 +815,8 @@ KOKKOS_INLINE_FUNCTION void lsp_accretion(int points, float timestep, const floa
   using mphys_inputs_mod::l_subgrid_graupel_frac;
   if (!l_fsd_generator) LFRIC_MDEV_FAIL();
   // i_fsd is never set by LFRic (imdi), so it never equals ip_fsd_constant (0)
-  dvec<float> dpr(points), fsd_qc(points), fsd_qr(points);
-  dvec<int> ix(points + 1);
+  pvec<float, 1> dpr(points), fsd_qc(points), fsd_qr(points);
+  pvec<int, 2> ix(points + 1);
   float x_in_km, bias;
   int npts = 0;
 
@@ -760,7 +874,7 @@ KOKKOS_INLINE_FUNCTION void lsp_accretion(int points, float timestep, const floa
         dqprec_mix[j] = dqprec_mix[j] + (one - frac) * dpr[j];
       }
     } else if (i_update_precfrac == i_sg_correl) {
-      dvec<float> qprec(points), area_inc(points);
+      pvec<float, 1> qprec(points), area_inc(points);
       for (int i = 1; i <= points; ++i) {
         const int j = i - 1;
         qprec[j] = fmax2(qrain[j] - dpr[j], zero);
@@ -778,7 +892,7 @@ KOKKOS_INLINE_FUNCTION void lsp_accretion(int points, float timestep, const floa
 // ---- from science/physics_schemes/um/lsp_autoc.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* qgraup, float* qcl, float* qrain, const float* /*t*/,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_autoc(int /*points = 1*/, float timestep, const float* qgraup, float* qcl, float* qrain, const float* /*t*/,
                const float* /*p*/, const float* cfliq, const float* /*rhcpt*/, const float* area_liq,
                const float* area_mix, const float* area_ice, float* rainfrac, float* rain_liq, float* rain_mix,
                float* rain_ice, float* rain_clear, float* rain_new, const float* /*rho*/, const float* /*rhor*/,
@@ -787,6 +901,7 @@ KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* q
                const float* fv_cos_theta_latitude_c, const float* f_arr1, const float* f_arr2,
                const float* f_arr3, float* dqprec_liq, float* dqprec_mix, float* dqprec_new,
                float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_warm_new;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_auto_debias;
@@ -801,8 +916,8 @@ KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* q
   if (!l_fsd_generator) LFRIC_MDEV_FAIL();
   // i_fsd is never set by LFRic (imdi), so it never equals ip_fsd_constant (0)
 
-  dvec<float> n_drop(points + 1), dpr(points), autorate(points), fsd(points), bias(points);
-  dvec<int> ix(points + 1);
+  pvec<float, 2> n_drop(points + 1), dpr(points), autorate(points), fsd(points), bias(points);
+  pvec<int, 2> ix(points + 1);
   float x_in_km, rainfracnew;
   int npts = 0;
 
@@ -872,7 +987,7 @@ KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* q
         rain_new[j] = fmax2(rain_new[j], area_new);
       }
     } else if (i_update_precfrac == i_sg_correl) {
-      dvec<float> qprec(points), area_inc(points);
+      pvec<float, 1> qprec(points), area_inc(points);
       for (int i = 1; i <= points; ++i) {
         const int j = i - 1;
         qprec[j] = fmax2(qrain[j] - dpr[j], zero);
@@ -890,12 +1005,13 @@ KOKKOS_INLINE_FUNCTION void lsp_autoc(int points, float timestep, const float* q
 // ---- from science/physics_schemes/um/lsp_capture.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_capture(int points, float timestep, float* qcf, float* qrain, float* qgraup, float* t, const float* cficei,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_capture(int /*points = 1*/, float timestep, float* qcf, float* qrain, float* qgraup, float* t, const float* cficei,
                  float* rainfrac, float* rain_liq, float* rain_mix, float* rain_ice, float* rain_clear,
                  const float* rho, const float* rhor, float m0_, const float* /*tcg*/, const float* /*tcgi*/,
                  const float* corr, const float* /*dhir*/, const float* ice_nofall, const float* rain_nofall,
                  float lfrcp_, int ice_type, bool l_psd, float* ptransfer, float one_over_tsi,
                  const bool* l_use_agg_vt, float* dqprec_mix, float* dqprec_ice, float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::gr_srcols;
   using mphys_inputs_mod::graupel_option;
   using mphys_inputs_mod::i_homog_areas;
@@ -911,9 +1027,9 @@ KOKKOS_INLINE_FUNCTION void lsp_capture(int points, float timestep, float* qcf, 
   if (!l_mcr_qrain) LFRIC_MDEV_FAIL();
   if (!l_psd) LFRIC_MDEV_FAIL();
 
-  dvec<float> qcf_nofall(points), m_0(points), m_1(points), m_2(points), m_bi(points), m_bi_1(points),
+  pvec<float, 1> qcf_nofall(points), m_0(points), m_1(points), m_2(points), m_bi(points), m_bi_1(points),
       m_bi_di(points), m_bic_dic(points), dpr(points), dqcf(points), fv1(points), lamr1(points);
-  dvec<int> ix(points + 1);
+  pvec<int, 2> ix(points + 1);
   int npts = 0;
   float vr1, vi1, lam4, m_bi_rat, frac;
 
@@ -1043,7 +1159,8 @@ KOKKOS_INLINE_FUNCTION void lsp_capture(int points, float timestep, float* qcf, 
 // ---- from science/physics_schemes/um/lsp_combine_precfrac.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_combine_precfrac(int points, const float* mass1, const float* mass2, float* frac1, const float* frac2) {
+KOKKOS_INLINE_FUNCTION void lsp_combine_precfrac(int /*points = 1*/, const float* mass1, const float* mass2, float* frac1, const float* frac2) {
+  constexpr int points = 1;
   using mphys_inputs_mod::i_homog_areas;
   using mphys_inputs_mod::i_sg_correl;
   using mphys_inputs_mod::i_update_precfrac;
@@ -1094,7 +1211,7 @@ KOKKOS_INLINE_FUNCTION void lsp_combine_precfrac(int points, const float* mass1,
 // ---- from science/physics_schemes/um/lsp_deposition.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_deposition(int points, float timestep, float* q, float* qcl, float* qcf, const float* qcft, float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_deposition(int /*points = 1*/, float timestep, float* q, float* qcl, float* qcf, const float* qcft, float* t,
                     const float* p, const float* q_ice_1, const float* q_ice_2, const float* area_ice_1,
                     const float* area_ice_2, const float* esi, const float* qs, const float* qsl,
                     const float* area_mix, const float* cfliq, const float* cfice, const float* cficei,
@@ -1103,11 +1220,12 @@ KOKKOS_INLINE_FUNCTION void lsp_deposition(int points, float timestep, float* q,
                     const float* lheat_correc_ice, const float* ice_nofall, float lfrcp, float lsrcp, int ice_type,
                     bool l_psd, float* ptransfer, float* graut_psdep, float one_over_tsi, float* cftransfer,
                     float* cfltransfer, float* cfftransfer, const bool* l_use_agg_vt) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_diff_icevt;
   if (free_tracers_inputs_mod::l_wtrac) LFRIC_MDEV_FAIL();
-  dvec<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
-  dvec<float> tempw_dep(points), tempw_sub(points), dqi_dep(points), dqi_sub(points);
-  dvec<int> ix(points + 1);
+  pvec<float, 1> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
+  pvec<float, 1> tempw_dep(points), tempw_sub(points), dqi_dep(points), dqi_sub(points);
+  pvec<int, 2> ix(points + 1);
   (void)ice_type; (void)tcg;
   float aplusb, dqi, dqil, cfltemp, deltacf, deltacfl;
 
@@ -1224,20 +1342,21 @@ KOKKOS_INLINE_FUNCTION void lsp_deposition(int points, float timestep, float* q,
 // ---- from science/physics_schemes/um/lsp_evap.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain, float* t, const float* qgraup,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_evap(int /*points = 1*/, float timestep, const float* p, float* q, float* qrain, float* t, const float* qgraup,
               const float* q_ice, const float* q_clear, float* rainfrac, float* rain_liq, float* rain_mix,
               float* rain_ice, float* rain_clear, const float* rho, const float* /*corr*/, const float* corr2,
               const float* rocor, const float* /*dhir*/, float lcrcp, const float* lheat_correc_liq,
               const float* qsl, const float* esw, const float* rain_nofall, float* ptransfer, float* rftransfer,
               float one_over_tsi, float* dqprec_ice, float* dqprec_clear, float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_mcr_qrain;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_warm_new;
   using mphys_inputs_mod::heavy_rain_evap_fac;
   if (!l_mcr_qrain) LFRIC_MDEV_FAIL();
   using mphys_inputs_mod::l_subgrid_graupel_frac;
-  dvec<float> dpr(points), pr04(points);
-  dvec<int> ix(points + 1);
+  pvec<float, 1> dpr(points), pr04(points);
+  pvec<int, 2> ix(points + 1);
   float lamr1, lamr2, lamr3, temp7;
   int npts;
 
@@ -1311,7 +1430,7 @@ KOKKOS_INLINE_FUNCTION void lsp_evap(int points, float timestep, const float* p,
 // ---- from science/physics_schemes/um/lsp_evap_precfrac.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_evap_precfrac(int /*points*/, int npts, const int* ix, bool l_qpr2, const float* rainfrac,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_evap_precfrac(int /*points*/, int npts, const int* ix, bool l_qpr2, const float* rainfrac,
                        const float* rain_clear, const float* rain_ice, float* dqprec_clear, float* dqprec_ice,
                        const float* qpr, const float* qpr2, const float* dqpr, float* precfrac_k) {
   using mphys_inputs_mod::i_homog_areas;
@@ -1349,16 +1468,17 @@ KOKKOS_INLINE_FUNCTION void lsp_evap_precfrac(int /*points*/, int npts, const in
 // ---- from science/physics_schemes/um/lsp_evap_snow.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_evap_snow(int points, float timestep, float* q, const float* q_ice, float* qcf, const float* qcft, float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_evap_snow(int /*points = 1*/, float timestep, float* q, const float* q_ice, float* qcf, const float* qcft, float* t,
                    const float* p, const float* esw, const float* qsl, const float* area_ice, const float* cficei,
                    float* cf, float* cff, const float* rho, const float* tcg, const float* tcgi, const float* corr2,
                    const float* rocor, const float* ice_nofall, const float* lheat_correc_liq, float lsrcp,
                    int ice_type, bool l_psd, float* ptransfer, float one_over_tsi, float* cftransfer,
                    float* cfftransfer, const bool* l_use_agg_vt) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_diff_icevt;
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
   if (free_tracers_inputs_mod::l_wtrac) LFRIC_MDEV_FAIL();
-  dvec<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
+  pvec<float, 1> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
   const int cry_offset = ice_type * ice_type_offset;
   float pr04, dpr, pr02, tempw, deltacf;
 
@@ -1424,7 +1544,7 @@ KOKKOS_INLINE_FUNCTION void lsp_evap_snow(int points, float timestep, float* q, 
 // ---- from science/physics_schemes/um/lsp_fall.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* t, float* qcf_agg_0,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_ice(int /*points = 1*/, const float* rho, const float* rhor, const float* t, float* qcf_agg_0,
                   float* qcf_cry_0, const float* cfice, const float* cficei, const float* cfl, float* vf_agg,
                   float* vf_cry, const float* corr, const float* tcgi, const float* tcgci, const float* snow_agg,
                   const float* snow_cry, float* vm_used, const float* dhi, const float* dhir, const float* frac_agg,
@@ -1434,6 +1554,7 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_ice(int points, const float* rho, const flo
                   const float* uk, const float* vkp1, const float* vk, float one_over_tsi,
                   const float* r_theta_levels_c, const float* fv_cos_theta_latitude_c, const bool* l_use_agg_vt,
                   float one_over_tsi_unused) {
+  constexpr int points = 1;
   (void)tcgi; (void)tcgci; (void)one_over_tsi_unused;
   using mphys_inputs_mod::l_mcr_qcf2;
   using mphys_inputs_mod::l_mcr_qgraup;
@@ -1444,7 +1565,7 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_ice(int points, const float* rho, const flo
   if (l_mcr_qcf2) LFRIC_MDEV_FAIL();
   if (!l_psd || !l_diff_icevt) LFRIC_MDEV_FAIL();
 
-  dvec<float> m_bi_di(points), m_bic_dic(points), qcf_cry(points), qcf_agg(points), fqi_agg(points),
+  pvec<float, 1> m_bi_di(points), m_bic_dic(points), qcf_cry(points), qcf_agg(points), fqi_agg(points),
       fqi_cry(points), deltacf(points), deltacff(points), save_vf_agg(points);
   float mixratio_fromabove, fqirqi2_agg, fqirqi_agg, fqirqi_cry;
 
@@ -1573,7 +1694,7 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_ice(int points, const float* rho, const flo
   (void)vf_cry;
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_fall(int points, float* qcf_cry_0, float* qcf_agg_0, const float* frac_agg, float* qrain_0, float* qgraup_0,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall(int /*points = 1*/, float* qcf_cry_0, float* qcf_agg_0, const float* frac_agg, float* qrain_0, float* qgraup_0,
               const float* t, const float* snow_agg, const float* snow_cry, const float* rainrate,
               const float* grauprate, float* snowt_agg, float* snowt_cry, float* rainratet, float* graupratet,
               float* vf_agg, float* vf_cry, float* vf_rain, float* vf_graup, const float* area_clear,
@@ -1584,6 +1705,7 @@ KOKKOS_INLINE_FUNCTION void lsp_fall(int points, float* qcf_cry_0, float* qcf_ag
               float* d_qgraup_dt, float one_over_tsi, float* cftransfer, float* cfftransfer, const float* uk,
               const float* vk, const float* ukp1, const float* vkp1, const float* r_theta_levels_c,
               const float* fv_cos_theta_latitude_c, const bool* l_use_agg_vt, float* vm_used) {
+  constexpr int points = 1;
   (void)qgraup_0; (void)grauprate; (void)graupratet; (void)vf_graup; (void)d_qgraup_dt;
   // lsp_fall_ice(..., cfl, ..., cftransfer, cfftransfer, cf, cff, ...) : cf, cfl, cff here are the
   // cfkeep, cfliqkeep, cficekeep of lsp_ice
@@ -1602,11 +1724,12 @@ KOKKOS_INLINE_FUNCTION void lsp_fall(int points, float* qcf_cry_0, float* qcf_ag
   }
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_fall_graupel(int points, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_graupel(int /*points = 1*/, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
                       const float* dhi, const float* dhir, const float* grauprate, float* graupratet, float* vf_graup,
                       float one_over_tsi, const float* rainfrac, float* d_qgraup_dt) {
-  dvec<float> qgraup(points), fqi_graup(points);
-  dvec<int> ix(points + 1);
+  constexpr int points = 1;
+  pvec<float, 1> qgraup(points), fqi_graup(points);
+  pvec<int, 2> ix(points + 1);
   int npts = 0;
 
   for (int i = 1; i <= points; ++i) {
@@ -1643,17 +1766,18 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_graupel(int points, float* qgraup_0, const 
   }
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_fall_rain(int points, float* qrain_0, const float* rho, const float* rhor, const float* corr,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_rain(int /*points = 1*/, float* qrain_0, const float* rho, const float* rhor, const float* corr,
                    const float* dhi, const float* dhir, const float* rainrate, float* rainratet, float* vf_rain,
                    float one_over_tsi, const float* rainfrac, float* d_qrain_dt) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_mcr_qcf2;
   using mphys_inputs_mod::l_mcr_qgraup;
   using mphys_inputs_mod::l_psd;
   using mphys_inputs_mod::l_diff_icevt;
   using mphys_inputs_mod::l_warm_new;
   if (!l_warm_new) LFRIC_MDEV_FAIL();
-  dvec<float> qrain(points), fqi_rain(points);
-  dvec<int> ix(points + 1);
+  pvec<float, 1> qrain(points), fqi_rain(points);
+  pvec<int, 2> ix(points + 1);
   int npts = 0;
   float lamr;
   double lamrh1, lamrh2;
@@ -1694,10 +1818,11 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_rain(int points, float* qrain_0, const floa
 
 // ---- from science/physics_schemes/um/lsp_fall_precfrac.cpp
 
-KOKKOS_INLINE_FUNCTION void lsp_fall_precfrac(int points, const float* qrain, const float* qgraup, const float* rainrate,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_fall_precfrac(int /*points = 1*/, const float* qrain, const float* qgraup, const float* rainrate,
                        const float* grauprate, const float* dhi, const float* rhor, float* precfrac_k,
                        float* precfrac_fall) {
-  dvec<float> qprec_k(points), qprec_fall(points);
+  constexpr int points = 1;
+  pvec<float, 1> qprec_k(points), qprec_fall(points);
 
   if (mphys_inputs_mod::l_subgrid_graupel_frac) {
     for (int i = 1; i <= points; ++i) {
@@ -1720,19 +1845,20 @@ KOKKOS_INLINE_FUNCTION void lsp_fall_precfrac(int points, const float* qrain, co
 
 // ---- from science/physics_schemes/um/lsp_froude_moist.cpp
 
-KOKKOS_INLINE_FUNCTION void lsp_froude_moist(int levels, int points, const double* u, const double* v, const double* theta,
-                      const double* rho_levels, const double* theta_levels, double* hmteff, double* zb) {
+KOKKOS_FORCEINLINE_FUNCTION void lsp_froude_moist(int levels, int /*points = 1*/, lptr<const double> u, lptr<const double> v, lptr<const double> theta,
+                      lptr<const double> rho_levels, lptr<const double> theta_levels, double* hmteff, double* zb) {
+  constexpr int points = 1;
   constexpr double lambdaz_min = 250.0, lambdaz_max = 3000.0, nsq_neutral = 1.0e-6, zav_converge = 0.05;
   constexpr int zav_iterate = 5;
   const double g = planet_constants_mod::g;
   const double fcrit = mphys_inputs_mod::fcrit;
 
   const std::size_t n = std::size_t(points) * levels;
-  dvec<double> nsq(n);
-  dvec<double> ulow(points), vlow(points), modu(points), nlow(points), zneu(points), zav(points),
+  lvec<double> nsq(n);
+  pvec<double, 1> ulow(points), vlow(points), modu(points), nlow(points), zneu(points), zav(points),
       zav1(points), u_n(points), nav(points), uav(points), vav(points), fav(points), mt_high(points);
-  dvec<int> ktop(points), kbot(points);
-  dvec<char> l_sfblock(points), l_cont(points), l_cont2(points), l_cont3(points);
+  pvec<int, 1> ktop(points), kbot(points);
+  pvec<char, 1> l_sfblock(points), l_cont(points), l_cont2(points), l_cont3(points);
   double zav_new, dzt = 0.0, dzb = 0.0, dzu = 0.0, wind;
   auto X = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(points) * (k - 1); };
 
@@ -1934,11 +2060,12 @@ KOKKOS_INLINE_FUNCTION void lsp_froude_moist(int levels, int points, const doubl
 // ---- from science/physics_schemes/um/lsp_graup_autoc.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_graup_autoc(int points, float timestep, const float* qrain, float* qcf_agg, float* qgraup, const float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_graup_autoc(int /*points = 1*/, float timestep, const float* qrain, float* qcf_agg, float* qgraup, const float* t,
                      const float* rho, const float* psacw, const float* psdep, float* ptransfer,
                      const float* agg_nofall, float one_over_tsi, const float* area_mix, const float* area_mix_orog,
                      const bool* l_enh_rime, float* dqprec_mix, float* dqprec_ice, float* dqprec_new,
                      const float* rain_mix, const float* rain_ice, float* rain_new, float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::gr_field_psd;
   using mphys_inputs_mod::graupel_option;
   using mphys_inputs_mod::i_homog_areas;
@@ -1947,8 +2074,8 @@ KOKKOS_INLINE_FUNCTION void lsp_graup_autoc(int points, float timestep, const fl
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_orogrime;
   using mphys_inputs_mod::l_subgrid_graupel_frac;
-  dvec<float> dqi(points), area_inc(points), qprec(points);
-  dvec<char> l_calc(points);
+  pvec<float, 1> dqi(points), area_inc(points), qprec(points);
+  pvec<char, 1> l_calc(points);
   float ff, ff_ratio, area_new, frac, tmp;
   constexpr float ff_lower = 0.05f, ff_upper = 0.75f, ff_coeff = 0.028f, ff_thresh = 5.0f;
 
@@ -2052,7 +2179,7 @@ KOKKOS_INLINE_FUNCTION void lsp_graup_autoc(int points, float timestep, const fl
 // ---- from science/physics_schemes/um/lsp_ice-lspice3d.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
+KOKKOS_FORCEINLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
   using mphys_inputs_mod::all_sed_start;
   using mphys_inputs_mod::gr_field_psd;
   using mphys_inputs_mod::gr_srcols;
@@ -2074,7 +2201,7 @@ KOKKOS_INLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
   using mphys_inputs_mod::not_generic_size_dist;
   using mphys_inputs_mod::l_shape_rime;
   using mphys_inputs_mod::sediment_loc;
-  const int points = a.points;
+  constexpr int points = 1;  // a.points
   const bool l_crystals = mphys_bypass_mod::l_crystals;
 
   if (l_crystals) LFRIC_MDEV_FAIL();
@@ -2089,8 +2216,8 @@ KOKKOS_INLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
   if (!gen_phys_inputs_mod::l_mr_physics) LFRIC_MDEV_FAIL();
 
   // locals (real_lsprec)
-  auto V = [&](dvec<float>& v) { v.assign(points, 0.0f); return v.data(); };
-  dvec<float> v_qs, v_qsl, v_snowt_agg, v_snowt_cry, v_rainratet, v_graupratet, v_ql_orog, v_cf_orog,
+  auto V = [&](pvec<float, 1>& v) { v.assign(points, 0.0f); return v.data(); };
+  pvec<float, 1> v_qs, v_qsl, v_snowt_agg, v_snowt_cry, v_rainratet, v_graupratet, v_ql_orog, v_cf_orog,
       v_ql_orog1, v_t1a, v_t1b, v_qrain1a, v_qrain1b, v_qsnow1a, v_qsnow1b, v_pracw1a, v_pracw1b, v_psacw1a,
       v_psacw1b, v_dqrain, v_dqsnow, v_rain_liq_orog, v_rain_mix_orog, v_area_mix_orog, v_area_liq_orog, v_altitude,
       v_rho, v_rhor, v_esi, v_esw, v_cfice, v_cficei, v_rainfraci, v_cfliq, v_cf, v_dhi, v_dhir, v_corr, v_rocor,
@@ -2127,7 +2254,7 @@ KOKKOS_INLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
         *dqprec_ice = V(v_dqprec_ice), *dqprec_clear = V(v_dqprec_clear), *rain_new = V(v_rain_new),
         *dqprec_new = V(v_dqprec_new), *cry_nofall = V(v_cry_nofall), *agg_nofall = V(v_agg_nofall),
         *rain_nofall = V(v_rain_nofall), *graup_nofall = V(v_graup_nofall), *qprec = V(v_qprec);
-  dvec<bool> l_use_agg_vt(points), l_enh_rime(points);
+  pvec<bool, 1> l_use_agg_vt(points), l_enh_rime(points);
   (void)dummy; (void)rainfraci; (void)dqprec_liq; (void)dqprec_mix; (void)dqprec_ice; (void)dqprec_clear;
   (void)tcgc; (void)tcgci;
   (void)qcf_tot; (void)a.tnuc_new;
@@ -2522,7 +2649,7 @@ KOKKOS_INLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
 
 using namespace lsprec_mod;
 using lsprec_mod::lc;
-KOKKOS_INLINE_FUNCTION void lsp_init(int points, float /*timestep*/, float timestep_mp, const float* t, const float* p, const float* cttemp,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_init(int /*points = 1*/, float /*timestep*/, float timestep_mp, const float* t, const float* p, const float* cttemp,
               const float* deltaz, const float* rhodz_dry, const float* rhodz_moist, float* rho, float* rhor,
               float* dhi, float* dhir, const float* qcf, const float* qcf2, float* /*qrain*/, float* qgraup,
               float* rainrate, float* qcf_agg, float* qcf_cry, float* qcf_tot, float* frac_agg, float* qs,
@@ -2534,6 +2661,7 @@ KOKKOS_INLINE_FUNCTION void lsp_init(int points, float /*timestep*/, float times
               float* tcgci, float* tcgg, float* tcggi, const float* cficekeep, float* vm_cry, float* vm_agg,
               bool* l_use_agg_vt, float* vm_used, float* graut_psdep, float* graut_psacw, float* psacw_prev,
               float* rainfrac, const float* precfrac_k) {
+  constexpr int points = 1;
   (void)qcf2;
   (void)snow_agg;
   (void)cttemp;
@@ -2553,7 +2681,7 @@ KOKKOS_INLINE_FUNCTION void lsp_init(int points, float /*timestep*/, float times
   if (!(l_diff_icevt && l_psd)) LFRIC_MDEV_FAIL();
 
   const float rho1 = one;
-  dvec<float> corr_in(points), corr2_in(points), rocor_in(points), tcg_in(points), tcgi_in(points),
+  pvec<float, 1> corr_in(points), corr2_in(points), rocor_in(points), tcg_in(points), tcgi_in(points),
       m_bic_dic(points), m_bi_di(points), cfice(points), cficei(points), corr_out(points), corr2_out(points),
       rocor_out(points), tcg_out(points), tcgi_out(points);
 
@@ -2680,7 +2808,7 @@ KOKKOS_INLINE_FUNCTION void lsp_init(int points, float /*timestep*/, float times
 // ---- from science/physics_schemes/um/lsp_melting.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_melting(int points, float timestep, const float* q, const float* q_ice, const float* qgraup, float* qcf,
+KOKKOS_INLINE_FUNCTION void lsp_melting(int /*points = 1*/, float timestep, const float* q, const float* q_ice, const float* qgraup, float* qcf,
                  const float* qcft, float* qrain, const float* qsl, float* t, const float* p, const float* area_liq,
                  const float* area_mix, const float* area_ice, const float* area_clear, const float* cficei,
                  const float* frac_ice_above, float* rainfrac, float* rain_liq, float* rain_mix, float* rain_ice,
@@ -2690,6 +2818,7 @@ KOKKOS_INLINE_FUNCTION void lsp_melting(int points, float timestep, const float*
                  float one_over_tsi, float* cftransfer, float* cfftransfer, float* rftransfer,
                  const bool* l_use_agg_vt, float* dqprec_ice, float* dqprec_mix, float* dqprec_new,
                  float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::i_homog_areas;
   using mphys_inputs_mod::i_sg_correl;
   using mphys_inputs_mod::i_update_precfrac;
@@ -2698,9 +2827,9 @@ KOKKOS_INLINE_FUNCTION void lsp_melting(int points, float timestep, const float*
   using mphys_inputs_mod::l_subgrid_graupel_frac;
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
   if (free_tracers_inputs_mod::l_wtrac) LFRIC_MDEV_FAIL();
-  dvec<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points), temp7(points),
+  pvec<float, 1> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points), temp7(points),
       dpr(points), area_inc(points), qprec(points);
-  dvec<int> ix(points + 1);
+  pvec<int, 2> ix(points + 1);
   float tempw, pr02, delta_cf, delta_cff, rf_final, area_new, tmp;
   const int cry_offset = ice_type * ice_type_offset;
 
@@ -2834,16 +2963,17 @@ KOKKOS_INLINE_FUNCTION void lsp_melting(int points, float timestep, const float*
 
 // ---- from science/physics_schemes/um/lsp_moments.cpp
 
-KOKKOS_INLINE_FUNCTION void lsp_moments(int points, const double* rho, const double* t, const double* qcf, const double* cficei,
+KOKKOS_INLINE_FUNCTION void lsp_moments(int /*points = 1*/, const double* rho, const double* t, const double* qcf, const double* cficei,
                  double n_out, double* moment_out) {
+  constexpr int points = 1;
   const double zerodegc = conversions_mod::zerodegc;
   const double gl_a[3] = {13.6078, -7.76062, 0.478694};
   const double gl_b[3] = {-0.0360722, 0.0150830, 0.00149453};
   const double gl_c[3] = {0.806856, 0.00581022, 0.0456723};
   const double smallnum = 2.2e-14;
 
-  dvec<double> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
-  dvec<double> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
+  pvec<double, 2> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
+  pvec<double, 2> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
 
   const double ai = mphys_inputs_mod::ai;
   const double bi = mphys_inputs_mod::bi;
@@ -2901,16 +3031,17 @@ KOKKOS_INLINE_FUNCTION void lsp_moments(int points, const double* rho, const dou
   }
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_moments(int points, const float* rho, const float* t, const float* qcf, const float* cficei, float n_out,
+KOKKOS_INLINE_FUNCTION void lsp_moments(int /*points = 1*/, const float* rho, const float* t, const float* qcf, const float* cficei, float n_out,
                  float* moment_out) {
+  constexpr int points = 1;
   const float zerodegc = float(conversions_mod::zerodegc);  // zerodegc_32
   const float gl_a[3] = {13.6078f, -7.76062f, 0.478694f};
   const float gl_b[3] = {-0.0360722f, 0.0150830f, 0.00149453f};
   const float gl_c[3] = {0.806856f, 0.00581022f, 0.0456723f};
   const float smallnum = 2.2e-14f;
 
-  dvec<float> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
-  dvec<float> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
+  pvec<float, 2> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
+  pvec<float, 2> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
 
   const float ai = float(mphys_inputs_mod::ai);
   const float bi = float(mphys_inputs_mod::bi);
@@ -2968,7 +3099,7 @@ KOKKOS_INLINE_FUNCTION void lsp_moments(int points, const float* rho, const floa
 // ---- from science/physics_schemes/um/lsp_nucleation.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_nucleation(int points, float /*timestep*/, float* q, float* qcl, const float* tnuc_new, float* qrain,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_nucleation(int /*points = 1*/, float /*timestep*/, float* q, float* qcl, const float* tnuc_new, float* qrain,
                     float* qcf, float* qgraup, float* t, const float* qs, const float* qsl, const float* cfliq,
                     const float* area_liq, const float* area_mix, float* cf, float* cfl, float* cff,
                     float* rainfrac, const float* rain_liq, const float* rain_mix, const float* rain_ice,
@@ -2978,6 +3109,7 @@ KOKKOS_INLINE_FUNCTION void lsp_nucleation(int points, float /*timestep*/, float
                     float* /*hettransfer2*/, float* homtransfer, float* homtransfer2, float one_over_tsi,
                     float* /*cftransfer*/, float* cfltransfer, float* cfftransfer, float* rf_transfer_diag,
                     float* dqprec_liq, float* dqprec_mix, float* dqprec_ice, float* dqprec_clear) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_het_freezing_rain;
   using mphys_inputs_mod::l_progn_tnuc;
@@ -2986,7 +3118,7 @@ KOKKOS_INLINE_FUNCTION void lsp_nucleation(int points, float /*timestep*/, float
   using mphys_inputs_mod::l_subgrid_graupel_frac;
   if (l_het_freezing_rain) LFRIC_MDEV_FAIL();
   float dqi, dqil, rhnuc, tnuc_kelvin;
-  dvec<float> dqprec(points);
+  pvec<float, 1> dqprec(points);
 
   if (l_mcr_precfrac && i_update_precfrac == i_homog_areas) {
     if (l_subgrid_graupel_frac) {
@@ -3072,10 +3204,11 @@ KOKKOS_INLINE_FUNCTION void lsp_nucleation(int points, float /*timestep*/, float
 // ---- from science/physics_schemes/um/lsp_orogwater.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_orogwater(int points, const float* hmteff, const float* zb, const float* r_theta_levels_c,
+KOKKOS_INLINE_FUNCTION void lsp_orogwater(int /*points = 1*/, const float* hmteff, const float* zb, const float* r_theta_levels_c,
                    const float* r_theta_surf_c, const float* fv_cos_theta_latitude_c, const float* p,
                    const float* t, const float* q, const float* qsl, const float* esw, const float* qcl,
                    float* ql_orog, float* cf_orog) {
+  constexpr int points = 1;
   constexpr float d1 = float(0.61), dalr = float(9.8e-3), a1 = float(17.625), b1 = float(243.04), c1 = float(610.94);
   float altitude, gridspacing, waveno, tdew, dzcond, salr, xlim, ydis, dqldz, maxdisp, gridspacing_surf;
   float tmidcld, pmidcld, esatmidcld, qsatmidcld, dewlr, satdz, evapdist, satdzmin, hmin, tc, tdewc, tmidcldc;
@@ -3107,8 +3240,8 @@ KOKKOS_INLINE_FUNCTION void lsp_orogwater(int points, const float* hmteff, const
                                 qsl[j] * p[j] * g / (p[j] - esw[j]) / r / t[j]);
         evapdist = qcl[j] / dqldz;
         if (maxdisp > evapdist) {
-          xlim = (one / waveno) * unported::acos(-evapdist / maxdisp);
-          ydis = maxdisp * two * unported::sin(waveno * xlim) / waveno - two * evapdist * ((half * gridspacing) - xlim);
+          xlim = (one / waveno) * lfric::dlibm::acos(-evapdist / maxdisp);
+          ydis = maxdisp * two * lfric::dlibm::sin(waveno * xlim) / waveno - two * evapdist * ((half * gridspacing) - xlim);
           ql_orog[j] = fmax2(zero, dqldz * ydis / gridspacing);
           ql_orog[j] = fmin2(ql_orog[j], q[j]);
           cf_orog[j] = fmax2(zero, two * xlim / gridspacing);
@@ -3133,8 +3266,8 @@ KOKKOS_INLINE_FUNCTION void lsp_orogwater(int points, const float* hmteff, const
                  (cp + (lc * lc * qsatmidcld * repsilon) / (r * tmidcld * tmidcld));
           dqldz = fmax2(zero, salr * (repsilon + qsatmidcld) * qsatmidcld * lc / r / tmidcld / tmidcld -
                                   qsatmidcld * pmidcld * g / (pmidcld - esatmidcld) / r / tmidcld);
-          xlim = (one / waveno) * unported::acos(dzcond / maxdisp);
-          ydis = maxdisp * two * unported::sin(waveno * xlim) / waveno - (two * xlim * dzcond);
+          xlim = (one / waveno) * lfric::dlibm::acos(dzcond / maxdisp);
+          ydis = maxdisp * two * lfric::dlibm::sin(waveno * xlim) / waveno - (two * xlim * dzcond);
           ql_orog[j] = fmax2(zero, dqldz * ydis / gridspacing);
           ql_orog[j] = fmin2(ql_orog[j], q[j]);
           cf_orog[j] = fmax2(zero, two * xlim / gridspacing);
@@ -3147,14 +3280,15 @@ KOKKOS_INLINE_FUNCTION void lsp_orogwater(int points, const float* hmteff, const
 // ---- from science/physics_schemes/um/lsp_riming.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_riming(int points, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
+KOKKOS_INLINE_FUNCTION void lsp_riming(int /*points = 1*/, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
                 const float* area_mix, const float* cfliq, const float* cficei, const float* rho, float m0,
                 const float* tcg, const float* tcgi, const float* corr, const float* ice_nofall,
                 float lfrcp, int ice_type, bool l_psd, float* ptransfer, float one_over_tsi,
                 const bool* l_use_agg_vt) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_diff_icevt;
   constexpr float cloud_tol_riming = 0.001f;
-  dvec<float> qcf_nofall(points), m_2_di(points), m_2_dic(points);
+  pvec<float, 1> qcf_nofall(points), m_2_di(points), m_2_dic(points);
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
   if (free_tracers_inputs_mod::l_wtrac) LFRIC_MDEV_FAIL();
   const int cry_offset = ice_type * ice_type_offset;
@@ -3221,14 +3355,15 @@ KOKKOS_INLINE_FUNCTION void lsp_riming(int points, float timestep, float* qcl, f
   }
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_riming_sphere(int points, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
+KOKKOS_INLINE_FUNCTION void lsp_riming_sphere(int /*points = 1*/, float timestep, float* qcl, float* qcf, float* t, const float* area_liq,
                        const float* area_mix, const float* cfliq, const float* cficei, const float* rho, float m0_,
                        const float* tcg, const float* tcgi, const float* corr, const float* ice_nofall,
                        float lfrcp_, int ice_type, bool l_psd, float* ptransfer, float one_over_tsi,
                        const bool* l_use_agg_vt) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_diff_icevt;
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
-  dvec<float> qcf_nofall(points), m_2_di(points), m_2_dic(points);
+  pvec<float, 1> qcf_nofall(points), m_2_di(points), m_2_dic(points);
   float qclnew, dqi;
   const int cry_offset = ice_type * ice_type_offset;
 
@@ -3274,17 +3409,18 @@ KOKKOS_INLINE_FUNCTION void lsp_riming_sphere(int points, float timestep, float*
   }
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_riming_graupel(int points, float timestep_mp, float one_over_tsi, const float* qrain, float* qcl,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_riming_graupel(int /*points = 1*/, float timestep_mp, float one_over_tsi, const float* qrain, float* qcl,
                         float* qgraup, float* t, const float* cfliq, const float* rho, const float* tcgg,
                         const float* tcggi, const float* corr, float* pgacw, const float* rainfraci,
                         const float* rain_liq, const float* rain_mix, const float* graup_nofall, float* dqprec_liq,
                         float* dqprec_mix, float* precfrac_k) {
+  constexpr int points = 1;
   using mphys_inputs_mod::i_homog_areas;
   using mphys_inputs_mod::i_sg_correl;
   using mphys_inputs_mod::i_update_precfrac;
   using mphys_inputs_mod::not_generic_size_dist;
-  dvec<float> cfliq_rim(points), cfliq_norim(points), dqgraup(points), qprec(points);
-  dvec<bool> l_use_agg_vt(points);
+  pvec<float, 1> cfliq_rim(points), cfliq_norim(points), dqgraup(points), qprec(points);
+  pvec<bool, 1> l_use_agg_vt(points);
   float frac;
 
   for (int i = 1; i <= points; ++i) {
@@ -3320,9 +3456,10 @@ KOKKOS_INLINE_FUNCTION void lsp_riming_graupel(int points, float timestep_mp, fl
 // ---- from science/physics_schemes/um/lsp_sedim_eulexp.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_sedim_eulexp(int points, float m0, const float* dhi, const float* dhir, const float* rho, const float* rhor,
+KOKKOS_INLINE_FUNCTION void lsp_sedim_eulexp(int /*points = 1*/, float m0, const float* dhi, const float* dhir, const float* rho, const float* rhor,
                       const float* flux_fromabove, float* fallspeed_thislayer, float* mixratio_thislayer,
                       float* fallspeed_fromabove, float* total_flux_out) {
+  constexpr int points = 1;
   float mixratio_fromabove, expfactor, flux_out;
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;
@@ -3354,14 +3491,15 @@ KOKKOS_INLINE_FUNCTION void lsp_sedim_eulexp(int points, float m0, const float* 
 // ---- from science/physics_schemes/um/lsp_settle.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_settle(int points, float one_over_tsi, float* q, float* qcl, float* t, float* droplet_flux,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_settle(int /*points = 1*/, float one_over_tsi, float* q, float* qcl, float* t, float* droplet_flux,
                 const bool* /*bland*/, const float* cfliq, const float* rho, const float* rhor, const float* corr2,
                 float lcrcp, const float* dhi, const float* dhir, const float* n_drop_tpr, float* ptransfer_qcl,
                 float* ptransfer_q) {
+  constexpr int points = 1;
   if (science_fixes_mod::i_fix_mphys_drop_settle != science_fixes_mod::second_fix)
     LFRIC_MDEV_FAIL();
   const float two_thirds = 2.0f / 3.0f;
-  dvec<float> fqirqi(points), flux_into_cloud(points);
+  pvec<float, 1> fqirqi(points), flux_into_cloud(points);
   float vt_droplet, flux_into_clear_sky, dqcl, dq;
 
   for (int i = 1; i <= points; ++i) {
@@ -3398,8 +3536,9 @@ KOKKOS_INLINE_FUNCTION void lsp_settle(int points, float one_over_tsi, float* q,
 // ---- from science/physics_schemes/um/lsp_subgrid.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_qclear(const float* q, const float* qsmr, const float* qsmr_wat, const float* qcf,
-                const float* cloud_liq_frac, const float* cloud_frac, const float* rhcrit, float* q_clear, int npnts) {
+KOKKOS_FORCEINLINE_FUNCTION void lsp_qclear(const float* q, const float* qsmr, const float* qsmr_wat, const float* qcf,
+                const float* cloud_liq_frac, const float* cloud_frac, const float* rhcrit, float* q_clear, int /*npnts = 1*/) {
+  constexpr int npnts = 1;
   const float ice_width_prec = float(cloud_inputs_mod::ice_width);
   const bool l_subgrid_qv = cloud_inputs_mod::l_subgrid_qv;
   for (int k = 1; k <= npnts; ++k) {
@@ -3425,7 +3564,7 @@ KOKKOS_INLINE_FUNCTION void lsp_qclear(const float* q, const float* qsmr, const 
   }
 }
 
-KOKKOS_INLINE_FUNCTION void lsp_subgrid(int points, float* q, float* qcf_cry, float* qcf_agg, const float* qcftot, float* t,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_subgrid(int /*points = 1*/, float* q, float* qcf_cry, float* qcf_agg, const float* qcftot, float* t,
                  const float* qsl, const float* qs, const float* snow_cry, const float* snow_agg,
                  const float* cry_nofall, const float* agg_nofall, float* q_ice, float* q_clear, float* q_ice_1,
                  float* q_ice_2, float* area_liq, float* area_mix, float* area_ice, float* area_clear,
@@ -3434,6 +3573,7 @@ KOKKOS_INLINE_FUNCTION void lsp_subgrid(int points, float* q, float* qcf_cry, fl
                  float* cf, float* cff, float* rainfrac, float* rainfraci, const float* precfrac_k, float* rain_new,
                  float* dqprec_liq, float* dqprec_mix, float* dqprec_ice, float* dqprec_clear, float* dqprec_new,
                  float lsrcp, const float* rhcpt) {
+  constexpr int points = 1;
   using mphys_inputs_mod::i_homog_areas;
   using mphys_inputs_mod::i_update_precfrac;
   using mphys_inputs_mod::l_mcr_precfrac;
@@ -3565,7 +3705,8 @@ KOKKOS_INLINE_FUNCTION void lsp_subgrid(int points, float* q, float* qcf_cry, fl
 
 // ---- from science/physics_schemes/um/lsp_taper_ndrop.cpp
 
-KOKKOS_INLINE_FUNCTION void lsp_taper_ndrop(int ni, int nz, const double* ukca_cdnc, double* n_drop_tpr) {
+KOKKOS_FORCEINLINE_FUNCTION void lsp_taper_ndrop(int /*ni = 1*/, int nz, lptr<const double> ukca_cdnc, lptr<double> n_drop_tpr) {
+  constexpr int ni = 1;
   using namespace mphys_inputs_mod;
   constexpr bool l_ukca_aie2 = true, l_glomap_clim_aie2 = true;  // um_physics_init_mod (UM microphysics)
   if (l_droplet_tpr) LFRIC_MDEV_FAIL();
@@ -3580,7 +3721,7 @@ KOKKOS_INLINE_FUNCTION void lsp_taper_ndrop(int ni, int nz, const double* ukca_c
 // ---- from science/physics_schemes/um/lsp_tidy.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_tidy(int points, float one_over_tsi, float* q, const float* qcl, float* qcf, float* /*qcf2*/, float* qrain,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_tidy(int /*points = 1*/, float one_over_tsi, float* q, const float* qcl, float* qcf, float* /*qcf2*/, float* qrain,
               const float* qgraup, float* t, const float* area_liq, const float* area_mix, const float* area_ice,
               const float* cfice, const float* cficei, float* cf, float* cfl, float* cff, float* rainfrac,
               float* rain_liq, float* rain_mix, float* rain_ice, float* rain_clear, const float* q_ice,
@@ -3590,6 +3731,7 @@ KOKKOS_INLINE_FUNCTION void lsp_tidy(int points, float one_over_tsi, float* q, c
               float* psdep, float* /*pidep*/, float* psmlt, float* /*pimlt*/, float* prevp, float* cftransfer,
               float* cfltransfer, float* cfftransfer, float* rftransfer, float* precfrac_k,
               float* precfrac_fall) {
+  constexpr int points = 1;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_mcr_qcf2;
   using mphys_inputs_mod::l_proc_fluxes;
@@ -3598,7 +3740,7 @@ KOKKOS_INLINE_FUNCTION void lsp_tidy(int points, float one_over_tsi, float* q, c
   if (l_mcr_qcf2) LFRIC_MDEV_FAIL();
   if (free_tracers_inputs_mod::l_wtrac) LFRIC_MDEV_FAIL();
   float dpr, cfnew, cflnew, cffnew;
-  dvec<float> drainrate_melt(points), precrate(points);
+  pvec<float, 1> drainrate_melt(points), precrate(points);
 
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;
@@ -3727,11 +3869,12 @@ KOKKOS_INLINE_FUNCTION void lsp_tidy(int points, float one_over_tsi, float* q, c
 // ---- from science/physics_schemes/um/lsp_update_precfrac.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void lsp_update_precfrac(int points, const float* rain_liq, const float* rain_mix, const float* rain_ice,
+KOKKOS_FORCEINLINE_FUNCTION void lsp_update_precfrac(int /*points = 1*/, const float* rain_liq, const float* rain_mix, const float* rain_ice,
                          const float* rain_clear, const float* rain_new, const float* dqprec_liq,
                          const float* dqprec_mix, const float* dqprec_ice, const float* dqprec_clear,
                          const float* dqprec_new, const float* qrain, const float* qgraup, float* precfrac_k) {
-  dvec<float> qprec(points);
+  constexpr int points = 1;
+  pvec<float, 1> qprec(points);
   float qprec_0, qprec_liq, qprec_mix, qprec_ice, qprec_clear, qprec_new, qprec_bar, qprec_sq_bar;
 
   if (mphys_inputs_mod::l_subgrid_graupel_frac) {
@@ -3773,14 +3916,15 @@ KOKKOS_INLINE_FUNCTION void lsp_update_precfrac(int points, const float* rain_li
 
 // ---- from science/physics_schemes/um/ls_ppn.cpp
 
-KOKKOS_INLINE_FUNCTION void ls_ppn_dev(LsPpnArgs& a) {
+KOKKOS_FORCEINLINE_FUNCTION void ls_ppn_dev(LsPpnArgs& a) {
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_mcr_qcf2;
   using mphys_inputs_mod::l_mcr_qgraup;
   using mphys_inputs_mod::l_mcr_qrain;
   using mphys_inputs_mod::l_warm_new;
   using mphys_inputs_mod::niters_mp;
-  const int ni = a.ni, nz = a.nz;
+  constexpr int ni = 1;  // a.ni
+  const int nz = a.nz;
   constexpr double cfmin = 1.0e-3;
   if (free_tracers_inputs_mod::l_wtrac) LFRIC_MDEV_FAIL();
   if (l_mcr_qcf2) LFRIC_MDEV_FAIL();
@@ -3791,11 +3935,11 @@ KOKKOS_INLINE_FUNCTION void ls_ppn_dev(LsPpnArgs& a) {
 
   lsp_taper_ndrop(ni, nz, a.ukca_cdnc, a.n_drop_tpr);
 
-  dvec<double> lsrain_mean(ni), lssnow_mean(ni), cf_max(ni), lsrain(ni), lssnow(ni), lssnow2(ni),
+  pvec<double, 1> lsrain_mean(ni), lssnow_mean(ni), cf_max(ni), lsrain(ni), lssnow(ni), lssnow2(ni),
       lsgraup(ni), droplet_flux(ni), cttemp(ni), rainfrac(ni), rainfrac_impr(ni), frac_ice_above(ni),
       precfrac_fall(ni), vfall(ni), vfall2(ni), vfall_rain(ni), vfall_graup(ni);
-  dvec<int> ix(ni);
-  dvec<char> l_use_gridbox(ni);
+  pvec<int, 1> ix(ni);
+  pvec<char, 1> l_use_gridbox(ni);
   const bool l_3ddiag = true;  // lspice_dim1 = tdims%i_len, lspice_dim3 = tdims%k_end
 
   for (int i = 1; i <= ni; ++i) {
@@ -3977,7 +4121,7 @@ KOKKOS_INLINE_FUNCTION void ls_ppn_dev(LsPpnArgs& a) {
 // ---- from science/physics_schemes/um/ls_ppnc.cpp
 
 using namespace lsprec_mod;
-KOKKOS_INLINE_FUNCTION void ls_ppnc_dev(LsPpncArgs& a) {
+KOKKOS_FORCEINLINE_FUNCTION void ls_ppnc_dev(LsPpncArgs& a) {
   using mphys_inputs_mod::l_fsd_generator;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_mcr_qcf2;
@@ -3991,14 +4135,10 @@ KOKKOS_INLINE_FUNCTION void ls_ppnc_dev(LsPpncArgs& a) {
   {
     const int jj = 1;
     const int i1 = jj;
-    const int ip = a.n;
+    constexpr int ip = 1;  // a.n: the caller comes here with n > 0 points of ni = 1
 
     // ls_ppnc_gather: spr(ip, lsp_num_real), spl(ip, lsp_num_log)
-    // Per-thread scratch, re-zeroed on every use (dvec<float>(ip) value-initialises to zero).
-    PpncWork w;
-    for (dvec<float>* v : {&w.lsrain, &w.lssnow, &w.lssnow2, &w.lsgraup, &w.droplet_flux, &w.cttemp, &w.rainfrac, &w.rainfrac_impr, &w.precfrac_k, &w.precfrac_fall, &w.frac_ice_above, &w.p, &w.deltaz, &w.uk, &w.vk, &w.ukp1, &w.vkp1, &w.r_theta_levels, &w.r_theta_surf, &w.g_cos_theta_latitude, &w.rhodz_dry, &w.rhodz_moist, &w.cf, &w.cfl, &w.cff, &w.qcf, &w.qcl, &w.tnuc_new, &w.q, &w.t, &w.n_drop_tpr, &w.qcf2, &w.qrain, &w.qgraup, &w.aero, &w.n_drop_out, &w.vfall, &w.vfall2, &w.vfall_rain, &w.vfall_graup, &w.rhc, &w.hmteff, &w.zb, &w.f_arr1, &w.f_arr2, &w.f_arr3, &w.frac_agg, &w.vm_cry, &w.vm_agg, &w.vtbranch_flag, &w.vm_used}) v->assign(ip, 0.0f);
-    for (auto& d : w.diag) d.assign(ip, 0.0f);
-    w.bland_store.assign(std::size_t(ip) + 1, 0);
+    PpncWork w;  // (one element each, zero on construction)
     auto& diag = w.diag;
     auto* bland = reinterpret_cast<bool*>(w.bland_store.data());
     auto& lsrain = w.lsrain;
@@ -4231,9 +4371,10 @@ KOKKOS_INLINE_FUNCTION void ls_ppnc_dev(LsPpncArgs& a) {
 
 // ---- from science/physics_schemes/um/mphys_air_density_mod.cpp
 
-KOKKOS_INLINE_FUNCTION void mphys_air_density(int ni, int nz, const double* r_theta_levels, const double* r_rho_levels,
-                       const double* rho_dry, const double* rho_r2, double* rhodz_dry, double* rhodz_moist,
-                       double* deltaz) {
+KOKKOS_FORCEINLINE_FUNCTION void mphys_air_density(int /*ni = 1*/, int nz, lptr<const double> r_theta_levels, lptr<const double> r_rho_levels,
+                       lptr<const double> rho_dry, lptr<const double> rho_r2, lptr<double> rhodz_dry, lptr<double> rhodz_moist,
+                       lptr<double> deltaz) {
+  constexpr int ni = 1;
   // (i,1,k): i + ni * (k - 1); r_theta_levels has k from 0
   auto T = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(ni) * k; };
   auto K = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(ni) * (k - 1); };
@@ -4274,7 +4415,8 @@ KOKKOS_INLINE_FUNCTION void mphys_air_density(int ni, int nz, const double* r_th
 
 // ---- from science/physics_schemes/um/qsat_mod.cpp
 
-KOKKOS_INLINE_FUNCTION void qsat_mix_real32(float* qs, const float* t, const float* p, int npnts, const float* es) {
+KOKKOS_FORCEINLINE_FUNCTION void qsat_mix_real32(float* qs, const float* t, const float* p, int /*npnts = 1*/, const float* es) {
+  constexpr int npnts = 1;
   using namespace qsat_data_real32_mod;
   const float repsilon = float(planet_constants_mod::repsilon);  // repsilon_32b
   const float zerodegc32 = float(273.15);                        // zerodegc_32
@@ -4302,7 +4444,7 @@ KOKKOS_INLINE_FUNCTION void qsat_mix_real32(float* qs, const float* t, const flo
 
 // ---- from interfaces/physics_schemes_interface/kernel/mphys.cpp
 
-KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const double* ml_wth, const double* ms_wth,
+KOKKOS_FORCEINLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t /*seg_len = 1*/, const double* mv_wth, const double* ml_wth, const double* ms_wth,
                 const double* mr_wth, const double* mg_wth, const double* cf_wth, const double* cfl_wth,
                 const double* cff_wth, const double* u_in_w3, const double* v_in_w3, const double* theta_in_wth,
                 const double* exner_in_wth, const double* wetrho_in_w3, const double* dry_rho_in_w3,
@@ -4317,6 +4459,7 @@ KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const d
                 const int32_t* map_wth, int32_t ndf_w3, int32_t /*undf_w3*/, const int32_t* map_w3, int32_t ndf_2d,
                 int32_t /*undf_2d*/, const int32_t* map_2d, int32_t ndf_farr, int32_t /*undf_farr*/,
                 const int32_t* map_farr) {
+  constexpr int32_t seg_len = 1;
   using namespace mphys_inputs_mod;
   using planet_constants_mod::kappa;
   using planet_constants_mod::p_zero;
@@ -4340,16 +4483,17 @@ KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const d
   auto M2 = [&](int i) { return map_2d[std::size_t(i - 1) * ndf_2d]; };
   auto Mf = [&](int i) { return map_farr[std::size_t(i - 1) * ndf_farr]; };
 
-  dvec<double> u_on_p(n1, snan), v_on_p(n1, snan), q_work(n1, snan), qcl_work(n1, snan), qcf_work(n1, snan),
-      deltaz(n1, snan), cfl_work(n1, snan), cff_work(n1, snan), cf_work(n1, snan), rhodz_dry(n1, snan),
-      rhodz_moist(n1, snan), t_n(n1, snan), t_work(n1, snan), p_theta_levels(n1, snan), ls_rain3d(n1, snan),
-      ls_snow3d(n1, snan), ls_graup3d(n1, snan), rainfrac3d(n1, snan), n_drop_pot(n1, snan), n_drop_3d(n1, snan),
-      rho_r2(n1, snan), dry_rho(n1, snan), ukca_cdnc_array(n1, snan), tnuc_new(n1, snan), theta(n1, snan),
-      z_rho(n1, snan), z_theta(n1, snan), r_rho_levels(n1, snan), qrain_work(n1, snan), qcf2_work(n1, snan),
-      qgraup_work(n1, snan), precfrac_work(n1, snan), r_theta_levels(n0, snan), f_arr(std::size_t(3) * n1, snan);
-  dvec<double> ls_rain(seg_len, snan), ls_snow(seg_len, snan), ls_graup(seg_len, snan), hmteff(seg_len, snan),
-      zb(seg_len, snan), cos_theta_latitude(seg_len, snan), ls_rainfrac(seg_len, snan), rhcpt(nlayers, snan);
-  dvec<int> land_index(seg_len);
+  lvec<double> u_on_p(n1, no_fill), v_on_p(n1, no_fill), q_work(n1, no_fill), qcl_work(n1, no_fill), qcf_work(n1, no_fill),
+      deltaz(n1, no_fill), cfl_work(n1, no_fill), cff_work(n1, no_fill), cf_work(n1, no_fill), rhodz_dry(n1, no_fill),
+      rhodz_moist(n1, no_fill), t_n(n1, no_fill), t_work(n1, no_fill), p_theta_levels(n1, no_fill), ls_rain3d(n1, no_fill),
+      ls_snow3d(n1, no_fill), ls_graup3d(n1, no_fill), rainfrac3d(n1, no_fill), n_drop_pot(n1, no_fill), n_drop_3d(n1, no_fill),
+      rho_r2(n1, no_fill), dry_rho(n1, no_fill), ukca_cdnc_array(n1, no_fill), tnuc_new(n1, no_fill), theta(n1, no_fill),
+      z_rho(n1, no_fill), z_theta(n1, no_fill), r_rho_levels(n1, no_fill), qrain_work(n1, no_fill), qcf2_work(n1, no_fill),
+      qgraup_work(n1, no_fill), precfrac_work(n1, no_fill), r_theta_levels(n0, no_fill), f_arr(std::size_t(3) * n1, no_fill);
+  pvec<double, 1> ls_rain(seg_len, snan), ls_snow(seg_len, snan), ls_graup(seg_len, snan), hmteff(seg_len, snan),
+      zb(seg_len, snan), cos_theta_latitude(seg_len, snan), ls_rainfrac(seg_len, snan);
+  lvec<double> rhcpt(nlayers, no_fill);
+  pvec<int, 1> land_index(seg_len);
 
   for (int i = 1; i <= seg_len; ++i)
     for (int k = 1; k <= nlayers; ++k) ukca_cdnc_array[K1(i, k)] = cloud_drop_no_conc[Mw(i) + k - 1];
@@ -4396,7 +4540,7 @@ KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const d
   }
 
   // murk_prognostic: the murk, scavenged by ls_ppnc
-  dvec<double> aerosol_work(murk_inputs_mod::l_murk_advect ? n1 : 0, snan);
+  lvec<double> aerosol_work(murk_inputs_mod::l_murk_advect ? n1 : 0, no_fill);
   if (murk_inputs_mod::l_murk_advect)
     for (int i = 1; i <= seg_len; ++i)
       for (int k = 1; k <= nlayers; ++k) aerosol_work[K1(i, k)] = murk[Mw(i) + k - 1];
@@ -4491,7 +4635,7 @@ KOKKOS_INLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t seg_len, const d
   a.tnuc_new = tnuc_new.data();
   // process rate diagnostics UKCA asks for (mphys_diags_mod): zero, then the level values ls_ppnc scatters
   using namespace mphys_diags_mod;
-  dvec<double> praut(l_praut_diag ? n1 : 0, 0.0), pracw(l_pracw_diag ? n1 : 0, 0.0),
+  lvec<double> praut(l_praut_diag ? n1 : 0, 0.0), pracw(l_pracw_diag ? n1 : 0, 0.0),
       piacw(l_piacw_diag ? n1 : 0, 0.0), psacw(l_psacw_diag ? n1 : 0, 0.0);
   a.praut = l_praut_diag ? praut.data() : nullptr;
   a.pracw = l_pracw_diag ? pracw.data() : nullptr;
