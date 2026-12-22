@@ -247,10 +247,12 @@ def parse(d):
     seen = {}
     for line in err.splitlines():
         k = re.match(r"(\w+) device( timing)?: (.*)", line)
-        if k and re.search(r"fallback|host code used", k.group(3)):
+        if k and re.search(r"fallback|host code", k.group(3)):
             seen[k.group(1)] = "host"
         elif k:
             seen.setdefault(k.group(1), "device")
+        elif line.startswith("rad_device: ") and " columns, " in line:  # (the longwave and the shortwave print the same line)
+            seen.update(dict.fromkeys(("lw", "sw", "lw_inc", "sw_inc"), "device"))
     mem = os.path.join(d, "gpu_mem.txt")
     used = [int(x) for x in open(mem).read().split() if x.isdigit()] if os.path.exists(mem) else []
     return {"sites": sites, "steps_s": float(m.group(2)) if m else None, "ran_on": seen, "gpu_mb": max(used) if used else None}

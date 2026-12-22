@@ -55,6 +55,10 @@ The time step is 1800 s up to C48, as in the suite, and 900 s on C96.
 The convection has no switch of its own on `device-conv` (it follows `LFRIC_PHYS_DEVICE`); `LFRIC_CONV_DEVICE` is used if a build has it.
 `glob-aqua` has no land and neither gravity-wave scheme, so those kernels appear only for `glob-gal10`.
 
+**What these cases do not check.** Every column of a case has the same surface: no land in `glob-aqua`, half land and half sea in
+`glob-gal10`. So land and sea columns never run side by side in one warp, and `buddy_sea` never finds a sea neighbour. Equal fields
+here say little about `jules_exp` on a real coastline: run `regression_atm_glob_gal10_dump_ancil_murk` with the switch on for that.
+
 ## Reading the table
 
 - **Times** are of the whole call site (`LFRIC_PHYS_TIMING`): building the arguments, the kernel and the copies. A short and a long run are
@@ -62,6 +66,6 @@ The convection has no switch of its own on `device-conv` (it follows `LFRIC_PHYS
 - **crossover** is interpolated between two meshes. Past the largest mesh it is a straight line drawn on, so treat it as a guess.
 - **Fallbacks.** A probe run per switch, not timed, turns on the peak and `LFRIC_*_TIMING` printouts. If they say a kernel used the host code,
   the table says so instead of giving a crossover. pc2_checks and pc2_conv_coupling print nothing, so for them this is not known
-  (`?` in `table.csv`).
+  (`?` in `table.csv`). Radiation prints one line for the longwave and the shortwave together.
 - **WRONG RESULT** in the notes: that run's times are left out. To find the kernel, run the two `run.sh` scripts again with
   `LFRIC_KCAP_DIR` set to two empty directories and give both to `reference/kcap/compare_captures.py`.

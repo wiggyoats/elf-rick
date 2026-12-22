@@ -6941,3 +6941,29 @@ LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_(bl
 LFRIC_BL2_DEVICE=1 LFRIC_PHYS_TIMING=1 ctest --test-dir build/cuda -V -R 'regression_atm_(glob_(aqua|gal10)|lam_3dte_seuk|lam_ral4_seuk)$'
 # interleaved: tools/gen_bl_device.py --interleaved, build, the last two commands again, then regenerate without the option
 ```
+
+## 2026-12-22 - A benchmark kit for the device kernels, and a layout fault in the interleaved arrays (branch device-gwd-bench). NOT BUILT, NOT RUN
+
+- **`tests/bench/`** (`run_bench.py`, `README.md`) answers at how many columns each device kernel overtakes the host: `glob-aqua` and `glob-gal10` on
+  C12 to C48, the CPU build, the CUDA build with host physics, and each device switch the binary has. A switch whose name is not in the binary is
+  skipped. Every device run's checksums and end-of-run checkpoint are compared with the host's bit for bit, and a run that differs
+  gives no times. One `gpu_run.py` call per run, 28 minutes at most, finished runs kept.
+- **Memory.** Scaled from the C12 runs' peak on the CPU: `glob-gal10` needs about 2.5 GB on C24, 6.8 GB on C40 and 9.8 GB on C48; C96 needs 22 GB
+  (aqua) and 39 GB (gal10), so it is left out, and gal10 stops at C40 unless `--allow-paging` is given.
+- **Fault found by reading: narrow elements in the interleaved arena.** `farray_dev_col.hpp` (the `--interleaved` mode of `gen_bl_device.py`, off by
+  default) packed 32 ints into 128 bytes, so a thread's int lay in another thread's 8-byte word. That is harmless only while all the
+  threads of a warp have allocated the same sizes. After a branch that allocates in some columns only, it can overwrite a live array of
+  another column. Now every element has a word of its own. `farray_column.hpp` on `device-surface` has the same fault through `col_array`
+  (`dev_column.hpp`), where `jules_exp` reaches it as soon as a warp holds land and sea columns.
+- **Doubts.** (1) The memory estimate is of the CPU build; the card's use has not been measured. (2) The table logic was tried on made-up
+  results only. (3) Neither bench case has land and sea columns side by side, so equal fields there do not clear `jules_exp`.
+
+**To verify** (in `lfric_apps`):
+
+```bash
+tests/bench/run_bench.py prepare --meshes 12,24 && tests/bench/run_bench.py plan
+tests/bench/run_bench.py run --cases aqua --meshes 12,24 && tests/bench/run_bench.py table --cases aqua --meshes 12,24     # small first
+tests/bench/run_bench.py run && tests/bench/run_bench.py table
+# the interleaved arrays: tools/gen_bl_device.py --interleaved, CUDA build, then
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_bl_(exp|imp)_|regression_atm_(glob_(aqua|gal10|gal10_dump_ancil_murk)|lam_ral4_seuk)$'
+```
