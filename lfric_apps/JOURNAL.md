@@ -6869,3 +6869,11 @@ To verify (NOT BUILT, NOT TESTED; no compiled file changed): `cmake --preset rel
 translator, from `science/physics_schemes/f2c`:
 `COVCASES=glob-gal10-dump,lam-ral4-seuk,glob-gal10-clim-cosp python3 f2c_soc.py <scratch dir> lw_code sw_code lw_inc_code sw_inc_code lw_mts_code sw_mts_code socrates_init`,
 `F2C_OUT=<scratch dir> python3 gen_config.py radiation_config_mod:radiation_config_mod_all radiative_gases_config_mod`, `F2C_OUT=<scratch dir> python3 gen_gascalc.py`.
+
+## 2026-12-22 - TESTING.md and README.md: libm on the GPU, and the 15 GPU failures listed
+
+Docs only (NOT BUILT, NOT TESTED). Both files still said that kernels calling libm run on the host in the CUDA build; they now describe
+`lfric::dlibm` as the code has it (functions read from `device_libm.hpp` and `device_libm_tanh.hpp`, `host_libm` from a search of the kernels).
+TESTING.md lists the 15 known GPU failures with ranks, layers (from each case's `configuration.nml`), cause and the build in which they pass,
+from the entries of 2026-12-18, 2026-12-20 and 2026-12-21. The 2026-12-20/21 entry's "robert_moist x6 including 300_levels" is a miscount: there are
+five such tests (`tests/CMakeLists.txt`), and with five the list adds up to its 15.

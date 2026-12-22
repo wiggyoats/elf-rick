@@ -206,18 +206,48 @@ How results stay identical on the GPU:
 
 - **Maths library.** CUDA's `exp`, `log`, `pow`, `sin`, `cos` and the like differ from
   glibc's in the last bits for between 0.03 % and 46 % of arguments (measured on a
-  million random arguments each); `sqrt` and division agree exactly. So the 74 kernels
-  that reach one of those functions declare `host_libm` and run on the host. Writing
-  glibc's algorithms for the device would move them to the GPU; it is not started.
+  million random arguments each); `sqrt` and division agree exactly. So device code never
+  calls CUDA's: kernels call libm through `psy::` / `lfric::dlibm` (`lfric_core`'s
+  `support/device_libm.hpp`), which on the device runs ports of glibc 2.43's own routines, bit
+  for bit (`support/glibc_libm*.hpp`; checked by the programs in `tests/libm`). Ported: `exp`, `log`, `log10`,
+  `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` and `tanh` in double precision, and `exp`, `log`,
+  `pow` and `tan` in single. They follow the FMA variants glibc picks on the reference machine. A
+  kernel that needs any other libm function declares `host_libm` and its loop runs on the host.
+  Three kernels declare it: `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`), `dg_convert_hdiv_field_kernel` and
+  `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`).
+- **Physics.** Most of the translated physics runs on the host in a CUDA build, whatever it calls; the
+  kernels moved to the device so far are listed in `ATM_SUITE_ROADMAP.md`, "GPU (CUDA) backend".
 - **Memory.** Fields live in CUDA managed memory, so the translated physics, I/O and
   halo exchange read them on the host. Before each loop the port prefetches its fields
   to where the loop runs.
 - **Order.** Sums in the Fortran's order (`--reference-order`) and loops where two cells
   write the same value run in cell order on the host, as on the CPU.
 
-Not run on the GPU: three 10-rank planar tests and the 300-level planar cases, which
-need more memory or more levels than the 8 GB card allows; the two 8-rank limited-area
-cases need a build with `-DLFRIC_MAX_COLUMN_LAYERS=80` (the CUDA default is 128).
+### The 15 tests that fail on the GPU, and why
+
+These fail in the default CUDA build on this card. They are limits of that build and of 8 GB, not
+regressions, and all 15 pass on the CPU. The last full GPU gate recorded in `JOURNAL.md` (2026-12-21) selected
+554 of the then 558 tests (its name filter missed four unit tests): 539 passed and these 15 failed. A failure
+outside this list needs looking into, unless it is a newer test that hits one of the two limits below.
+
+Two limits are behind them. Kernels with per-thread column arrays are compiled for a fixed number of layers, 128 on CUDA
+(`LFRIC_MAX_COLUMN_LAYERS`, `lfric_core`'s `infrastructure/constants.hpp`), and a longer column stops the run with
+"too many layers". And each process makes the CUDA runtime reserve local memory for those arrays for every
+resident thread, so the memory needed grows with the layer limit and with the number of ranks sharing the card; when it
+does not fit, the run stops with "CUDA kernel launch failed: out of memory".
+
+| tests (`regression_...`) | ranks | layers | why it fails | in another build (2026-12-18 and 2026-12-20) |
+|---|---|---|---|---|
+| `gm_planar_agnesi_mountain` | 1 | 200 | more than 128 layers | passes with 320 layers |
+| `gm_planar_warm3dbubble_mpi_5`, `..._mpi_5_threads_3` | 5 | 150 | more than 128 layers | pass with 160 layers, under MPS |
+| `gm_planar_robert_moist_no_smagorinsky_mpi_5`, `gm_planar_robert_moist_smagorinsky_mpi_5`, `..._mpi_5_threads_2`, `..._100_steps_mpi_5` | 5 | 150 | more than 128 layers | pass with 160 layers, under MPS |
+| `gm_planar_robert_moist_lam_mpi_5`, `..._mpi_5_threads_2` | 5 | 150 | more than 128 layers | pass with 160 layers, under MPS |
+| `gm_planar_robert_moist_smagorinsky_300_levels_mpi_10` | 10 | 300 | more than 128 layers | out of memory with 320 layers: cannot run on this card |
+| `gm_planar_bryan_fritsch_dry_mpi_10_ranks`, `gm_planar_bryan_fritsch_moist_mpi_10_ranks`, `gm_planar_grabowski_clark_mpi_10_ranks` | 10 | 100 | out of memory: ten processes on 8 GB | no passing GPU run is recorded |
+| `atm_lam_ral4_2T_seuk`, `atm_lam_ral4_lbcfile_2T_seuk` | 8 | 70 | out of memory: eight processes on 8 GB | pass with 80 layers |
+
+The other builds are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
+Do not raise the default to cover them all: with 320 layers the 5-rank cases run out of memory too.
 
 Timings on this one card are given for orientation only; they are not a performance
 result (the cases are C12, small enough that launch and synchronisation costs
