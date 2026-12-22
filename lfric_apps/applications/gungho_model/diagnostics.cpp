@@ -15,6 +15,7 @@
 #include "applications/gungho_model/atm_physics.hpp"
 #include "applications/gungho_model/checkpoint.hpp"
 #include "applications/gungho_model/diagnostic_requests.hpp"
+#include "applications/gungho_model/energy_correction.hpp"
 #include "applications/gungho_model/ffsl.hpp"
 #include "applications/gungho_model/ffsl_kernels.hpp"
 #include "applications/gungho_model/gungho_model.hpp"
@@ -199,6 +200,7 @@ void write_diagnostics(Model& model, const int timestep) {
   } else if (out) {
     require_inactive(*out, {prefix + "height_w3", prefix + "height_wth"}, "height");
   }
+  if (init && model.physics) write_requested("area_at_msl", get_da_msl_proj(model));
   if (model.settings.moisture_formulation != "dry") {
     static const char* const mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
     for (int i = 0; i < nummr; ++i) write_requested(mr_names[i], model.mr[i]);

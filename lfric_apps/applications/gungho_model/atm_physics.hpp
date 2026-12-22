@@ -149,6 +149,9 @@ class AtmPhysics {
   void write_diagnostic(const std::string& id, const atm::Fld& f, const atm::Store& s) const;
   // diagnostic_table.inc's store fields of one Fortran output routine, where that routine writes them
   void write_site(const char* site);
+  // ... and the diagnostics that routine makes from other fields (made_diags.cpp)
+  void write_made_fields(const std::string& site);
+  void column_totals();
   // ... for the routines that run every &io diagnostic_frequency steps only
   void write_site_at_frequency(const char* site);
   void easyaerosol_alg();

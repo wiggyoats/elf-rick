@@ -29,6 +29,8 @@ std::shared_ptr<const FunctionSpace> twod_w3(Model& model) {
   return model.spaces.get_fs(model.meshes.twod, model.k_h, model.k_v, FsKind::W3);
 }
 
+}  // namespace
+
 // get_da_msl_proj: the area of the top face of each column, projected to mean sea level.
 Field get_da_msl_proj(Model& model) {
   Field da(twod_w3(model), "dA_msl_proj");
@@ -37,6 +39,8 @@ Field get_da_msl_proj(Model& model) {
               model.config.extrusion.domain_height, model.meshes.prime->is_spherical());
   return da;
 }
+
+namespace {
 
 // sum_X
 r_def sum_x(const Field& f) {

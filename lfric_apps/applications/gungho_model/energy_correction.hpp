@@ -19,6 +19,9 @@ struct EnergyCorrection {
   lfric::Field accumulated_fluxes;                 // the energy flux summed over the steps since the last update (W/m2 s), 2D
 };
 
+// get_da_msl_proj: the area of the top face of each column, projected to mean sea level (2D). Needs the physics' face areas.
+lfric::Field get_da_msl_proj(Model& model);
+
 // gungho_init_fields: the total mass and the energy at the start (total_energy_previous), the fluxes cleared, no correction.
 void energy_correction_initialise(Model& model);
 // gungho_step, after the time step: sum_fluxes_alg, and every reset_hours hours the update.

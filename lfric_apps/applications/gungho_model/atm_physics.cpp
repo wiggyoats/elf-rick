@@ -244,6 +244,14 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
                 "surface__dew_point"}},
           {"_ssi", {"surface__visibility_with_precip_ssi", "surface__fog_fraction_ssi", "surface__dew_point_ssi"}},
           {"_land", {"surface__visibility_with_precip_land", "surface__fog_fraction_land", "surface__dew_point_land"}}};
+      // (the relative humidity: only when a file takes it)
+      if (n == "rh1p5m" || n == "rh1p5m_ssi" || n == "rh1p5m_land") {
+        if (!(nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false))) return 0;
+        for (const auto& f : diag_files)
+          for (const auto& fid : f.fields)
+            if (fid.needs("surface__" + n)) return 1;
+        return 0;
+      }
       for (const char* base : {"t1p5m", "q1p5m", "qcl1p5m"})
         for (const auto& [suffix, ids] : screen)
           if (n == std::string(base) + suffix) {
@@ -1529,6 +1537,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     if (p.theta_forcing == "temp_tend") temp_tend_profile(m, dtheta_forcing_p_, f.exner_in_wth, time_now);
     // external_forcing_alg's nudging: the reference fields, the tropopause, and the theta and wind increments
     if (p.theta_forcing == "nudging") nudging_forcing(m, dtheta_forcing_p_, du_forcing, time_now);
+    if (p.theta_forcing != "none" && diagnostic_requested("forcing__dtheta_force")) model_.output->write("forcing__dtheta_force", dtheta_forcing_p_);
     if (p.theta_relaxation) theta_relax(m, dtheta_forcing_p_, m.theta, time_now);
     const bool wind_done = p.geostrophic_forcing || p.vertadvect_forcing || p.wind_forcing == "nudging";
     if (p.wind_forcing != "nudging") lfric::builtins::setval_c(du_forcing, 0.0);
@@ -2244,6 +2253,10 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
   if (sc.bl && sc.jules && outer == m.settings.outer_iterations) {
     for (const char* n : {"soil_moisture_content", "throughfall"})
       if (store.has(n)) fresh(n);
+    // initialise_diags_for_jules_soil: these two are fields when a file takes them (the throughfall for its average too)
+    if (sampled("soil__soil_moisture_content")) Store::setval(store.create_like("soil_moisture_content", store["zh"]), 0.0);
+    if (sampled("surface__throughfall") || sampled("surface__grid_throughfall"))
+      Store::setval(store.create_like("throughfall", store["canopy_water"]), 0.0);
     if (sampled("snow__grid_snow_mass"))
       Store::setval(store.create_like("grid_snow_mass", store["zh"]), 0.0);
     else
