@@ -115,6 +115,9 @@ void X_divideby_Y(Fld& z, const Fld& x, const Fld& y);  // z = x / y
 void inc_X_minus_bY(Fld& x, double b, const Fld& y);  // x = x - b y
 void inc_a_times_X(double a, Fld& x);                 // x = a x
 void inc_X_divideby_Y(Fld& x, const Fld& y);          // x = x / y
+// enforce_lower_bound_kernel with the bound 0 on a single-valued 3D field: the whole columns of the owned cells, as the PSy loop
+// (`if (x < 0) x = 0`, as the kernel: a NaN or a negative zero stays)
+void clip_negative(Fld& f, int nowned);
 
 // Values of the model's fields (the port's lfric::Field) in the store's
 // layout: the cells' columns in order (a W2 field value for value).
