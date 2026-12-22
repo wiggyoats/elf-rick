@@ -787,7 +787,8 @@ assert fd in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_lbcs.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" ;;
-    ral4-lbcfile-seuk-ckpt-w3|ral4-lbcfile-seuk-ckpt-w4|ral4-lbcfile-seuk-ckpt-r3|ral4-lbcfile-seuk-ckpt-r4|ral4-seuk-ckpt-w3|ral4-seuk-ckpt-w4|ral4-seuk-ckpt-r3|ral4-seuk-ckpt-r4)
+    3dte-seuk-ckpt-w3|3dte-seuk-ckpt-r3|ral4_ens-seuk-ckpt-w3|ral4_ens-seuk-ckpt-r3|ral4-lbcfile-seuk-ckpt-w3|ral4-lbcfile-seuk-ckpt-w4|ral4-lbcfile-seuk-ckpt-r3|ral4-lbcfile-seuk-ckpt-r4|ral4-seuk-ckpt-w3|ral4-seuk-ckpt-w4|ral4-seuk-ckpt-r3|ral4-seuk-ckpt-r4)
+                   # (3dte: the HoC boundary layer's fields; ral4_ens: the seed of a run with random parameters, which a restart makes again)
                    # checkpoint and restart of the seuk_MG LAM: lam-ral4-lbcfile-seuk (LBCs from the stand-in file: no LBC field is checkpointed, a restart
                    # reads the file at the restart date) and lam-ral4-seuk (analytic LBCs: the lbc_* and boundary_* fields are checkpointed, 8 steps of 60 s).
                    # -w3 / -w4 write a checkpoint at the end of step 3 / 4 (stem restart_lam_<case>), -r3 / -r4 restart from the Fortran's file to step 8.
@@ -1397,6 +1398,46 @@ PY
       echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
 lfric_fields.nc --skip Mesh2d
 lfric_initial.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
+    gal10-dump-regrav|gal10-dump-regrav-off)   # glob-gal10-dump-ancil (make it first) in a deep atmosphere (formulation shallow .false.), with regrav_interp, as nwp_gal10_regrav-C12; -off without it
+      b=gal10-dump-ancil; d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-$b/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+      for l in spec dump lut precalc; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      ln -sfn ../glob-$b/ancil "$d/ancil"
+      $P "$d/configuration.nml" formulation.shallow=.false. initialization.regrav_interp=$([ $t = gal10-dump-regrav ] && echo .true. || echo .false.)
+      echo "glob-$b in a deep atmosphere ($t): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    gal10-dump-sd)   # glob-gal10-dump (make it first) with ancil_option 'start_dump', as aquaplanet-C12: the ozone and the sea surface temperature are fields of the
+                     # dump, which this one lacks: in a file beside it (make_standin_option_inputs.py dump_fields) under the suite's ids (iodef_idealised.xml)
+      b=gal10-dump; d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-$b/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+      for l in spec dump lut precalc; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      python3 -I "$R/scripts/make_standin_option_inputs.py" dump_fields "$d" "$d/mesh_C12.nc" "$d/dump/nwp-gal9_N320L70_C12L70.nc" || exit 1
+      $P "$d/configuration.nml" initialization.ancil_option="'start_dump'"
+      python3 -I - "$d/iodef.xml" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/iodef_idealised.xml" <<'PY'
+import re, sys
+p, suite = sys.argv[1:3]
+s, t = open(p).read(), open(suite).read()
+fields = [re.search(r'<field id="%s" [^>]*/>' % i, t).group(0) for i in ("read_tstar", "read_ozone")]
+m = re.search(r'(<file id="read_lfric_fd_dump".*?</file>)', s, re.S)
+new = ('\n      <file id="read_dump_fields" name="ancil/dump_fields/dump_fields" mode="read" output_freq="1ts" convention="UGRID" cyclic="false" enabled=".TRUE.">\n'
+       '       <field_group id="read_dump_fields_field_group" >\n' + "".join("        " + f + "\n" for f in fields) + '       </field_group>\n      </file>\n')
+open(p, "w").write(s[:m.end()] + new + s[m.end():])
+PY
+      echo "glob-$b with ancil_option 'start_dump': see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    gal10-nonuniform-np30)   # glob-gal10, 4 steps, on 30 ranks (five a panel: columns of three and two) with panel_decomposition 'auto_nonuniform', as nwp_gal10_ragged-C48_MG
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-gal10/{configuration.nml,iodef.xml,mesh_C12.nc} "$d/"; cp -P "$R/atm/glob-gal10/spec" "$d/"
+      $P "$d/configuration.nml" partitioning.panel_decomposition="'auto_nonuniform'" time.timestep_end="'4'"
+      echo "glob-gal10 with panel_decomposition 'auto_nonuniform': 4 steps, run_atm.sh glob-$t \"\" 30" > "$d/case_info.txt" ;;
+    scm-hd209458b-ckpt-w3|scm-hd209458b-ckpt-r3)   # atm/<case>: checkpoint and restart of a run with radiatively active gases from the chemistry scheme (hd209458b-C24 is run in two pieces)
+      b=$R/atm/scm-hd209458b; d=$R/atm/$t; mkdir -p "$d"; w=restart_scm_hd209458b_0000000003.nc
+      cp "$b"/{case_info.txt,configuration.nml,iodef.xml,mesh_BiP2x2-50000x50000.nc} "$d/"; cp -P "$b/spec" "$d/"
+      case $t in
+        *-w3) $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_scm_hd209458b'" io.checkpoint_write=.true. time.timestep_end="'3'"
+              echo "$w" > "$d/nc_bits_args.txt" ;;
+        *-r3) $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_scm_hd209458b'" io.checkpoint_read=.true. time.timestep_start="'4'" time.timestep_end="'8'"
+              echo "$w" > "$d/restart_in.txt" ;;
+      esac
+      echo "scm-hd209458b with checkpoint/restart at step 3: see make_glob_cases.sh. 1 rank, run_atm.sh $t (the -r case reads the -w case's checkpoint, copied in)" >> "$d/case_info.txt" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

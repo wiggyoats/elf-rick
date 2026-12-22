@@ -63,3 +63,4 @@ reference/atm/glob-gal10-dump-ancil-caero*/restart_*.nc
 reference/atm/glob-gal10-dump-ancil-nodust-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-dump-fields-ckpt-*/restart_*.nc
 reference/atm/lam-ral4-dump-*/dump/
+reference/atm/scm-hd209458b-ckpt-*/restart_*.nc

@@ -302,18 +302,15 @@ class Rules:
         c = self.c
         if self.init == "fd_start_dump" and not self.physics:
             yield "init_option 'fd_start_dump' without physics"
-        if self.init in ("fd_start_dump", "checkpoint_dump") and self.physics and self.ancil not in ("none", "fixed", "updating"):
+        if self.init in ("fd_start_dump", "checkpoint_dump") and self.physics and self.ancil not in (
+                "none", "fixed", "updating") + (("start_dump",) if self.init == "fd_start_dump" else ()):
             yield "ancil_option '%s'" % self.ancil
         if self.init == "checkpoint_dump" and c.num("time", "timestep_start", 1) != 1 and not c.on("io", "checkpoint_read"):
             yield "checkpoint_dump from a later step"
         if self.init == "fd_start_dump":
-            if c.on("initialization", "regrav_interp"):
-                yield "regrav_interp"
             method = c.s("initialization", "init_exner_method")
             if method not in ("hydrostatic", "dump"):
                 yield "init_exner_method"
-            if method == "hydrostatic" and not c.on("formulation", "shallow"):
-                yield "hydrostatic balance of a deep atmosphere"
             if not c.on("io", "use_xios_io"):
                 yield "a start dump without XIOS"
         orog = c.s("orography", "orog_init_option", "none")
@@ -324,8 +321,8 @@ class Rules:
                 yield "orography from a file with this orography_order or coord_order"
             if not self.spherical or c.s("finite_element", "coord_system") != "native":
                 yield "orography from a file on this mesh"
-            if c.on("formulation", "l_multigrid") and (c.on("orography", "w0_multigrid_mapping") or c.on("base_mesh", "prepartitioned")):
-                yield "orography from a file with a multigrid chain and w0_multigrid_mapping or a partitioned mesh"
+            if c.on("formulation", "l_multigrid") and c.on("orography", "w0_multigrid_mapping"):
+                yield "orography from a file with a multigrid chain and w0_multigrid_mapping"
         if orog == "analytic" and c.s("orography", "profile") not in ("dcmip200", "bell", "schar", "agnesi"):
             yield "orography profile"
 
@@ -373,7 +370,7 @@ class Rules:
             if c.s(g, k) not in allowed:
                 yield k
         decomposition = self.task.get("panel_decomp") or c.s("partitioning", "panel_decomposition", "auto")
-        if decomposition not in ("auto", "row"):
+        if decomposition not in ("auto", "row", "auto_nonuniform"):
             yield "panel_decomposition '%s'" % decomposition
         if c.s("time", "calendar", "timestep") != "timestep":
             yield "calendar"
@@ -545,20 +542,14 @@ class Rules:
             return
         if self.um["stochastic_physics"]:
             g = "stochastic_physics"
-            if c.on(g, "use_random_parameters"):
-                yield "a checkpoint with random parameters"
-            elif not c.on(g, "use_spt") and not c.on(g, "use_skeb") and c.s(g, "blpert_type", "off") == "off":
+            if not c.on(g, "use_random_parameters") and not c.on(g, "use_spt") and not c.on(g, "use_skeb") and c.s(g, "blpert_type", "off") == "off":
                 yield "a checkpoint of the random seed alone"
-        if c.s("blayer", "bl_scheme", "Kprof") == "HoC":
-            yield "a checkpoint of the HoC boundary layer"
         if c.on("jules_surface", "l_urban2t"):
             yield "a checkpoint with l_urban2t"
         if self.chem == "offline_ox" and not (self.um["aerosol"] and self.glomap == "ukca"):
             yield "a checkpoint of offline oxidants without glomap_mode 'ukca'"
-        for g in "ch4 co co2 hcn he n2 o2 cs k li na rb tio vo h2 nh3 n2o so2 h2o o3".split():
-            opt = c.s("radiative_gases", g + "_rad_opt", "off")
-            if (opt == "ancil" and g != "o3") or (opt == "prognostic" and (g != "h2o" or not self.moist)):
-                yield "a checkpoint of the gas " + g
+        if c.s("radiative_gases", "o3_rad_opt", "off") == "prognostic":
+            yield "a checkpoint of the prognostic ozone"
 
     # --- the XIOS layer ---
     def io(self):
@@ -613,7 +604,6 @@ SITES = [
         (r"l_urban2t|emissions|coarse_orography", "ancillaries"),
         (r"needs XIOS", "start"),
         (r"orography from|an orography mesh|w0_multigrid|orography on a stretched", "start"),
-        (r"partitioned mesh", "start"),
     ]),
     ("ancil_fill.cpp", [
         (r"population frequency|several values|XIOS domain|only readable|ndata_first ordering|between meshes|not allocated|differ from the tiles|does not match", "internal"),
@@ -673,7 +663,7 @@ SITES = [
     ("si_operators.cpp", [
         (r"native coordinates|lowest order only", "option:coord_system 'xyz' or higher order"), (r"order too high", "size"), (r"", "solver")]),
     ("smagorinsky.cpp", [(r"needs the shifted", "internal"), (r"", "smagorinsky")]),
-    ("start_dump.cpp", [(r"shallow", "start"), (r"needs XIOS", "start"), (r"", "input")]),
+    ("start_dump.cpp", [(r"needs XIOS", "start"), (r"", "input")]),
     ("stochastic_physics.cpp", [
         (r"l_urban2t|rp_cycle|droplet_tpr|must be 'fd'|blpert_type", "stochastic"),
         (r"cannot read|needs three|is short|must be above|unset in the Fortran|not a coarser mesh|divisible|outside the domain", "input"),

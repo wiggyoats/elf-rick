@@ -658,6 +658,18 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_ckpt_r2_mpi6|atm/glob-gal10-dump-ancil-nodust-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_ckpt_r3_mpi6|atm/glob-gal10-dump-ancil-nodust-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_aero_out_mpi6|atm/glob-gal10-dump-ancil-nodust-aero-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # a deep atmosphere from the start dump, without and with regrav_interp; ancil_option 'start_dump'; panels shared unevenly by 30 ranks
+      "gungho_model|atm_glob_gal10_dump_regrav_off|atm/glob-gal10-dump-regrav-off|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_regrav|atm/glob-gal10-dump-regrav|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_sd|atm/glob-gal10-dump-sd|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nonuniform_np30|atm/glob-gal10-nonuniform-np30|30|1|--program-name=lfric_atm --reference-order"
+      # checkpoints of the HoC boundary layer, of a run with random parameters and of the radiatively active gases, and the restarts from them
+      "gungho_model|atm_lam_3dte_seuk_ckpt_w3|atm/lam-3dte-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_3dte_seuk_ckpt_r3|atm/lam-3dte-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_ens_seuk_ckpt_w3|atm/lam-ral4_ens-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_ens_seuk_ckpt_r3|atm/lam-ral4_ens-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_scm_hd209458b_ckpt_w3|atm/scm-hd209458b-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_scm_hd209458b_ckpt_r3|atm/scm-hd209458b-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
       # a single column with its diagnostics (the planar mesh in XIOS): one rank, and one a column
       "gungho_model|atm_scm_gal10_bomex_out|atm/scm-gal10_bomex-out|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_scm_gal10_bomex_out_mpi4|atm/scm-gal10_bomex-out-mpi4|4|1|--program-name=lfric_atm --reference-order"

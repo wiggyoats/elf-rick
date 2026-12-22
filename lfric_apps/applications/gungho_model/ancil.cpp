@@ -308,10 +308,9 @@ std::vector<SurfaceAltitude> map_surface_altitude_to_chain(Model& model, const S
   if (nml.get_logical("formulation", "use_multires_coupling", false) &&
       nml.get_string("multires_coupling", "orography_mesh_name", model.config.base_mesh.prime_mesh_name) != model.config.base_mesh.prime_mesh_name)
     throw std::runtime_error("gungho_model port: an orography mesh other than the prime mesh is not ported");
-  if (model.config.base_mesh.prepartitioned)
-    throw std::runtime_error("gungho_model port: orography from the ancillary with a multigrid chain is not ported for partitioned mesh files");
   int ncid = 0;
-  const std::string mesh_file = model.config.base_mesh.file_prefix + ".nc";
+  // (a mesh partitioned beforehand: each rank's own file holds the same maps)
+  const std::string mesh_file = model.config.base_mesh.prepartitioned ? partitioned_mesh_file(model.config) : model.config.base_mesh.file_prefix + ".nc";
   if (nc_open(mesh_file.c_str(), NC_NOWRITE, &ncid) != NC_NOERR) throw std::runtime_error("cannot open " + mesh_file);
   const auto mesh = [&](const std::size_t i) -> const Mesh& { return i == 0 ? *model.meshes.prime : *model.coarse_levels[i - 1]->meshes.prime; };
   const auto has_map = [&](const std::string& from, const std::string& to) {  // query_mesh_map

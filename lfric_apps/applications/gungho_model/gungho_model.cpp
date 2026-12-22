@@ -836,8 +836,10 @@ Settings Settings::from_file(const std::string& path) {
     throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
   if (init_option == "fd_start_dump" || (init_option == "checkpoint_dump" && use_physics)) {
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
-    if (ancil != "none" && ancil != "fixed" && ancil != "updating")
-      throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
+    // (with a checkpoint dump the Fortran has no fields of a start dump to take them from)
+    s.ancil.from_start_dump = ancil == "start_dump" && init_option == "fd_start_dump";
+    if (ancil != "none" && ancil != "fixed" && ancil != "updating" && !s.ancil.from_start_dump)
+      throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported with this start");
     if (ancil == "fixed" || ancil == "updating") {
       Settings::Ancil& a = s.ancil;
       a.on = true;
