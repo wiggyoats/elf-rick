@@ -68,11 +68,9 @@ void refuse_ignored_options(const NamelistFile& nml) {
   const std::string init_option = str("initialization", "init_option", "analytic");
   // (the Fortran stops too)
   if (init_option == "fe_start_dump") refuse("init_option='fe_start_dump'");
-  // (gungho_init_fields: the state from a checkpoint; the port would start from the analytic one)
-  if (init_option == "checkpoint_dump") refuse("init_option='checkpoint_dump'");
-  // the ancillaries are read with a start dump only
+  // the ancillaries of 'fixed' and 'updating' are read with a start dump or a checkpoint dump only
   const std::string ancil = str("initialization", "ancil_option", "none");
-  if (use_physics && init_option == "analytic" && ancil != "none")
+  if (use_physics && init_option == "analytic" && ancil != "none" && ancil != "idealised")
     refuse("ancil_option='" + ancil + "' with init_option='analytic'");
 
   // init_altitude: smoothing of the ancillary's surface altitude
@@ -104,9 +102,6 @@ void refuse_ignored_options(const NamelistFile& nml) {
     refuse("llcs_first_outer");
   // surf_hyd (point rather than grid-box precipitation: ported, but the option is not read into jules_surface_mod)
   if (on("jules_surface", "l_point_data") && str("section_choice", "surface", "none") == "jules") refuse("l_point_data");
-  // surf_temp_forcing_alg (slow physics; the Fortran calls it with l_planet_grey_surface only)
-  if (on("radiation", "l_planet_grey_surface") && str("specified_surface", "surf_temp_forcing", "none") == "int_flux")
-    refuse("surf_temp_forcing='int_flux'");
 }
 
 }  // namespace
@@ -658,9 +653,11 @@ Settings Settings::from_file(const std::string& path) {
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
   s.smp_init_wind = nml.get_logical("initial_wind", "smp_init_wind", false);
-  if (nml.get_string("initialization", "init_option", "analytic") == "fd_start_dump") {
-    if (!nml.get_logical("formulation", "use_physics", false))
-      throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+  const std::string init_option = nml.get_string("initialization", "init_option", "analytic");
+  const bool use_physics = nml.get_logical("formulation", "use_physics", false);
+  if (init_option == "fd_start_dump" && !use_physics)
+    throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+  if (init_option == "fd_start_dump" || (init_option == "checkpoint_dump" && use_physics)) {
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
     if (ancil != "none" && ancil != "fixed" && ancil != "updating")
       throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
@@ -674,7 +671,7 @@ Settings Settings::from_file(const std::string& path) {
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
                               "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
                               "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",
-                              "surface_frac_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
+                              "surface_frac_ancil_path", "snow_analysis_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
                               "emiss_bc_fossil_ancil_path", "emiss_bc_biomass_hi_ancil_path", "emiss_bc_biomass_lo_ancil_path",
                               "emiss_dms_land_ancil_path", "emiss_monoterp_ancil_path", "emiss_om_biofuel_ancil_path",
                               "emiss_om_fossil_ancil_path", "emiss_om_biomass_hi_ancil_path", "emiss_om_biomass_lo_ancil_path",
@@ -689,6 +686,26 @@ Settings Settings::from_file(const std::string& path) {
                               "easy_asymmetry_lw_ancil_path", "easy_absorption_lw_ancil_path", "easy_extinction_lw_ancil_path"})
         a.path[key] = nml.get_string("files", key, "");
     }
+  }
+  if (init_option == "analytic" && use_physics && nml.get_string("initialization", "ancil_option", "none") == "idealised") {
+    s.ancil.idealised = true;
+    s.ancil.directory = nml.get_string("files", "ancil_directory", "");
+    s.ancil.path["gas_mmr_ancil_path"] = nml.get_string("files", "gas_mmr_ancil_path", "");
+  }
+  if (ancil::int_flux_from_file(nml)) {
+    s.ancil.directory = nml.get_string("files", "ancil_directory", "");
+    s.ancil.path["internal_flux_ancil_path"] = nml.get_string("files", "internal_flux_ancil_path", "");
+  }
+  if (init_option == "checkpoint_dump") {
+    // init_gungho_files: the dump is a checkpoint file. (The Fortran reads it at any first step, but fills the time-varying
+    // ancillaries at step 1 only)
+    if (nml.get_int("time", "timestep_start") != 1 && !nml.get_logical("io", "checkpoint_read", false))
+      throw std::runtime_error("gungho_model port: init_option 'checkpoint_dump' is ported for runs that start at step 1");
+    s.checkpoint_dump.on = true;
+    s.checkpoint_dump.path =
+        nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename");
+  }
+  if (init_option == "fd_start_dump") {
     if (nml.get_logical("initialization", "read_w2h_wind", false))
       throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
     if (nml.get_logical("initialization", "regrav_interp", false))
@@ -1788,7 +1805,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
-  const bool restart = model.config.io.checkpoint_read;
+  const bool restart = starts_from_checkpoint(model);  // (a restart, or init_option 'checkpoint_dump')
   if (restart) {
     // gungho_init_fields' checkpoint branch (the physics fields follow with initialise_physics)
     read_checkpoint_prognostics(model);

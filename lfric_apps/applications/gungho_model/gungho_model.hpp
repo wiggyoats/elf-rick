@@ -164,6 +164,12 @@ struct Settings {
     int eos_height = 0;
     bool sort_theta = false;
   } start_dump;
+  // init_option 'checkpoint_dump': the initial state read from a checkpoint file (of another run) in the start dump's place,
+  // <start_dump_directory>/<start_dump_filename>; a new run otherwise (checkpoint_read is a restart)
+  struct CheckpointDump {
+    bool on = false;
+    std::string path;  // (without the .nc)
+  } checkpoint_dump;
   // ancil_option 'fixed' or 'updating' (ancil.cpp): the ancillary files are read at start-up (and with 'updating' again as the clock runs); their directory and the
   // paths of the &files namelist (relative to it, without the .nc)
   struct Ancil {
@@ -172,6 +178,7 @@ struct Settings {
     std::string directory;
     std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory
     std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
+    bool idealised = false;  // ancil_option 'idealised' (`on` is false): the radiatively active gases, and the internal flux
   } ancil;
   struct Dcmip200 {
     r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;

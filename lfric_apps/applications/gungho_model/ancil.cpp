@@ -30,6 +30,9 @@ void check(const int status, const std::string& what) {
 std::string file_path(const Settings& s, const std::string& key) {
   const auto it = s.ancil.path.find(key);
   if (it == s.ancil.path.end() || it->second.empty()) throw std::runtime_error("ancillary: no path for " + key);
+  // (gungho_setup_io takes these three as they are when they are absolute)
+  if (it->second[0] == '/' && (key == "sst_ancil_path" || key == "sea_ice_ancil_path" || key == "snow_analysis_ancil_path"))
+    return it->second + ".nc";
   return ((key.rfind("easy_", 0) == 0 || key == "cloud_drop_no_conc_ancil_path") ? s.ancil.easy_directory : s.ancil.directory) + "/" + it->second + ".nc";
 }
 
@@ -40,6 +43,11 @@ std::string file_stem(const Settings& s, const std::string& key) {
   return p.substr(0, p.size() - 3);
 }
 }  // namespace
+
+bool int_flux_from_file(const NamelistFile& nml) {
+  return nml.get_string("specified_surface", "surf_temp_forcing", "none") == "int_flux" &&
+         nml.get_string("specified_surface", "internal_flux_method", "uniform") == "non_uniform";
+}
 
 void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vector<io::XiosSetup::ReadFile>& files) {
   const Settings& s = model.settings;
@@ -63,7 +71,7 @@ void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vect
     // the time-varying ones, on a new run or when updating
     if (s.ancil.updating || !model.config.io.checkpoint_read) {
       if (nml.get_string("initialization", "snow_source", "start_dump") == "surf")
-        throw std::runtime_error("ancillaries: snow_source surf is not ported");
+        add("snow_analysis_ancil", "snow_analysis_ancil_path");
       if (nml.get_string("initialization", "sst_source", "ancillary") != "start_dump") add("sst_ancil", "sst_ancil_path");
       if (nml.get_string("initialization", "sea_ice_source", "ancillary") != "start_dump") add("sea_ice_ancil", "sea_ice_ancil_path");
       add("plant_func_ancil", "plant_func_ancil_path");
@@ -82,6 +90,9 @@ void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vect
       }
     }
   }
+  // the gases of ancil_option 'idealised', and the internal flux
+  if (s.ancil.idealised) add("gas_mmr_ancil", "gas_mmr_ancil_path");
+  if (int_flux_from_file(nml)) add("int_flux_ancil", "internal_flux_ancil_path");
   // the chemistry emissions
   if ((chem_scheme == "strattrop" || chem_scheme == "strat_test") && s.ancil.updating)
     for (const char* e : {"c2h6", "c3h8", "c5h8", "ch4", "co", "hcho", "me2co", "mecho", "nh3", "no", "meoh", "no_aircrft"})
