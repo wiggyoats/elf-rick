@@ -8102,3 +8102,21 @@ for c in w3 r3; do bash make_glob_cases.sh scm-hd209458b-ckpt-$c && bash run_atm
 cd ../.. && cmake --preset release
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'dump_fields|dump_seuk|dump_2T|regrav|dump_sd|nonuniform|ckpt|bomex_out|fields_out'
 ```
+
+## 2026-12-22 - Integration rehearsal, third round: start-dump-options (branch integration-next)
+
+NOT BUILT, NOT TESTED. start-dump-options (2407766c, which has aerosol-gaps and suite-options-3 in it) is merged on 6b02bccf, with the same checks as before, and `diagnostic_audit.py --cases`
+(401 cases, none refused) and `suite_status.py --check` (350 cases, none refused).
+
+- **Refusals:** its own merge of the two branches had none of those that the second round removed. The HoC scheme's checkpoint fields are ported there, so that refusal is gone. `w0_multigrid_mapping`
+  is refused for the nudging and the aerosol mesh, now with orography from the start dump too.
+- **This file:** git's union merge scrambled an entry this time, and had damaged two in the second round (a part of `conv_gr`'s stood in the middle of another entry; the end of a code block was lost). The check
+  of single lines did not show it. Entries are now merged and compared whole; the two are repaired.
+- **From the review of the branch:** with `ancil_option='start_dump'` the port ran `process_soil` at the start and the Fortran does not (fixed); the regional stand-in dump had no wind along y (fixed, before any
+  reference was made from it; the global case takes the dump's own wind, 5.7 m/s along y on average); `suite_status.py` took a new refusal in silence in 26 of 33 files (now an error); SUITE_STATUS.md says which tasks its 26 are.
+- **Tests on more than 10 processes:** the 30-rank case is the first. Its logs are called PET00, which `run_regression.cmake` did not know; `run_atm.sh` now asks Open MPI for more processes than cores;
+  the case has no test in a CUDA build.
+
+Syntax-checked: every changed .cpp of `gungho_model`, `xios_output.cpp`, `coordinates.cpp`, `global_mesh.cpp`, `config.cpp`, `test_partition.cpp`.
+
+To verify: `verify/PLAN.md`, beside the worktrees.
