@@ -43,8 +43,9 @@ double weighted_ave(const Fld& data, const Fld* weight, const int start_ind, con
 }  // namespace
 
 void AtmPhysics::optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, const bool needed) {
-  const bool writing = model_.output && nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false);
-  const bool wanted = writing && (needed || sampled(id));
+  const bool taken = sampled(id);
+  const bool wanted = writes_diagnostics_ && model_.output && (needed || taken);
+  if (!wanted && store.has(name) && store[name].empty) return;
   const bool space = like == "2d" || like == "w3" || like == "wtheta";
   const Fld* const shape = space ? nullptr : &store[like];
   Fld f;

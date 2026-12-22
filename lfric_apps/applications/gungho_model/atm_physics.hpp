@@ -160,6 +160,20 @@ class AtmPhysics {
   // init_diagnostic_field of an optional output of a kernel: the store's field `name`, zero and on `like` ("2d", "w3", "wtheta", or a field of the store) when a file takes the
   // diagnostic at this step (or another one `needs` it), else empty, which the kernel takes as not wanted
   void optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, bool needed = false);
+  // The optional diagnostics of one call site: `make` calls optional_diagnostic for each. On the first step always, which leaves the empty fields; from then
+  // on only if some output file takes one of the diagnostics it asked about (sampled), at whatever step: that does not change during a run.
+  struct OptionalSite { bool made = false, asked = false; };
+  template <class Make>
+  void optional_diagnostics(OptionalSite& site, Make&& make) {
+    if (site.made && !(site.asked && writes_diagnostics_)) return;
+    optional_site_ = &site;
+    make();
+    optional_site_ = nullptr;
+    site.made = true;
+  }
+  OptionalSite optional_rad_, optional_mphys_, optional_jules_exp_, optional_bl_exp_, optional_drag_, optional_conv_, optional_soil_, optional_jules_imp_;
+  OptionalSite* optional_site_ = nullptr;  // the site whose diagnostics are being made
+  bool writes_diagnostics_ = false;        // write_diag and use_xios_io
   atm::Fld blank(const std::string& shape) const;
   void convection_diagnostics(bool comorph);
   std::pair<lfric::Field, lfric::Field> winds_of_the_surface(const std::string& w2_field);
