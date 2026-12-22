@@ -30,6 +30,7 @@ PATCHES = [(UM + "/" + f, '  const std::string routinename = "%s";\n' % n, "")
 ]
 
 if __name__ == "__main__":
-    # words: 10 arrays over the levels and 4 fluxes in the kernel, 8 + 9 in gw_ussp and 10 of floats, 1 of floats in the core: 37
-    generate("gen_spectral_gwd_device.py", KERNEL, "spectral_gwd_code", FILES, OUT, "gdev", {}, PATCHES, words=44,
+    # words: 10 arrays over the levels and 4 fluxes in the kernel, 8 + 9 in gw_ussp and 10 of floats, 1 of floats in the core: 42 (a
+    # float takes a word too); the core's short arrays, 56 words, fit in the 64 that column_words adds
+    generate("gen_spectral_gwd_device.py", KERNEL, "spectral_gwd_code", FILES, OUT, "gdev", {}, PATCHES, words=46,
              types=("atm_fields_bounds_mod::array_dims",), constants=(("bool", "ussp_heating"),), capacity=256)

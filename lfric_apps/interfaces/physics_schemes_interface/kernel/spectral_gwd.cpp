@@ -185,25 +185,7 @@ bool run_device(kcap::Record& r) {
 
   gdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), ussp_heating);
   const std::size_t words = gdev::column_words(f.nlayers);
-  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
-  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
-  static devarena::DeviceBuffer arena_buffer;
-  void* arena = arena_buffer.get(devarena::interleaved_bytes(std::min(chunk, columns), words));
-  int last = 0;
-  for (int first = 0; first < columns; first += chunk) {
-    f.first = first;
-    last = std::min(chunk, columns - first);
-    devarena::column_launch_interleaved(f, last, arena, words);
-  }
-  timing.mark(DeviceTiming::launch, false);
-  timing.mark(DeviceTiming::kernel, true);
-  if (std::getenv("LFRIC_MDEV_PEAK"))
-    std::fprintf(stderr, "spectral_gwd device: arena peak %zu of %zu words, %d columns\n",
-                 devarena::interleaved_peak(arena, last, words), words, columns);
-  arrays.copy_back();
-  devphys::wait();
-  timing.mark(DeviceTiming::copy_back, false);
-  timing.stop();
+  devrun::launch_columns("spectral_gwd", f, arrays, timing, columns, words);
   return true;
 }
 #endif  // KOKKOS_ENABLE_CUDA

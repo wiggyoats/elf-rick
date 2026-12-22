@@ -1223,25 +1223,7 @@ bool run_device(kcap::Record& r) {
 
   sdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), z0h_z0m, radiation_config_mod::topography == "horizon");
   const std::size_t words = jules_exp_words();
-  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
-  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
-  static devarena::DeviceBuffer arena_buffer;
-  void* arena = arena_buffer.get(devarena::interleaved_bytes(std::min(chunk, int(ncells)), words));
-  int last = 0;
-  for (int first = 0; first < ncells; first += chunk) {
-    f.first = first;
-    last = std::min(chunk, ncells - first);
-    devarena::column_launch_interleaved(f, last, arena, words);
-  }
-  timing.mark(DeviceTiming::launch, false);
-  timing.mark(DeviceTiming::kernel, true);
-  if (std::getenv("LFRIC_MDEV_PEAK"))
-    std::fprintf(stderr, "jules_exp device: arena peak %zu of %zu words, %d columns\n",
-                 devarena::interleaved_peak(arena, last, words), words, int(ncells));
-  arrays.copy_back();
-  devphys::wait();
-  timing.mark(DeviceTiming::copy_back, false);
-  timing.stop();
+  devrun::launch_columns("jules_exp", f, arrays, timing, ncells, words);
   return true;
 }
 #endif  // KOKKOS_ENABLE_CUDA

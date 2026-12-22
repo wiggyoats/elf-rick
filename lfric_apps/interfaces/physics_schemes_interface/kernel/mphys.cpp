@@ -454,17 +454,18 @@ bool run_device(kcap::Record& r, const bool constants_due) {
   const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
   static devarena::DeviceBuffer arena_buffer;
   void* arena = arena_buffer.get(devarena::interleaved_bytes(std::min(chunk, int(seg_len)), words));
-  int last = 0;
+  const bool want_peak = std::getenv("LFRIC_MDEV_PEAK") != nullptr;  // (it waits for each chunk)
+  std::size_t peak = 0;
   for (int first = 0; first < seg_len; first += chunk) {
     f.first = first;
-    last = std::min(chunk, seg_len - first);
-    devarena::column_launch_interleaved(f, last, arena, words);
+    const int columns = std::min(chunk, seg_len - first);
+    devarena::column_launch_interleaved(f, columns, arena, words);
+    if (want_peak) peak = std::max(peak, devarena::interleaved_peak(arena, columns, words));
   }
   timing.mark(DeviceTiming::launch, false);
   timing.mark(DeviceTiming::kernel, true);
-  if (std::getenv("LFRIC_MDEV_PEAK"))  // the highest arena use of any column of the last launch (to check column_words)
-    std::fprintf(stderr, "mphys device: arena peak %zu of %zu words, %d columns\n",
-                 devarena::interleaved_peak(arena, last, words), words, int(seg_len));
+  if (want_peak)  // the highest arena use of any column (to check column_words)
+    std::fprintf(stderr, "mphys device: arena peak %zu of %zu words, %d columns\n", peak, words, int(seg_len));
 
   arrays.copy_back();
   devphys::wait();
