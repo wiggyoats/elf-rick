@@ -127,6 +127,9 @@ void initialise_io(Model& model) {
     s.read_files.push_back({"lbc", model.settings.lam.lbc_directory + "/" + model.settings.lam.lbc_filename, -999, "", false});
   // the nudging file (theta and wind forcing nudging), on the nudging mesh's domains with coarse nudging
   if (model.nudging_level) s.extra_meshes.push_back({model.settings.nudging.mesh_name, &model.nudging_level->meshes, &model.nudging_level->coordinates});
+  // (the aerosol mesh's domains: its ancillaries and checkpoint fields)
+  if (model.aerosol_level && !(model.nudging_level && model.settings.nudging.mesh_name == model.settings.aerosol_mesh.mesh_name))
+    s.extra_meshes.push_back({model.settings.aerosol_mesh.mesh_name, &model.aerosol_level->meshes, &model.aerosol_level->coordinates});
   if (model.settings.nudging.on)
     s.read_files.push_back({"nudging", model.settings.nudging.directory + "/" + model.settings.nudging.filename, -999, "", false});
   // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no

@@ -13,6 +13,7 @@
 
 #include "applications/gungho_model/ancil.hpp"
 #include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/coarse_aerosol.hpp"
 #include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
@@ -72,6 +73,10 @@ class AtmPhysics {
   void sum_fluxes(const lfric::Field& accumulated_fluxes);
 
   atm::Store store;
+  // The fields and maps of the aerosol mesh (coarse_rad_aerosol, coarse ancillaries), or null
+  CoarseAerosol* coarse_aerosol() const { return coarse_aerosol_.get(); }
+  // The store that holds a field of the prognostic collections: the aerosol mesh's for the fields made on it, else `store`
+  atm::Store& store_holding(const std::string& name) { return coarse_aerosol_ && coarse_aerosol_->holds(name) ? coarse_aerosol_->store : store; }
 
   // sync_multidata_field_dimensions and sync_time_dimensions: the XIOS axis sizes and zoom axes lfric_atm sets
   // before the I/O context closes.
@@ -117,12 +122,14 @@ class AtmPhysics {
   const lfric::Field* u_n_ = nullptr;
   std::shared_ptr<struct StphState> stph_;
   std::shared_ptr<ancil::Updater> ancil_updater_;
+  std::shared_ptr<CoarseAerosol> coarse_aerosol_;
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();
   void rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this);
   void illuminate_alg();
   void radaer_alg();
+  void coarse_slow_aerosol();  // slow_physics' aerosol calls with coarse_rad_aerosol
   void easyaerosol_alg();
   // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
   // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)

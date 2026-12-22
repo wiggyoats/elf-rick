@@ -46,6 +46,8 @@ struct AxisField {
   // the field has several values per dof and levels, ndata-first (the easy aerosol bands): the variable's dimensions are
   // (ndata, time, levels, cells) and a cell's values k * ndata + i
   bool ndata_first = false;
+  // the file is on the aerosol mesh (coarse_ozone_ancil, coarse_aerosol_ancil): coarse_aerosol.hpp
+  bool aerosol_mesh = false;
   // Read through XIOS (read_field_time_var): the window's records of the owned cells, [(slot * ncells + cell) * nk + k],
   // k the cell's value index in the field (level, data value, or level * ndata + data value)
   std::vector<double> window_values;
