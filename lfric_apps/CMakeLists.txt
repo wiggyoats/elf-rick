@@ -71,6 +71,8 @@ add_executable(gungho_model
   applications/gungho_model/aerosol_diags.cpp
   applications/gungho_model/made_diags.cpp
   applications/gungho_model/pmsl.cpp
+  applications/gungho_model/plev_diags.cpp
+  applications/gungho_model/vorticity_diags.cpp
   applications/gungho_model/diagnostic_requests.cpp
   applications/gungho_model/stochastic_physics.cpp
   applications/gungho_model/start_dump.cpp

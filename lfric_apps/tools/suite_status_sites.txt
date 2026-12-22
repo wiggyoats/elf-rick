@@ -171,3 +171,5 @@ xios_output.cpp | io: no XIOS field ' ... ' to read
 xios_output.cpp | io: output of this function space is not ported
 xios_output.cpp | io: the coordinates of ... :
 xios_output.cpp | non-positive frequency for file
+xios_output.cpp | XIOS: the XML has no axis
+xios_output.cpp | XIOS: the axis ... has no values

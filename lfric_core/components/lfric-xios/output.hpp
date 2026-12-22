@@ -51,6 +51,7 @@ class Output {
   virtual bool field_valid(const std::string& id) = 0;
   virtual int domain_ni(const std::string& id) = 0;
   virtual int axis_n_glo(const std::string& id) = 0;
+  virtual std::vector<double> axis_values(const std::string& id) = 0;  // get_axis_dimension and get_axis_values (lfric_xios_diag_mod)
   virtual std::string field_axis_ref(const std::string& id) = 0;
 
   // A file read in an XIOS context of its own, as iau_multifile_io does: the context `context_id` is initialised (a step

@@ -108,6 +108,39 @@ inline double wet_bulb_temperature(const double t, const double q, const double 
   return tw;
 }
 
+// thetaw with l_potential .true.: the wet-bulb temperature taken along its saturated adiabat to 1000 hPa, in five steps of a fourth-order Runge-Kutta scheme.
+inline double wet_bulb_potential_temperature(const double t, const double q, const double pressure) {
+  constexpr double l_coeff = 2.34e3, cp_v = 1850.0, cp_d = 1005.0, m_v = 0.01801, m_d = 0.02896, rstar = 8.314, r_d = rstar / m_d, r_v = rstar / m_v,
+                   p_1000mb = 1.0e5;
+  constexpr int loop_rk = 5;
+  const double cp_moist = (1.0 - q) * cp_d + q * cp_v;
+  double tw = wet_bulb_temperature(t, q, pressure), p = pressure;
+  const double delta_p = (p_1000mb - pressure) / loop_rk;
+  const auto slope = [&]() {  // dT/dp along the saturated adiabat
+    double qs;
+    qsat(&qs, &tw, &p, 1);
+    const double lh = water_constants_mod::lc - l_coeff * (tw - conversions_mod::zerodegc);
+    return (lh * qs + r_d * tw) / (p * (cp_moist + lh * lh * qs / (r_v * tw * tw)));
+  };
+  for (int loop = 1; loop <= loop_rk; ++loop) {
+    const double tw_0 = tw;
+    const double a1 = delta_p * slope();
+    p = p + delta_p * 0.5;
+    tw = tw_0 + a1 * 0.5;
+    double tw_1 = tw_0 + a1 / 6.0;
+    const double a2 = delta_p * slope();
+    tw = tw_0 + a2 * 0.5;
+    tw_1 = tw_1 + a2 / 3.0;
+    const double a3 = delta_p * slope();
+    p = p + delta_p * 0.5;
+    tw = tw_0 + a3;
+    tw_1 = tw_1 + a3 / 3.0;
+    const double a4 = delta_p * slope();
+    tw = tw_1 + a4 / 6.0;
+  }
+  return tw;
+}
+
 // freeze_lev_code: the height of the wet-bulb freezing level. `freeze_lev` is left alone when the whole column is warmer.
 inline void freeze_level(const int nlayers, const double* theta, const double* mv, const double* total_mass, const double* exner, const double* height,
                          const double p_zero, const double kappa, double& freeze_lev) {

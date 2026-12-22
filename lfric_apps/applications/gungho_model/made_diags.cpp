@@ -225,6 +225,8 @@ void AtmPhysics::write_made_fields(const std::string& site) {
   } else if (site == "derived") {
     column_diagnostics();
     mean_sea_level_pressure();
+    pressure_level_diagnostics();
+    vorticity_and_divergence_diagnostics();
     column_totals();
     const PhysicsFields& p = *model_.physics;
     if (diagnostic_requested("w_in_w3")) model_.output->write("w_in_w3", p.w_in_w3);
@@ -235,6 +237,27 @@ void AtmPhysics::write_made_fields(const std::string& site) {
       write_diagnostic("processed__wbig", f, store);
     }
   }
+}
+
+// rh_diag_alg's relative humidity [%] on the model levels, with respect to water, or to ice below freezing
+Fld AtmPhysics::relative_humidity(const bool water_only) {
+  namespace pc = lfric::physics::planet_constants_mod;
+  Fld theta = blank("wtheta"), rh = blank("wtheta");
+  atm::import_field(theta, model_.theta, store.ncells);
+  atm::import_field(rh, model_.mr[imr_v], store.ncells);
+  const Fld& exner = store["exner_in_wth"];
+  for (int c = 0; c < store.nowned; ++c)
+    for (int k = 0; k <= store.nlayers; ++k) {
+      const std::size_t i = base(theta, c) + static_cast<std::size_t>(k);
+      const double pressure = pc::p_zero * std::pow(exner.r[i], pc::recip_kappa), temperature = theta.r[i] * exner.r[i];
+      double msat;
+      if (water_only)
+        lfric::physics::qsat_wat_mix(&msat, &temperature, &pressure, 1);
+      else
+        lfric::physics::qsat_mix(&msat, &temperature, &pressure, 1);
+      rh.r[i] = 100.0 * (rh.r[i] / msat);
+    }
+  return rh;
 }
 
 // rh_diag_alg (on the model levels), freeze_lev_alg, tropopause_diags_alg, zenith_delay_alg and height_lev_diags_alg, on the fields of the end of the step
@@ -263,23 +286,8 @@ void AtmPhysics::column_diagnostics() {
   const auto z_w3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model_.height_w3.data());
   const double g_over_r = pc::g / pc::r;
 
-  const std::pair<const char*, bool> humidities[] = {{"processed__rh_water", true}, {"processed__rh_ice", false}};
-  for (const auto& [id, water_only] : humidities) {
-    if (!wanted(id)) continue;
-    Fld rh = mv;
-    for (int c = 0; c < store.nowned; ++c)
-      for (int k = 0; k <= nl; ++k) {
-        const std::size_t i = base(theta, c) + static_cast<std::size_t>(k);
-        const double pressure = pc::p_zero * std::pow(exner.r[i], pc::recip_kappa), temperature = theta.r[i] * exner.r[i];
-        double msat;
-        if (water_only)
-          ph::qsat_wat_mix(&msat, &temperature, &pressure, 1);
-        else
-          ph::qsat_mix(&msat, &temperature, &pressure, 1);
-        rh.r[i] = 100.0 * (mv.r[i] / msat);
-      }
-    write_diagnostic(id, rh, store);
-  }
+  if (rh_water) write_diagnostic("processed__rh_water", relative_humidity(true), store);
+  if (rh_ice) write_diagnostic("processed__rh_ice", relative_humidity(false), store);
 
   const auto twod = [&]() { return blank("2d"); };
   Fld freeze_lev = twod(), delay = twod(), trop_out[4] = {twod(), twod(), twod(), twod()}, wind[2] = {twod(), twod()};

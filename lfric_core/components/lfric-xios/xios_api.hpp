@@ -129,6 +129,8 @@ void cxios_set_fieldgroup_read_access(Ptr hdl, bool value);
 void cxios_set_field_read_access(Ptr hdl, bool value);
 void cxios_get_domain_ni(Ptr hdl, int* ni);
 void cxios_get_axis_n_glo(Ptr hdl, int* n_glo);
+void cxios_get_axis_value(Ptr hdl, double* values, int* extent);
+bool cxios_is_defined_axis_value(Ptr hdl);
 void cxios_get_current_date(cxios_date* date);
 void cxios_gridgroup_handle_create(Ptr* ret, const char* id, int len);
 void cxios_grid_valid_id(bool* ret, const char* id, int len);
