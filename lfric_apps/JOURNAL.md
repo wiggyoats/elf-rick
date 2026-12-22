@@ -6990,3 +6990,108 @@ ctest -R 'rad_device_host$'
 ctest -R 'rad_device$|rad_device_hostsum|rad_device_hostgas'
 LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
 ```
+
+
+## 2026-12-22 - Radiation on the device: tests without reference data, and a comparison of the sources (branch device-radiation-2)
+
+**NOT BUILT, NOT TESTED.** `test_rad_device.cpp` and `rad_device.cpp` are syntax-checked as host C++. The one thing that was run is the Python script below, which
+reads the sources and runs no C++.
+
+- **`tests/test_rad_device.cpp`** (executable `rad_device_tests`, ctest `unit_rad_device`, `_hostsum`, `_hostgas`). Each kernel and the host routine it replaces get the same made-up
+  inputs and the results are compared by their bits, smallest piece first, so that the first failure says where to look: layer coefficients, the solver of a column, the
+  two solvers of clear and cloudy regions, `mix_column` as a whole, the gas tables, the sums, and then `radiance_calc` against the whole path. A CUDA build repeats
+  every test on the GPU. Cloud tops: every layer from the top to the surface for 1, 2, 3, 6 and 8 layers, columns with different tops in one batch, layers without cloud
+  below the top, overcast. The batches of the last test hold segments of 1 to 33 columns, one of them cloud-free. The cloudy arrays above the cloud top are NaN in
+  the solver tests, so a kernel that reads there shows it.
+- The last test also counts how many bands the kernels did, so it cannot pass on the fall-back, and has two cases that must fall back (one of them after the band was
+  prepared without its gases, which no suite case does). For this `rad_device.hpp` has a new `run_tasks()`, and the band loop of `run_batch` became `run_bands`, which both use.
+- **`tools/check_rad_kernels.py`** (ctest `lint_rad_kernels`, about a minute). It interprets the host's `solve_band_k_eqv_scl` with everything it calls, and the kernels, from their
+  sources with symbols for the inputs, and compares the expressions of every output. Integers have their values, so a wrong layer index gives another expression. Only a+b = b+a,
+  a*b = b*a and the moving of signs count as equal; nothing is reassociated. **This is the second derivation of `MixSolve`'s layer indexing**: it comes from the
+  text of the host solvers, not from my reading of them. Result: 68 cases (lw and sw; no cloud, McICA, `solver_mix_direct_hogan`, `mix_app_scat`; every cloud top for 1, 2 and 4
+  layers; slope, sub-bands, first and later bands, no clear sky), no difference; no kernel had to be changed.
+- To see whether the script can find a fault, single mistakes were put into scratch copies of the sources (15 in the kernels, 3 in the host routines): all 18 were reported.
+- **What the script does not show:** the arrays are laid out by the script, not by `rad_device.cpp`; it takes 0*x as zero, true for finite x only; decisions on real numbers are drawn
+  at random, the same for the same expression on both sides, three draws per case; at most 4 layers and 2 columns; not the gas tables, not compilers, `exp` or CUDA. A
+  misreading of C++ that is the same for both sides would not show either. The unit tests are for these.
+
+To verify, before any capture or model run (Release build, then the CUDA build through gpu_run.py):
+
+```
+python3 tools/check_rad_kernels.py -v
+cmake --preset release && cmake --build --preset release --target rad_device_tests -j8
+ctest -R 'unit_rad_device|lint_rad'
+```
+
+
+## 2026-12-22 - UKCA and GLOMAP on the device: a survey on paper
+
+Nothing was written or run. Sources read: `ukca/ukca/gen`, the cases' namelists, this journal.
+
+### What the recorded timings say
+
+**This journal has no split of UKCA's time.** The tables of `LFRIC_PHYS_TIMING` (2026-12-07, -09, -19) are all of glob-gal10 and glob-aqua, which run no UKCA, and
+that option sees `aerosol_ukca` as one call: chemistry, GLOMAP and emissions together. What there is are whole tests:
+
+| case (C12, 24 steps, 6 ranks on one GPU) | no MPS | MPS |
+|---|---|---|
+| glob_gal10 | 102.6 s | 39.9 s |
+| gal10_ukca_long (offline oxidants, 7-mode GLOMAP, RADAER) | 153.2 s | 58.5 s |
+| difference | 50.6 s, 33% of the run | 18.6 s, 32% |
+
+and StratTrop, 1 rank, 65.4 s for 8 steps, against 18.6 s for the 4 steps of dump_ancil (other options too, start-up included in both). The differences hold more than UKCA:
+the transport, convection and boundary-layer mixing of the extra tracers (80 for StratTrop alone), RADAER and the emission files. So UKCA is **at most** about a third of the offline-oxidant
+run. The shares of ASAD, GLOMAP, emissions, photolysis and RADAER are **unknown**, and which one is the largest is not established. What follows about "largest" is
+an expectation from operation counts, to be replaced by a measurement.
+
+### How often each part runs, and what it is
+
+| part | when (these cases) | independent unit | libm | expectation |
+|---|---|---|---|---|
+| ASAD solver (`asad_spmjpdriv`) | chemistry steps, every 2nd | column (see below) | `sqrt` of a constant | largest with StratTrop, small with offline oxidants |
+| ASAD rates (`asad_bimol`, `asad_trimol`, `asad_hetero`) | chemistry steps | box | `exp`, `log`, `pow` | middling |
+| GLOMAP (`ukca_aero_step`, 22 files, 11,000 lines, half of them `ukca_impc_scav_dust` with its tables) | chemistry steps | column (sedimentation uses the layer above); the others look like box by box | `exp`, `log`, `pow`, `erf` | largest with offline oxidants |
+| FastJX and the stratospheric photolysis | chemistry steps, StratTrop only | column | `exp`, `log`, others not listed | second with StratTrop |
+| emissions (`ukca_emiss_ctl`, with the boundary-layer mixing of the tracers) | not traced | column | not listed | small |
+| activation (`ukca_activate`, Abdul-Razzak and Ghan) | with GLOMAP | not traced | `exp`, `log`, `erf` | small to middling |
+| RADAER | radiation steps, every 2nd | box x mode x band | `log`, table look-ups | middling |
+
+### The expected largest with StratTrop: ASAD's solver
+
+- **Call tree:** `ukca_main1` > `ukca_chemistry_ctl_col` (loop over the columns) > `asad_cdrive` > `asad_spmjpdriv` (sub-steps) > `asad_spimpmjp` (Newton iteration) > `spfuljac` (sparse
+  Jacobian), `splinslv2` / `spresolv2` (sparse LU in a fixed order, no pivoting), `asad_ftoy`, `asad_steady`, `asad_diffun` > `asad_prls`. About 1,700 lines.
+- **State:** the module variables of `asad_mod` (about 240, not all used here). The maps of the sparse matrix, reaction and species lists are set once and only read, except `modified_map`, which each
+  factorisation rebuilds with the same contents (its fill-in depends on the pattern, not on values), so it can be built once. The work arrays (`f`, `y`, `prk`, `prod`,
+  `slos`, `spfj`, `deriv`) are also module variables, which is why the host cannot thread this either; a kernel needs them as arguments with a column index.
+- **Size:** 864 columns x 70 layers = 60,480 boxes on C12. `spfj` is allocated with 1,000 slots (3,000 only for CRI-Strat), so up to 8 kB per box: 0.5 GB for the whole
+  mesh if every slot is used. Batches of 256 columns need about 0.15 GB, plus some tens of species arrays.
+- **Not independent by box.** Convergence is decided for all the boxes of a call together: `calc_error_norm` and `calc_residual_error` take the maximum over the column, the count of
+  negative values is a sum over it, and the exits of the iteration depend on them. A box solved alone would take another number of iterations and give other bits. The unit is the column
+  (`ukca_chem_seg_size` = `model_levels` by default). A device version iterates all columns of a batch and masks those that have finished. The maxima do not depend on the order of evaluation
+  (without NaN), and the one ordered sum (quasi-Newton, over the species of a box) is serial in the box.
+- **libm:** none in the solver; `sqrt(peps)` is a constant. So nothing of `lfric::dlibm` is involved.
+- **Refusals needed:** a column that does not converge. The port throws there today (the halving of the step in `asad_spmjpdriv` is not ported), so the device returns a code per column and the host throws.
+
+### GLOMAP, the expected largest with offline oxidants
+
+Much wider: 11,000 lines, budget arrays, and `pow` and `exp` throughout. The segments are 4 columns (`ukca_mode_seg_size`). `umerf` is `std::erf`,
+which `lfric::dlibm` does not have, so glibc's `erf` would have to be ported first (`ukca_remode`, `ukca_cloudproc`, `ukca_rainout`). Before a device port, running its segments on the host's threads looks like the better first
+gain, because the work is already cut into segments with arrays of their own (`seg_*`); its module and `static` variables would have to be audited.
+
+### Recommendation
+
+1. **Measure before choosing.** No code is needed for the first level: `photol`, `aerosol_ukca`, `radaer` and `conv_gr` are call sites of their own. `perf` on the same runs splits
+   `aerosol_ukca` by routine name.
+2. **Do not start UKCA before the radiation, convection and boundary layer have run on a device.** On the present figures UKCA cannot give more than a third of an offline-oxidant run, and the radiation path is
+   still unproven on a GPU, with the same techniques.
+3. If StratTrop matters and the measurement shows ASAD first, **the first stage is `asad_spimpmjp` alone**, for a batch of columns: inputs `f`, `prk`, `dpd`, `dpw`, `y` and the maps, output `f`, `y` and the
+   number of iterations. It is the best-shaped piece in UKCA: small, no libm, fixed sparsity. The rates stay on the host in stage 1. As with the radiation, a unit test
+   against the host's solver on made-up columns comes with it, one of them needing many more iterations than its neighbours.
+4. If GLOMAP comes first, thread it on the host first.
+
+To measure (glob-gal10 for the baseline; on a quiet machine):
+
+```
+LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10(_ukca_long|_dump_strattrop|)$'
+perf record -g -o /tmp/ukca.perf ctest -R 'regression_atm_glob_gal10_dump_strattrop$' && perf report -i /tmp/ukca.perf --no-children
+```
