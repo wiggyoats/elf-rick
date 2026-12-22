@@ -20,6 +20,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "support/dev_arena.hpp"
 #include "support/device_libm.hpp"
@@ -70,6 +71,7 @@
 #endif
 
 #define LFRIC_CDEV_FAIL() ::lfric::physics::cdev_fail(__LINE__)
+#define LFRIC_CDEV_REFUSE() ::lfric::physics::cdev_refuse()
 
 namespace lfric::physics {
 // Stops the kernel at a path the device copy does not do (the host has checked the options that reach one); says where.
@@ -78,6 +80,31 @@ KOKKOS_INLINE_FUNCTION void cdev_fail(int line) {
   printf("conv_gr device code: unsupported path at conv_device_gen.hpp line %d\n", line);
 #endif
   devarena::fail();
+}
+
+// The status word of a column: the unused word of its arena slice's header (dev_arena.hpp, SliceHead::pad), cleared before the
+// column starts and copied to the host after it. Bits 0-53: three per substep, about shallow_base_stress (see
+// segments_agree); bits 56-61: the substep; bit 63: a refusal that depends on the column's values was reached.
+inline constexpr std::size_t cdev_refused = std::size_t(1) << 63;
+#ifdef __CUDA_ARCH__
+__device__ inline std::size_t& cdev_status() { return reinterpret_cast<std::size_t*>(devarena::detail::slice_base())[3]; }
+#endif
+KOKKOS_INLINE_FUNCTION void cdev_refuse() {
+#ifdef __CUDA_ARCH__
+  cdev_status() |= cdev_refused;
+#endif
+}
+KOKKOS_INLINE_FUNCTION void cdev_call([[maybe_unused]] int call_number) {
+#ifdef __CUDA_ARCH__
+  std::size_t& s = cdev_status();
+  s = (s & ~(std::size_t(63) << 56)) | (std::size_t(call_number) << 56);
+#endif
+}
+KOKKOS_INLINE_FUNCTION void cdev_note([[maybe_unused]] int bit) {
+#ifdef __CUDA_ARCH__
+  std::size_t& s = cdev_status();
+  s |= std::size_t(1) << (3 * (int((s >> 56) & 63) - 1) + bit);
+#endif
 }
 }  // namespace lfric::physics
 
@@ -1915,7 +1942,7 @@ KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, in
       i = index1(j);
       temp1(j) = (q(i, k) + (dqbydt(i, k) * timestep));
       if (((temp1(j) < qminincolumn(j)) && (printstatus >= prstatus_normal))) {
-        LFRIC_CDEV_FAIL();
+        LFRIC_CDEV_REFUSE();
       }
     } }
   }
@@ -5389,7 +5416,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
     if ((iconv_mid == 1)) {
       mid_conv_6a(nbl, nlev, ntra, n_wtrac, n_cca_lev, n_md, trlev, ptr(bland_md), ptr(w_max_md), ptr(exner_rho_levels_md), ptr(exner_layer_centres_md), ptr(exner_layer_boundaries_md), l_q_interact, l_tracer, ptr(midtrig), ptr(ntml_md), ptr(ntpar_md), ptr(freeze_lev_md), ptr(pstar_md), ptr(p_layer_centres_md), ptr(p_layer_boundaries_md), ptr(z_theta_md), ptr(z_rho_md), ptr(r_theta_md), ptr(r_rho_md), ptr(rho_theta_md), ptr(rho_md), ptr(rho_dry_theta_temp), ptr(rho_dry_temp), ptr(r2rho_th_md), ptr(r2rho_md), ptr(dr_across_th_md), ptr(dr_across_rh_md), ptr(conv_prog_precip_md), ptr(q_md), ptr(th_md), timestep, ptr(ftl_md), ptr(fqt_md), ptr(u_md), ptr(v_md), ptr(w_md), ptr(recip_pstar_md), ptr(qse_md), l_scm_convss_dg, ptr(g_ccp_md), ptr(h_ccp_md), ptr(ccp_strength_md), ptr(cf_frozen_md), ptr(cf_liquid_md), ptr(qcf_md), ptr(qcl_md), ptr(tracer_md), nullptr, ptr(w2p_md), ptr(conv_prog_flx_md), nullptr, ptr(cape_out_md), ptr(cclwp_md), ptr(ccw_md), ptr(cca_md), ptr(dbcfbydt_md), ptr(dcffbydt_md), ptr(dcflbydt_md), ptr(dqbydt_md), ptr(dqcfbydt_md), ptr(dqclbydt_md), ptr(dthbydt_md), ptr(dubydt_md), ptr(dvbydt_md), ptr(dtrabydt_md), ptr(detrain_up_md), ptr(detrain_dwn_md), ptr(entrain_up_md), ptr(entrain_dwn_md), ptr(iccb_md), ptr(icct_md), ptr(lcca_md), ptr(lcbase_md), ptr(lctop_md), ptr(rain_md), ptr(snow_md), ptr(rain_3d_md), ptr(snow_3d_md), ptr(up_flux_md), ptr(up_flux_half_md), ptr(dwn_flux_md), ptr(l_mid_md), ptr(cca_2d_md), ptr(uw_mid_md), ptr(vw_mid_md), ptr(cfl_limited_md), ptr(dt_dd_temp), ptr(dq_dd_temp), ptr(area_ud_temp), error_point, ptr(tnuc_new_md));
       if ((error_point != 0)) {
-        LFRIC_CDEV_FAIL();
+        LFRIC_CDEV_REFUSE();
       }
     } else {
       LFRIC_CDEV_FAIL();
@@ -7908,7 +7935,7 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           if ((w2p(i, k) > 0.0)) {
             area_ud(i, k) = (flx(i, k) / (((g * std::sqrt(w2p(i, k))) * rho_theta(i, k))));
           } else {
-            LFRIC_CDEV_FAIL();
+            LFRIC_CDEV_REFUSE();
           }
         }
       } }
@@ -7917,7 +7944,7 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
   { const int _e82 = npnts;
   for (i = 1; i <= _e82; ++i) {
     if (((kterm_mid(i) == (nlev - 1)) && l_mid_all(i))) {
-      LFRIC_CDEV_FAIL();
+      LFRIC_CDEV_REFUSE();
     }
   } }
   { const int _e83 = npnts;
@@ -8725,6 +8752,7 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
   if ((((model_type == mt_single_column)) || ((model_type == mt_lfric)))) {
     { const int _e1 = nterm;
     for (i = 1; i <= _e1; ++i) {
+      cdev_note(0);
       j = cu_ind(i);
       n = cu_full(i);
       dz = (-(((p(nlcl(j), j) - plcl(j))) / ((g * rho(nlcl(j), j)))));
@@ -8737,6 +8765,7 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
       a = (((zlcl(n) * mb(j)) * b) / ((delta * dz)));
       c = ((((b * ((1.0 - (gamma_c / delta)))) - (1.0 / zlcl(n)))) * uw0(n));
       if (((c == 0.0) && (((dv == 0.0) || (du == 0.0))))) {
+        cdev_note(1);
         for (int _i2 = 1; _i2 <= nterm; ++_i2)
           omg2_jump(_i2) = 0.0;
       } else {
@@ -8745,6 +8774,7 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
       }
       c = ((((b * ((1.0 - (gamma_c / delta)))) - (1.0 / zlcl(n)))) * vw0(n));
       if (((c == 0.0) && (((dv == 0.0) || (du == 0.0))))) {
+        cdev_note(2);
         for (int _i3 = 1; _i3 <= nterm; ++_i3)
           omg1_jump(_i3) = 0.0;
       } else {
@@ -9796,7 +9826,7 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
               area_ud(i, k) = (flx(i, k) / ((g * rho_theta(i, k))));
             }
           } else {
-            LFRIC_CDEV_FAIL();
+            LFRIC_CDEV_REFUSE();
           }
         } else {
           area_ud(i, k) = 0.0;
@@ -10991,6 +11021,7 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
   l_scm_convss_dg = false;
   { const int _e32 = n_conv_calls;
   for (call_number = 1; call_number <= _e32; ++call_number) {
+    cdev_call(call_number);
     { const int _e33 = n_cca_lev;
     for (k = 1; k <= _e33; ++k) {
       { const int _e34 = ncells;
@@ -11610,8 +11641,109 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
 
 namespace lfric::physics::conv_dev {
 
-// True when the record has none of the optional output arrays the host code does not support either (it throws).
-inline bool supported_arrays([[maybe_unused]] kcap::Record& r) {
+// The first refusal of the host code that the module options could lead to (the device copy traps there), or nullptr when the
+// device can run them. Found by the generator from the tests around each refusal; conv_gr.cpp's device_ok() asks before
+// every launch, and the host code then refuses by name (or runs, when no column gets there).
+inline const char* host_only_option() {
+  if ((lfric::physics::cv_run_mod::iconv_deep == 2 || lfric::physics::cv_run_mod::iconv_shallow >= 2)) return "glue_conv_6a: lines 1491-1491 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_congestus == 1) return "glue_conv_6a: lines 2909-3477 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_deep > 0) return "conv_gr_code: lines 2109-2113 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::l_conv_hist) return "glue_conv_6a: lines 2216-2230 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::wtrac_conv_mod::l_wtrac_conv) return "init_6a_npnts: lines 408-416 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::iconv_mid == 1) && lfric::physics::cv_run_mod::iconv_mid > 0) return "glue_conv_6a: lines 3682-3735 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::iconv_shallow == 1) && lfric::physics::cv_run_mod::iconv_shallow > 0) return "glue_conv_6a: lines 2689-2716 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_conv_prog_flx) return "glue_conv_6a: lines 3626-3632 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::midtrig_opt == lfric::physics::cv_param_mod::mtrig_ntmlplus2) return "glue_conv_6a: lines 3509-3516 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::rad_input_mod::l_cca_md_prog) return "glue_conv_6a: lines 4040-4046 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_run_mod::l_conv_prog_flx) return "glue_conv_6a: lines 2338-2344 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::rad_input_mod::l_cca_sh_prog) return "glue_conv_6a: lines 2610-2616 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::midtrig_opt == lfric::physics::cv_param_mod::mtrig_ntmlplus2) && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::midtrig_opt == lfric::physics::cv_param_mod::mtrig_ntmlplus1) return "glue_conv_6a: lines 3518-3525 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::gen_phys_inputs_mod::l_mr_physics) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "glue_conv_6a: lines 3665-3674 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::gen_phys_inputs_mod::l_mr_physics) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "glue_conv_6a: lines 2370-2379 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::science_fixes_mod::l_fix_ccb_cct) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "con_rad_6a: lines 173-217 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::science_fixes_mod::l_fix_ccb_cct) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "con_rad_6a: lines 173-217 not ported (not run in the BOMEX reference)";
+  if ((lfric::physics::cv_run_mod::fdet_opt == 0 || lfric::physics::cv_run_mod::fdet_opt == 1) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "det_rate_6a: lines 243-250 not ported (not run in the BOMEX reference)";
+  if ((lfric::physics::cv_run_mod::fdet_opt == 0 || lfric::physics::cv_run_mod::fdet_opt == 1) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "det_rate_6a: lines 243-250 not ported (not run in the BOMEX reference)";
+  if ((lfric::physics::cv_run_mod::icvdiag == 4 || lfric::physics::cv_run_mod::icvdiag == 5) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 630-661 not ported (not run in the BOMEX reference)";
+  if ((lfric::physics::cv_run_mod::icvdiag == 4 || lfric::physics::cv_run_mod::icvdiag == 5) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "layer_cn_6a: lines 630-661 not ported (not run in the BOMEX reference)";
+  if ((lfric::physics::umprintmgr::printstatus == lfric::physics::umprintmgr::prstatus_diag || !(lfric::physics::science_fixes_mod::l_fix_ccb_cct)) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "con_rad_6a: lines 224-245 not ported (not run in the BOMEX reference)";
+  if ((lfric::physics::umprintmgr::printstatus == lfric::physics::umprintmgr::prstatus_diag || !(lfric::physics::science_fixes_mod::l_fix_ccb_cct)) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "con_rad_6a: lines 224-245 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_dependent_switch_mod::l_new_det && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "layer_cn_6a: lines 678-689 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cca2d_md_opt == lfric::physics::cv_param_mod::srf_precip && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 2636-2674 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cca2d_sh_opt == lfric::physics::cv_param_mod::grant_lock_over && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "shallow_conv_6a: lines 2458-2466 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cldbase_opt_md == 0 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1738-1745 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cldbase_opt_sh == lfric::physics::cv_param_mod::sh_grey_closure && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "shallow_conv_6a: lines 1773-1800 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::ent_opt_md == 0 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 495-500 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::fdet_opt == 0 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "det_rate_6a: lines 221-224 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::fdet_opt == 0 && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "det_rate_6a: lines 221-224 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::fdet_opt == 3 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "thetar_6a: lines 154-215 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::fdet_opt == 3 && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "thetar_6a: lines 154-215 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_eman_dd) return "mid_conv_6a: lines 2192-2195 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_prog_pert) return "mid_conv_6a: lines 1097-1106 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::md_pert_opt == lfric::physics::cv_param_mod::md_pert_orig) return "mid_conv_6a: lines 1123-1132 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_run_mod::sh_pert_opt == 0) return "shallow_conv_6a: lines 1130-1136 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_dependent_switch_mod::sh_on == 1) && !(lfric::physics::cv_run_mod::cldbase_opt_sh == lfric::physics::cv_param_mod::sh_grey_closure) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "shallow_conv_6a: lines 1321-1328 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ccw_for_precip_opt == 4) && lfric::physics::cv_run_mod::ccw_for_precip_opt == 3 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "cloud_w_6a: lines 208-230 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ccw_for_precip_opt == 4) && lfric::physics::cv_run_mod::ccw_for_precip_opt == 3 && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "cloud_w_6a: lines 208-230 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::cldbase_opt_md == 0) && lfric::physics::cv_run_mod::cldbase_opt_md == 1 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1753-1770 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::dd_opt == 1) && !(lfric::physics::cv_run_mod::l_eman_dd) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "termdd: lines 136-150 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::dd_opt == 1) && (!(lfric::physics::cv_run_mod::l_eman_dd) || !(lfric::physics::cv_run_mod::l_snow_rain)) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "termdd: lines 136-150 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ent_opt_md == 0) && lfric::physics::cv_run_mod::ent_opt_md == 1 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 504-507 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::mdet_opt_md == 0) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::mdet_opt_md == 1) return "layer_cn_6a: lines 756-758 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_dependent_switch_mod::sh_on == 0 && lfric::physics::cv_run_mod::cldbase_opt_sh == lfric::physics::cv_param_mod::sh_wstar_closure && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "shallow_conv_6a: lines 1585-1589 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cnv_cold_pools > lfric::physics::cv_param_mod::ccp_off && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_ccp_parcel_md) return "mid_conv_6a: lines 1242-1247 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cnv_wat_load_opt == 1 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_stash_flg_mod::flg_w_eqn) return "calc_w_eqn: lines 251-257 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::cnv_wat_load_opt == 1 && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_stash_flg_mod::flg_w_eqn) return "calc_w_eqn: lines 251-257 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_mom && lfric::physics::cv_run_mod::mid_cmt_opt == 1) return "mid_conv_6a: lines 2532-2545 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_run_mod::l_eman_dd && lfric::physics::cv_run_mod::l_snow_rain) return "shallow_conv_6a: lines 2171-2184 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_mx_rho) && lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_qx_p && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_cv_conserve_check) return "cor_engy_6a: lines 340-350 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_mx_rho) && lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_qx_p && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_run_mod::l_cv_conserve_check) return "cor_engy_6a: lines 340-350 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ccw_for_precip_opt == 3) && !(lfric::physics::cv_run_mod::ccw_for_precip_opt == 4) && lfric::physics::cv_run_mod::ccw_for_precip_opt == 2 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "cloud_w_6a: lines 234-254 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ccw_for_precip_opt == 3) && !(lfric::physics::cv_run_mod::ccw_for_precip_opt == 4) && lfric::physics::cv_run_mod::ccw_for_precip_opt == 2 && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "cloud_w_6a: lines 234-254 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ent_opt_md == 0) && !(lfric::physics::cv_run_mod::ent_opt_md == 1) && lfric::physics::cv_run_mod::ent_opt_md == 2 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 511-526 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::l_eman_dd) && !(lfric::physics::cv_run_mod::pr_melt_frz_opt == lfric::physics::cv_param_mod::pr_melt_frz_tdep) && !(lfric::physics::cv_run_mod::pr_melt_frz_opt == lfric::physics::cv_param_mod::pr_melt_tdep) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "ddraught_6a: lines 341-347 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::md_pert_opt == lfric::physics::cv_param_mod::md_pert_efrac) && !(lfric::physics::cv_run_mod::md_pert_opt == lfric::physics::cv_param_mod::md_pert_orig) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::md_pert_opt == lfric::physics::cv_param_mod::md_pert_bowen) return "mid_conv_6a: lines 1174-1219 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::mid_cmt_opt == 1) && (!(lfric::physics::cv_run_mod::l_mom) || !(lfric::physics::cv_run_mod::mid_cmt_opt == 2)) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_mom) return "environ_6a: lines 688-692 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::pr_melt_frz_opt == lfric::physics::cv_param_mod::pr_melt_frz_tdep) && !(lfric::physics::cv_run_mod::pr_melt_frz_opt == lfric::physics::cv_param_mod::pr_melt_tdep) && (!(lfric::physics::cv_run_mod::l_eman_dd) || !(lfric::physics::cv_run_mod::l_snow_rain)) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "ddraught_6a: lines 341-347 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::model_domain_mod::model_type == lfric::physics::model_domain_mod::mt_lfric) && !(lfric::physics::model_domain_mod::model_type == lfric::physics::model_domain_mod::mt_single_column) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_run_mod::l_mom) return "shallow_base_stress: lines 173-197 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::science_fixes_mod::l_improve_cv_cons) && (lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_mx_rho || lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_rho) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0 && lfric::physics::cv_run_mod::l_cv_conserve_check) return "cor_engy_6a: lines 523-547 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::science_fixes_mod::l_improve_cv_cons) && (lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_mx_rho || lfric::physics::cv_dependent_switch_mod::cor_method == lfric::physics::cv_param_mod::method_en_rho) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0 && lfric::physics::cv_run_mod::l_cv_conserve_check) return "cor_engy_6a: lines 523-547 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ccw_for_precip_opt == 2) && !(lfric::physics::cv_run_mod::ccw_for_precip_opt == 3) && !(lfric::physics::cv_run_mod::ccw_for_precip_opt == 4) && lfric::physics::cv_run_mod::ccw_for_precip_opt == 1 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "cloud_w_6a: lines 260-269 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ccw_for_precip_opt == 2) && !(lfric::physics::cv_run_mod::ccw_for_precip_opt == 3) && !(lfric::physics::cv_run_mod::ccw_for_precip_opt == 4) && lfric::physics::cv_run_mod::ccw_for_precip_opt == 1 && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "cloud_w_6a: lines 260-269 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::cldbase_opt_md == 0) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 1) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 2) && lfric::physics::cv_run_mod::cldbase_opt_md == 3 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1788-1806 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ent_opt_md == 0) && !(lfric::physics::cv_run_mod::ent_opt_md == 1) && !(lfric::physics::cv_run_mod::ent_opt_md == 2) && lfric::physics::cv_run_mod::ent_opt_md == 3 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 529-534 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::fdet_opt == 0) && !(lfric::physics::cv_run_mod::fdet_opt == 1) && !(lfric::physics::cv_run_mod::fdet_opt == 2) && !(lfric::physics::cv_run_mod::fdet_opt == 3) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "det_rate_6a: lines 232-234 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::fdet_opt == 0) && !(lfric::physics::cv_run_mod::fdet_opt == 1) && !(lfric::physics::cv_run_mod::fdet_opt == 2) && !(lfric::physics::cv_run_mod::fdet_opt == 3) && lfric::physics::cv_run_mod::iconv_shallow == 1 && lfric::physics::cv_run_mod::iconv_shallow > 0) return "det_rate_6a: lines 232-234 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::cldbase_opt_md == 0) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 1) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 2) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 3) && lfric::physics::cv_run_mod::cldbase_opt_md == 4 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1811-1837 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::cldbase_opt_md == 0) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 1) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 2) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 3) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 4) && lfric::physics::cv_run_mod::cldbase_opt_md == 5 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1842-1873 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ent_opt_md == 0) && !(lfric::physics::cv_run_mod::ent_opt_md == 1) && !(lfric::physics::cv_run_mod::ent_opt_md == 2) && !(lfric::physics::cv_run_mod::ent_opt_md == 3) && !(lfric::physics::cv_run_mod::ent_opt_md == 6) && lfric::physics::cv_run_mod::ent_opt_md == 7 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 567-592 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::cldbase_opt_md == 0) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 1) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 2) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 3) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 4) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 5) && lfric::physics::cv_run_mod::cldbase_opt_md == 6 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1879-1907 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::ent_opt_md == 0) && !(lfric::physics::cv_run_mod::ent_opt_md == 1) && !(lfric::physics::cv_run_mod::ent_opt_md == 2) && !(lfric::physics::cv_run_mod::ent_opt_md == 3) && !(lfric::physics::cv_run_mod::ent_opt_md == 6) && !(lfric::physics::cv_run_mod::ent_opt_md == 7) && !(lfric::physics::cv_run_mod::ent_opt_md == 8) && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: error exit (ereport)";
+  if (!(lfric::physics::cv_run_mod::ent_opt_md == 0) && !(lfric::physics::cv_run_mod::ent_opt_md == 1) && !(lfric::physics::cv_run_mod::ent_opt_md == 2) && !(lfric::physics::cv_run_mod::ent_opt_md == 3) && !(lfric::physics::cv_run_mod::ent_opt_md == 6) && !(lfric::physics::cv_run_mod::ent_opt_md == 7) && lfric::physics::cv_run_mod::ent_opt_md == 8 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "layer_cn_6a: lines 596-610 not ported (not run in the BOMEX reference)";
+  if (!(lfric::physics::cv_run_mod::cldbase_opt_md == 0) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 1) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 2) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 3) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 4) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 5) && !(lfric::physics::cv_run_mod::cldbase_opt_md == 6) && lfric::physics::cv_run_mod::cldbase_opt_md == 7 && lfric::physics::cv_run_mod::iconv_mid == 1 && lfric::physics::cv_run_mod::iconv_mid > 0) return "mid_conv_6a: lines 1914-1932 not ported (not run in the BOMEX reference)";
+  if (lfric::physics::cv_run_mod::anv_opt == lfric::physics::cv_param_mod::anv_limited_pressure_depth) return "calc_3d_cca: anv_lev can keep the value of the column before";
+  if (!lfric::physics::cv_run_mod::l_mom) return "init_6a_npnts: without l_mom the scheme has nlayers levels and du_deep .. dv_midlev are set one level past their end";
+  if (lfric::physics::cv_run_mod::n_conv_calls > 18) return "the status word of a column has room for 18 substeps";
+  return nullptr;
+}
+
+// Whether each column's result is the one its segment would give. shallow_base_stress (as the Fortran) zeroes omg2_jump and
+// omg1_jump of all the columns in its list when one column's c is zero: the columns listed before that one lose their
+// values, the ones after it set theirs again. A device column only sees itself, so its result is wrong when it has a value and a
+// later column of the same segment takes that branch. status: bit 0 of each substep's three says the column was in the list,
+// bits 1 and 2 that it took the branch of omg2_jump and omg1_jump.
+inline bool segments_agree(const std::size_t* status, const int ncol, const int segment, const int substeps) {
+  for (int first = 0; first < ncol; first += segment)
+    for (int s = 0; s < substeps; ++s)
+      for (int b = 1; b <= 2; ++b) {
+        bool has_value = false;
+        for (int c = first; c < std::min(first + segment, ncol); ++c) {
+          const std::size_t w = status[c] >> (3 * s);
+          if (!(w & 1)) continue;
+          if (!((w >> b) & 1)) has_value = true;
+          else if (has_value) return false;
+        }
+      }
   return true;
 }
 
@@ -11843,16 +11975,24 @@ struct Device {
   int ndf_tile;
   int undf_tile;
   int* map_tile_p;
+  std::size_t* status;  // of each column (cdev_status)
   int first;  // the first column of the launch
   KOKKOS_INLINE_FUNCTION void operator()(const int c0) const {
     const int c = c0 + first;
+#ifdef __CUDA_ARCH__
+    cdev_status() = 0;
+#endif
     cdev::conv_gr_code(nlayers, 1, outer, rho_in_w3_p, rho_in_wth_p, wetrho_in_w3_p, wetrho_in_wth_p, exner_in_w3_p, exner_in_wth_p, w_in_wth_p, theta_latest_p, u_in_w3_latest_p, v_in_w3_latest_p, height_w3_p, height_wth_p, delta_p, ntml_2d_p, cumulus_2d_p, tile_fraction_p, dt_conv_p, dmv_conv_p, dmcl_conv_p, dms_conv_p, du_conv_p, dv_conv_p, conv_prog_precip_p, conv_prog_dtheta_p, conv_prog_dmv_p, m_v_p, m_cl_p, m_cf_p, cf_ice_p, cf_liq_p, cf_bulk_p, cca_p, ccw_p, cape_diluted_p, conv_rain_p, conv_snow_p, conv_rain_3d_p, conv_snow_3d_p, cca_2d_p, dd_mf_cb_p, massflux_up_p, massflux_down_p, tke_bl_p, zh_2d_p, shallow_flag_p, uw0_flux_p, vw0_flux_p, lcl_height_p, parcel_top_p, level_parcel_top_p, wstar_2d_p, thv_flux_p, parcel_buoyancy_p, qsat_at_lcl_p, dcfl_conv_p, dcff_conv_p, dbcf_conv_p, o3p_p, o1d_p, o3_p, nit_p, no_p, no3_p, lumped_n_p, n2o5_p, ho2no2_p, hono2_p, h2o2_p, ch4_p, co_p, hcho_p, meoo_p, meooh_p, h_p, oh_p, ho2_p, cl_p, cl2o2_p, clo_p, oclo_p, br_p, lumped_br_p, brcl_p, brono2_p, n2o_p, lumped_cl_p, hocl_p, hbr_p, hobr_p, clono2_p, cfcl3_p, cf2cl2_p, mebr_p, hono_p, c2h6_p, etoo_p, etooh_p, mecho_p, meco3_p, pan_p, c3h8_p, n_proo_p, i_proo_p, n_prooh_p, i_prooh_p, etcho_p, etco3_p, me2co_p, mecoch2oo_p, mecoch2ooh_p, ppan_p, meono2_p, c5h8_p, iso2_p, isooh_p, ison_p, macr_p, macro2_p, macrooh_p, mpan_p, hacet_p, mgly_p, nald_p, hcooh_p, meco3h_p, meco2h_p, h2_p, meoh_p, msa_p, nh3_p, cs2_p, csul_p, h2s_p, so3_p, passive_o3_p, age_of_air_p, dms_p, so2_p, h2so4_p, dmso_p, monoterpene_p, secondary_organic_p, n_nuc_sol_p, nuc_sol_su_p, nuc_sol_om_p, n_ait_sol_p, ait_sol_su_p, ait_sol_bc_p, ait_sol_om_p, n_acc_sol_p, acc_sol_su_p, acc_sol_bc_p, acc_sol_om_p, acc_sol_ss_p, n_cor_sol_p, cor_sol_su_p, cor_sol_bc_p, cor_sol_om_p, cor_sol_ss_p, n_ait_ins_p, ait_ins_bc_p, ait_ins_om_p, n_acc_ins_p, acc_ins_du_p, n_cor_ins_p, cor_ins_du_p, tnuc_p, tnuc_nlcl_p, deep_in_col_p, shallow_in_col_p, mid_in_col_p, freeze_level_p, deep_prec_p, shallow_prec_p, mid_prec_p, deep_term_p, cape_timescale_p, lowest_cv_base_p, lowest_cv_top_p, cv_base_p, cv_top_p, pres_cv_base_p, pres_cv_top_p, pres_lowest_cv_base_p, pres_lowest_cv_top_p, lowest_cca_2d_p, deep_cfl_limited_p, mid_cfl_limited_p, entrain_up_p, entrain_down_p, detrain_up_p, detrain_down_p, dd_dt_p, dd_dq_p, deep_dt_p, deep_dq_p, deep_massflux_p, shallow_dt_p, shallow_dq_p, shallow_massflux_p, mid_dt_p, mid_dq_p, mid_massflux_p, deep_tops_p, massflux_up_half_p, massflux_up_cmpta_p, cca_unadjusted_p, ccw_unadjusted_p, dth_conv_noshal_p, dmv_conv_noshal_p, ndf_w3, undf_w3, map_w3_p + std::size_t(c) * ndf_w3, ndf_wth, undf_wth, map_wth_p + std::size_t(c) * ndf_wth, ndf_2d, undf_2d, map_2d_p + std::size_t(c) * ndf_2d, ndf_tile, undf_tile, map_tile_p + std::size_t(c) * ndf_tile);
+#ifdef __CUDA_ARCH__
+    status[c] = cdev_status();
+#endif
   }
 };
 
 // Mirrors the record's arrays, launches the columns and copies the outputs back. `slice` is the arena of one column in
-// bytes; the columns run in batches that fit `max_arena_bytes`.
-inline void run_device(kcap::Record& r, const std::size_t slice, const std::size_t max_arena_bytes) {
+// bytes; the columns run in batches that fit `max_arena_bytes`. False when the call has to run on the host after all (a column
+// reached a refusal, or its result depends on its segment): the record is then as it was before.
+inline bool run_device(kcap::Record& r, const std::size_t slice, const std::size_t max_arena_bytes) {
   Device f;
   f.first = 0;
   int slot = 0;
@@ -12380,17 +12520,102 @@ inline void run_device(kcap::Record& r, const std::size_t slice, const std::size
   const auto m213 = devphys::mirror(r, "map_ads2_tile_fraction", slot++);
   f.map_tile_p = m213.ptr<int32_t>();
   const int ncol = r.i4s("ncell_2d_no_halos");
+  if (ncol < 1) return true;
+  // the arrays the kernel writes that the record holds by reference: copied on the device first, to put back
+  struct Kept {
+    void* dev;
+    void* copy;
+    std::size_t bytes;
+  };
+  std::vector<Kept> kept;
+  const cudaStream_t stream = Kokkos::DefaultExecutionSpace().cuda_stream();
+  const auto copy = [stream](void* to, const void* from, const std::size_t bytes) {
+    if (cudaMemcpyAsync(to, from, bytes, cudaMemcpyDefault, stream) != cudaSuccess)
+      throw std::runtime_error("conv_gr device: cannot copy an array");
+  };
+  const auto keep = [&](const devphys::Mirror& m) {
+    if (!m.in_place) return;
+    kept.push_back({m.dev, devphys::scratch(slot++, m.array->ext_bytes), m.array->ext_bytes});
+    copy(kept.back().copy, kept.back().dev, kept.back().bytes);
+  };
+  keep(m16);
+  keep(m17);
+  keep(m18);
+  keep(m19);
+  keep(m20);
+  keep(m21);
+  keep(m22);
+  keep(m23);
+  keep(m24);
+  keep(m31);
+  keep(m32);
+  keep(m33);
+  keep(m34);
+  keep(m35);
+  keep(m36);
+  keep(m37);
+  keep(m38);
+  keep(m39);
+  keep(m40);
+  keep(m41);
+  keep(m42);
+  keep(m54);
+  keep(m55);
+  keep(m56);
+  if (has_m168) keep(m168);
+  if (has_m169) keep(m169);
+  if (has_m170) keep(m170);
+  if (has_m171) keep(m171);
+  if (has_m172) keep(m172);
+  if (has_m173) keep(m173);
+  if (has_m174) keep(m174);
+  if (has_m175) keep(m175);
+  if (has_m176) keep(m176);
+  if (has_m177) keep(m177);
+  if (has_m178) keep(m178);
+  if (has_m179) keep(m179);
+  if (has_m180) keep(m180);
+  if (has_m181) keep(m181);
+  if (has_m182) keep(m182);
+  if (has_m183) keep(m183);
+  if (has_m184) keep(m184);
+  if (has_m185) keep(m185);
+  if (has_m186) keep(m186);
+  if (has_m187) keep(m187);
+  if (has_m188) keep(m188);
+  if (has_m189) keep(m189);
+  if (has_m190) keep(m190);
+  if (has_m191) keep(m191);
+  if (has_m192) keep(m192);
+  if (has_m193) keep(m193);
+  if (has_m194) keep(m194);
+  if (has_m195) keep(m195);
+  if (has_m196) keep(m196);
+  if (has_m197) keep(m197);
+  if (has_m198) keep(m198);
+  if (has_m199) keep(m199);
+  if (has_m200) keep(m200);
+  if (has_m201) keep(m201);
+  if (has_m202) keep(m202);
+  if (has_m203) keep(m203);
+  if (has_m204) keep(m204);
+  if (has_m205) keep(m205);
+  if (has_m206) keep(m206);
+  if (has_m207) keep(m207);
+  if (has_m208) keep(m208);
+  if (has_m209) keep(m209);
+  f.status = static_cast<std::size_t*>(devphys::scratch(slot++, std::size_t(ncol) * sizeof(std::size_t)));
   const bool report = std::getenv("LFRIC_CONV_ARENA_REPORT") != nullptr;
   if (report) std::fprintf(stderr, "conv_gr device: %d columns, arena %zu bytes each, mirrored\n", ncol, slice);
   const int batch = int(std::max<std::size_t>(1, std::min<std::size_t>(std::size_t(ncol), max_arena_bytes / slice)));
-  void* arena = devphys::scratch(slot, std::size_t(batch) * slice);
+  void* arena = devphys::scratch(slot++, std::size_t(batch) * slice);
   // The driver raises the per-thread stack to what the kernel needs by itself (about 13 kB; the call graph has no recursion).
   // A fixed limit reserves it for every thread the device can hold, so it is only set on request, before the upload.
   if (const char* e = std::getenv("LFRIC_CONV_STACK_BYTES")) {
     static const cudaError_t set = cudaDeviceSetLimit(cudaLimitStackSize, std::strtoull(e, nullptr, 10));
     if (set != cudaSuccess) throw std::runtime_error("conv_gr device: LFRIC_CONV_STACK_BYTES refused");
   }
-  cdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream());
+  cdev::upload(stream);
   if (report) std::fprintf(stderr, "conv_gr device: launching %d columns per batch\n", batch);
   for (int first = 0; first < ncol; first += batch) {
     f.first = first;
@@ -12403,22 +12628,244 @@ inline void run_device(kcap::Record& r, const std::size_t slice, const std::size
       std::fprintf(stderr, "conv_gr device: arena peak %zu of %zu bytes per column\n", peak, slice);
     }
   }
-  m0.out();
-  m1.out();
-  m2.out();
-  m3.out();
-  m4.out();
-  m5.out();
-  m6.out();
-  m7.out();
-  m8.out();
-  m9.out();
-  m10.out();
-  m11.out();
-  m12.out();
-  m13.out();
-  m14.out();
-  m15.out();
+  bool good = segments_agree(f.status, ncol, std::clamp(tuning_segments_mod::conv_gr_segment_size, 1, ncol), cv_run_mod::n_conv_calls);
+  for (int c = 0; c < ncol; ++c) good = good && !(f.status[c] & cdev_refused);
+  if (!good) {
+    if (report) std::fprintf(stderr, "conv_gr device: results dropped, the host code runs this call\n");
+    for (const Kept& k : kept) copy(k.dev, k.copy, k.bytes);
+    devphys::wait();
+    m0.done();
+    m1.done();
+    m2.done();
+    m3.done();
+    m4.done();
+    m5.done();
+    m6.done();
+    m7.done();
+    m8.done();
+    m9.done();
+    m10.done();
+    m11.done();
+    m12.done();
+    m13.done();
+    m14.done();
+    m15.done();
+    m16.done();
+    m17.done();
+    m18.done();
+    m19.done();
+    m20.done();
+    m21.done();
+    m22.done();
+    m23.done();
+    m24.done();
+    m25.done();
+    m26.done();
+    m27.done();
+    m28.done();
+    m29.done();
+    m30.done();
+    m31.done();
+    m32.done();
+    m33.done();
+    m34.done();
+    m35.done();
+    m36.done();
+    m37.done();
+    m38.done();
+    m39.done();
+    m40.done();
+    m41.done();
+    m42.done();
+    m43.done();
+    m44.done();
+    m45.done();
+    m46.done();
+    m47.done();
+    m48.done();
+    m49.done();
+    m50.done();
+    m51.done();
+    m52.done();
+    m53.done();
+    m54.done();
+    m55.done();
+    m56.done();
+    m57.done();
+    m58.done();
+    m59.done();
+    m60.done();
+    m61.done();
+    m62.done();
+    m63.done();
+    m64.done();
+    m65.done();
+    m66.done();
+    m67.done();
+    m68.done();
+    m69.done();
+    m70.done();
+    m71.done();
+    m72.done();
+    m73.done();
+    m74.done();
+    m75.done();
+    m76.done();
+    m77.done();
+    m78.done();
+    m79.done();
+    m80.done();
+    m81.done();
+    m82.done();
+    m83.done();
+    m84.done();
+    m85.done();
+    m86.done();
+    m87.done();
+    m88.done();
+    m89.done();
+    m90.done();
+    m91.done();
+    m92.done();
+    m93.done();
+    m94.done();
+    m95.done();
+    m96.done();
+    m97.done();
+    m98.done();
+    m99.done();
+    m100.done();
+    m101.done();
+    m102.done();
+    m103.done();
+    m104.done();
+    m105.done();
+    m106.done();
+    m107.done();
+    m108.done();
+    m109.done();
+    m110.done();
+    m111.done();
+    m112.done();
+    m113.done();
+    m114.done();
+    m115.done();
+    m116.done();
+    m117.done();
+    m118.done();
+    m119.done();
+    m120.done();
+    m121.done();
+    m122.done();
+    m123.done();
+    m124.done();
+    m125.done();
+    m126.done();
+    m127.done();
+    m128.done();
+    m129.done();
+    m130.done();
+    m131.done();
+    m132.done();
+    m133.done();
+    m134.done();
+    m135.done();
+    m136.done();
+    m137.done();
+    m138.done();
+    m139.done();
+    m140.done();
+    m141.done();
+    m142.done();
+    m143.done();
+    m144.done();
+    m145.done();
+    m146.done();
+    m147.done();
+    m148.done();
+    m149.done();
+    m150.done();
+    m151.done();
+    m152.done();
+    m153.done();
+    m154.done();
+    m155.done();
+    m156.done();
+    m157.done();
+    m158.done();
+    m159.done();
+    m160.done();
+    m161.done();
+    m162.done();
+    m163.done();
+    m164.done();
+    m165.done();
+    m166.done();
+    m167.done();
+    if (has_m168) m168.done();
+    if (has_m169) m169.done();
+    if (has_m170) m170.done();
+    if (has_m171) m171.done();
+    if (has_m172) m172.done();
+    if (has_m173) m173.done();
+    if (has_m174) m174.done();
+    if (has_m175) m175.done();
+    if (has_m176) m176.done();
+    if (has_m177) m177.done();
+    if (has_m178) m178.done();
+    if (has_m179) m179.done();
+    if (has_m180) m180.done();
+    if (has_m181) m181.done();
+    if (has_m182) m182.done();
+    if (has_m183) m183.done();
+    if (has_m184) m184.done();
+    if (has_m185) m185.done();
+    if (has_m186) m186.done();
+    if (has_m187) m187.done();
+    if (has_m188) m188.done();
+    if (has_m189) m189.done();
+    if (has_m190) m190.done();
+    if (has_m191) m191.done();
+    if (has_m192) m192.done();
+    if (has_m193) m193.done();
+    if (has_m194) m194.done();
+    if (has_m195) m195.done();
+    if (has_m196) m196.done();
+    if (has_m197) m197.done();
+    if (has_m198) m198.done();
+    if (has_m199) m199.done();
+    if (has_m200) m200.done();
+    if (has_m201) m201.done();
+    if (has_m202) m202.done();
+    if (has_m203) m203.done();
+    if (has_m204) m204.done();
+    if (has_m205) m205.done();
+    if (has_m206) m206.done();
+    if (has_m207) m207.done();
+    if (has_m208) m208.done();
+    if (has_m209) m209.done();
+    m210.done();
+    m211.done();
+    m212.done();
+    m213.done();
+    return false;
+  }
+  m0.done();
+  m1.done();
+  m2.done();
+  m3.done();
+  m4.done();
+  m5.done();
+  m6.done();
+  m7.done();
+  m8.done();
+  m9.done();
+  m10.done();
+  m11.done();
+  m12.done();
+  m13.done();
+  m14.done();
+  m15.done();
   m16.out();
   m17.out();
   m18.out();
@@ -12428,12 +12875,12 @@ inline void run_device(kcap::Record& r, const std::size_t slice, const std::size
   m22.out();
   m23.out();
   m24.out();
-  m25.out();
-  m26.out();
-  m27.out();
-  m28.out();
-  m29.out();
-  m30.out();
+  m25.done();
+  m26.done();
+  m27.done();
+  m28.done();
+  m29.done();
+  m30.done();
   m31.out();
   m32.out();
   m33.out();
@@ -12446,131 +12893,131 @@ inline void run_device(kcap::Record& r, const std::size_t slice, const std::size
   m40.out();
   m41.out();
   m42.out();
-  m43.out();
-  m44.out();
-  m45.out();
-  m46.out();
-  m47.out();
-  m48.out();
-  m49.out();
-  m50.out();
-  m51.out();
-  m52.out();
-  m53.out();
+  m43.done();
+  m44.done();
+  m45.done();
+  m46.done();
+  m47.done();
+  m48.done();
+  m49.done();
+  m50.done();
+  m51.done();
+  m52.done();
+  m53.done();
   m54.out();
   m55.out();
   m56.out();
-  m57.out();
-  m58.out();
-  m59.out();
-  m60.out();
-  m61.out();
-  m62.out();
-  m63.out();
-  m64.out();
-  m65.out();
-  m66.out();
-  m67.out();
-  m68.out();
-  m69.out();
-  m70.out();
-  m71.out();
-  m72.out();
-  m73.out();
-  m74.out();
-  m75.out();
-  m76.out();
-  m77.out();
-  m78.out();
-  m79.out();
-  m80.out();
-  m81.out();
-  m82.out();
-  m83.out();
-  m84.out();
-  m85.out();
-  m86.out();
-  m87.out();
-  m88.out();
-  m89.out();
-  m90.out();
-  m91.out();
-  m92.out();
-  m93.out();
-  m94.out();
-  m95.out();
-  m96.out();
-  m97.out();
-  m98.out();
-  m99.out();
-  m100.out();
-  m101.out();
-  m102.out();
-  m103.out();
-  m104.out();
-  m105.out();
-  m106.out();
-  m107.out();
-  m108.out();
-  m109.out();
-  m110.out();
-  m111.out();
-  m112.out();
-  m113.out();
-  m114.out();
-  m115.out();
-  m116.out();
-  m117.out();
-  m118.out();
-  m119.out();
-  m120.out();
-  m121.out();
-  m122.out();
-  m123.out();
-  m124.out();
-  m125.out();
-  m126.out();
-  m127.out();
-  m128.out();
-  m129.out();
-  m130.out();
-  m131.out();
-  m132.out();
-  m133.out();
-  m134.out();
-  m135.out();
-  m136.out();
-  m137.out();
-  m138.out();
-  m139.out();
-  m140.out();
-  m141.out();
-  m142.out();
-  m143.out();
-  m144.out();
-  m145.out();
-  m146.out();
-  m147.out();
-  m148.out();
-  m149.out();
-  m150.out();
-  m151.out();
-  m152.out();
-  m153.out();
-  m154.out();
-  m155.out();
-  m156.out();
-  m157.out();
-  m158.out();
-  m159.out();
-  m160.out();
-  m161.out();
-  m162.out();
-  m163.out();
-  m164.out();
-  m165.out();
-  m166.out();
-  m167.out();
+  m57.done();
+  m58.done();
+  m59.done();
+  m60.done();
+  m61.done();
+  m62.done();
+  m63.done();
+  m64.done();
+  m65.done();
+  m66.done();
+  m67.done();
+  m68.done();
+  m69.done();
+  m70.done();
+  m71.done();
+  m72.done();
+  m73.done();
+  m74.done();
+  m75.done();
+  m76.done();
+  m77.done();
+  m78.done();
+  m79.done();
+  m80.done();
+  m81.done();
+  m82.done();
+  m83.done();
+  m84.done();
+  m85.done();
+  m86.done();
+  m87.done();
+  m88.done();
+  m89.done();
+  m90.done();
+  m91.done();
+  m92.done();
+  m93.done();
+  m94.done();
+  m95.done();
+  m96.done();
+  m97.done();
+  m98.done();
+  m99.done();
+  m100.done();
+  m101.done();
+  m102.done();
+  m103.done();
+  m104.done();
+  m105.done();
+  m106.done();
+  m107.done();
+  m108.done();
+  m109.done();
+  m110.done();
+  m111.done();
+  m112.done();
+  m113.done();
+  m114.done();
+  m115.done();
+  m116.done();
+  m117.done();
+  m118.done();
+  m119.done();
+  m120.done();
+  m121.done();
+  m122.done();
+  m123.done();
+  m124.done();
+  m125.done();
+  m126.done();
+  m127.done();
+  m128.done();
+  m129.done();
+  m130.done();
+  m131.done();
+  m132.done();
+  m133.done();
+  m134.done();
+  m135.done();
+  m136.done();
+  m137.done();
+  m138.done();
+  m139.done();
+  m140.done();
+  m141.done();
+  m142.done();
+  m143.done();
+  m144.done();
+  m145.done();
+  m146.done();
+  m147.done();
+  m148.done();
+  m149.done();
+  m150.done();
+  m151.done();
+  m152.done();
+  m153.done();
+  m154.done();
+  m155.done();
+  m156.done();
+  m157.done();
+  m158.done();
+  m159.done();
+  m160.done();
+  m161.done();
+  m162.done();
+  m163.done();
+  m164.done();
+  m165.done();
+  m166.done();
+  m167.done();
   if (has_m168) m168.out();
   if (has_m169) m169.out();
   if (has_m170) m170.out();
@@ -12613,10 +13060,11 @@ inline void run_device(kcap::Record& r, const std::size_t slice, const std::size
   if (has_m207) m207.out();
   if (has_m208) m208.out();
   if (has_m209) m209.out();
-  m210.out();
-  m211.out();
-  m212.out();
-  m213.out();
+  m210.done();
+  m211.done();
+  m212.done();
+  m213.done();
+  return true;
 }
 
 }  // namespace lfric::physics::conv_dev

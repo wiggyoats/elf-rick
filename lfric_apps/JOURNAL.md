@@ -6843,3 +6843,47 @@ Work paused at Chris's request. State of branch `device-conv`:
   - `LFRIC_CONV_ARENA_REPORT=1 ctest --test-dir build/cuda -R kcap_conv_gr --output-on-failure`, then with `LFRIC_PHYS_DEVICE=0`.
   - If it still stops: `CDEV_STAGES=1 python3 tools/gen_conv_device.py`, rebuild, rerun; regenerate without it before committing.
   - `flock ~/game-opt/.lfric-ctest.lock ctest --test-dir build/release -j4 --timeout 1500`, the GPU gate, then timings.
+
+### 2026-12-22 (later) - conv_gr device: refusals, segment dependence, unverified options (NOT BUILT, NOT TESTED)
+
+- **Unverified options refused again.** The 40 optional diagnostics (on the last outer iteration) and `smagorinsky` throw by name in
+  `run()`, for host and device alike, unless `LFRIC_UNVERIFIED=1`, which prints one warning. This replaces "they run only when asked
+  for" above. The generator checks that `unverified_outputs` in `conv_gr.cpp` holds every optional array but `cv_top` and `cv_base`.
+- **Segment dependence: one real case, in the Fortran too.** `shallow_base_stress` has `omg2_jump=0.0` (and `omg1_jump=0.0`), a
+  whole-array assignment, inside its loop over columns. When a column has `c == 0` and `du == 0` or `dv == 0` (no surface stress and no
+  shear, e.g. `v = 0` everywhere), every column before it in the segment's list loses its jump. So the result of the host and of the
+  Fortran depends on `conv_gr_segment` whenever only some columns of a segment do this. A device thread sees one column, so each
+  column now notes whether it was in the list and took that branch; `segments_agree()` replays the host's segments
+  after the launch, and if a column had a value to lose, the arrays are put back and the host code runs the call.
+- **Every other quantity taken over the segment** (all bodies of the call tree read; none changes a column's result):
+  - `kmax_term` for `dd_all_call_6a`: above its own `kterm` a column has no downdraught (`bddi_c`, `bdd_on_c` false) and `precip` is zero (at
+    `kterm + 1` because `parcel_6a` zeroes `flxkp1` and the condensate at termination). `chg_phse` and `pevp_bcb` then change
+    nothing with the allowed `pr_melt_frz_opt`. `kmin`, the one state carried down, is reset at the column's `kterm`.
+  - `kmax_term` for `evap_bcb_nodd_all_6a`: a column only joins `index2` from `kterm + 1` down.
+  - Counts used as list lengths or to skip a call with nothing in it: `n_shallow`, `n_mid`, `n_congestus`, `ncposs`, `nconv`, `nterm`, `ndet`,
+    `npossdd`, `nnodd`, `nddon`, `nddon_tmp`, `nsofar`, `nmid`, `n_mdcld`, `n_mdcld_mult`, `nconv_all`.
+  - `calc_w_eqn` clears `w2p(:, k+1)` for all columns when any convects at level k: it is still zero for the others.
+  - `flag_correct` is used for water tracers only, the "any" test in `convec2_6a` for UKCA tracers only (neither on the device).
+  - `error_point`: a refusal. `qsat` over `npnts` also computes unused points. `ntpar_max` is `nlev - 3`.
+  - `anv_lev` in `calc_3d_cca` can keep the previous column's value when `anv_opt = anv_limited_pressure_depth`: segment dependent on the
+    host as well, never set by the port (`anv_opt = 0`), and sent to the host.
+- **Refusals.** The generator follows the call tree from `conv_gr_code` with the arguments of each call and works out which module
+  options let each refusal be reached. It writes them as `conv_dev::host_only_option()`, asked by `device_ok()`: 79 tests, none true for the
+  options the port sets. Five refusals depend on a column's values (negative q at level 1; `w2p <= 0` in an ascent, shallow and mid;
+  mid-level convection at the model top, and its `error_point`). There the column notes it and carries on, and
+  `run_device()` puts the arrays back and lets the host refuse by name. The generator and `--check` fail for a refusal with neither, for
+  one that would send every call to the host, for a missing call in `conv_gr.cpp`, and for a new whole-array assignment inside a column loop. I
+  tried these on altered sources.
+- **Also found.** Without `l_mom` the scheme runs on `nlayers` levels and `init_6a_npnts` sets `du_deep` .. `dv_midlev` one level past
+  their end. The port always sets `l_mom`; the device refuses it false. The host overrun is not fixed.
+- **Runner.** Arrays the kernel writes (found from its source) that the record holds by reference are copied on the device before the
+  launch, for putting back: extra device memory and one copy per array. Only written arrays are copied out.
+- **Deep convection: not ported, because nothing reaches it.** `um_physics_init_mod.f90` sets `iconv_deep = 0` for every configuration
+  (`imdi` with CoMorph), no other code assigns it, `Run_Convection` is never read (only `check_run_convection` is called), and no
+  rose-meta item exists. A Fortran reference case would need a changed Fortran source.
+- **Checked:** `g++ -fsyntax-only` as in the previous entry. The `#ifdef KOKKOS_ENABLE_CUDA` parts of `conv_gr.cpp` and the
+  `__CUDA_ARCH__` lines (status word) have not been seen by any compiler.
+- **To verify:** the list of the previous entry, and:
+  - `LFRIC_CONV_ARENA_REPORT=1` says when the host code was used or device results were dropped. If `kcap_conv_gr_bomex` drops them, the
+    test passes without having tested the device.
+  - A run with `conv_gr_segment=1` against 16 shows whether a case meets the `shallow_base_stress` dependence.
