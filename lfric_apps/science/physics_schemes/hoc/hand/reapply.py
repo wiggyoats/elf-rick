@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hand fixes for the HoC / Smith translation (physics/hoc/gen); run after every hoc/f2c regeneration (idempotent)."""
+"""Hand fixes for the HoC / Smith translation (science/physics_schemes/hoc/gen); run after every hoc/f2c regeneration (idempotent)."""
 import os
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 

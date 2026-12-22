@@ -2,7 +2,7 @@
 """Union of per-case gcov annotations: a line counts as run if any case ran it.
 Usage: annotate_union.py <stem>   (cases from $UNION_CASES, default all four comorph cases)"""
 import os, subprocess, sys
-root = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../../..'))
+root = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../..'))  # lfric_apps
 cat = os.path.join(root, 'reference/kcap/annotate_case.sh')
 cases = os.environ.get('UNION_CASES', 'coma9_bomex coma9_toga comorph_dev_bomex comorph_dev_toga').split()
 outs = []

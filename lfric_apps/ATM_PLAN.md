@@ -103,7 +103,7 @@ aquaplanet configurations.
 
 Kernels are ported one at a time, by Sonnet subagents following
 `reference/kcap/BRIEF.md`. Each is checked bit for bit against kernel arguments
-captured from the Fortran (`reference/kcap`, `port/tools/kcap_check.sh`) in two
+captured from the Fortran (`reference/kcap`, `tools/kcap_check.sh`) in two
 cases: `scm-bomex`, and `scm-bomex-rand` (theta perturbed, so the columns
 differ). Integration into the port's step follows (Stage 1 first).
 
@@ -113,7 +113,7 @@ differ). Integration into the port's step follows (Stage 1 first).
   `regression_atm_scm_bomex` and `regression_atm_scm_bomex_rand`, plus
   `_nophys`. All 72 steps match, every log line and checksum, and every kernel
   call's arguments at calls 1, 2, 3, 36 and 72.
-- Integration: `port/src/apps/gungho_model/atm_fields.*` and `atm_physics.*`;
+- Integration: `applications/gungho_model/atm_fields.*` and `atm_physics.*`;
   call sites from `tools/gen_atm_sites.py`.
 - Limits: one process, `outer_iterations = 1`, BOMEX's options only (others
   throw).
@@ -133,8 +133,8 @@ are excluded from the linked `lfric_physics` (`LFRIC_PHYSICS_EXCLUDE`), so
 - Radiation **set-up** kernels confirmed bit for bit on rad_gas / gal10_sahara
   / gal10_comp_tran_ref (illuminate, initial_surface, profile_interp, rand_seed,
   set_n_cloud_layer, set_rad_cloud, set_thermodynamic, lw_rad_tile, sw_rad_tile).
-- SOCRATES solvers compiled standalone (`port/build/kcap/lw`, `sw`, all
-  `src/physics/socrates/*.cpp` + `spectral_bands.cpp`): they compile and link.
+- SOCRATES solvers compiled standalone (`build/kcap/lw`, `sw`, all
+  `../socrates/socrates/*.cpp`, with `spectral_bands.cpp`): they compile and link.
   **`sw` passes all `rad_gas` captures** (fails sahara/comp_tran: no surface
   tiles / MCICA). **`lw` fails every `rad_gas`/`gal10_bomex` call.** `lw_mts`/
   `sw_mts` have no `.cpp` yet.
@@ -163,7 +163,7 @@ bit and `sw`/`rad_gas` still 5/5 (fix came from the orphaned Strata
 server-side session; verified independently, `SOC_FORCE_NOSCAT` hack removed).
 A new `methox` kernel passes `gal10_seaice` 4/4. **Next:** review the socrates
 diffs against the Fortran and strip the leftover `std::getenv("SOC_*")` debug
-blocks; then enable `lw`+`sw`+`src/physics/socrates/*.cpp` in the build and add
+blocks; then enable `lw`+`sw`+`../socrates/socrates/*.cpp` in the build and add
 `lw`/`rad_gas` (and `methox`/`gal10_seaice`) regressions; then wire
 `regression_atm_scm_rad_gas` end to end. `lw` still fails the tiled-surface
 `gal10_sahara`; `lw_mts`/`sw_mts` still unported.
@@ -275,10 +275,12 @@ Re-checked by running every kernel with a runner against every captured case
   `reference/scripts/env.sh` find the repo from their own location instead of a home path.
   `f2c_soc.py` now needs `SOC_ANNOTATE` set: the per-case coverage script it used lived
   in /tmp and is gone, so it must be recreated before radiation code is regenerated.
+  (Since 2026-12-22 it uses `reference/kcap/annotate_case.sh` unless `SOC_ANNOTATE` is set, with the coverage trees in
+  `reference/coverage` named by `COVCASES`; the `rad_gas` tree itself no longer exists.)
 
 ## Status (2026-12-06, day) — kernel-level port at 534/558
 `tools/kcap_matrix.sh` (every kernel x every captured case): **534/558 bit for bit**. Left:
-- **CoMorph**: the `conv_comorph` kernel isn't ported. Its generated code is in `src/physics/comorph`, excluded from
+- **CoMorph**: the `conv_comorph` kernel isn't ported. Its generated code is in `science/physics_schemes/comorph`, excluded from
   the build. This is the biggest piece left (coma9_*, comorph_dev_*).
 - **JULES land**:
   - `jules_exp` gives wrong values on gal10_dice2/snow (calls 1-3, columns 3-4; suspect `raero`), and urban
@@ -294,7 +296,7 @@ Re-checked by running every kernel with a runner against every captured case
 ## Global lfric_atm survey (2026-12-06)
 
 What a small global `lfric_atm` run executes beyond the single-column survey, to size the rest of the port.
-Fortran side only; nothing under `port/` was touched.
+Fortran side only; nothing in the port was touched.
 
 **Cases** (`reference/atm/glob-<name>`, made by `scripts/make_glob_cases.sh [aqua|gal10]`, which runs
 `make_rose_stem_atm_case.py` on a rose-stem task and then `scripts/nml_patch.py` for the changes below). Both are C12
