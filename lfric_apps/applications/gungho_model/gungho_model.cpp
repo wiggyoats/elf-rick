@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <cstdio>
 #include <cstdlib>
@@ -49,7 +50,7 @@ void refuse_ignored_options(const NamelistFile& nml) {
       nml.raw("timestepping", "spinup_period") && nml.get_real("timestepping", "spinup_period") > 0.0)
     refuse("spinup_alpha with a spinup_period");
 
-  if (nml.get_logical("formulation", "use_wavedynamics", true)) {
+  if (nml.get_logical("formulation", "use_wavedynamics", false)) {
     // wind_transport_alg: the three-component wind transport's projection back to W2
     if (on("transport", "broken_w2_projection") && !on("transport", "native_w2_wind_transport")) refuse("broken_w2_projection");
     // select_detj_at_w2 (the method of lines tests this too)
@@ -68,11 +69,9 @@ void refuse_ignored_options(const NamelistFile& nml) {
   const std::string init_option = str("initialization", "init_option", "analytic");
   // (the Fortran stops too)
   if (init_option == "fe_start_dump") refuse("init_option='fe_start_dump'");
-  // (gungho_init_fields: the state from a checkpoint; the port would start from the analytic one)
-  if (init_option == "checkpoint_dump") refuse("init_option='checkpoint_dump'");
-  // the ancillaries are read with a start dump only
+  // the ancillaries of 'fixed' and 'updating' are read with a start dump or a checkpoint dump only
   const std::string ancil = str("initialization", "ancil_option", "none");
-  if (use_physics && init_option == "analytic" && ancil != "none")
+  if (use_physics && init_option == "analytic" && ancil != "none" && ancil != "idealised")
     refuse("ancil_option='" + ancil + "' with init_option='analytic'");
 
   // init_altitude: smoothing of the ancillary's surface altitude
@@ -108,9 +107,6 @@ void refuse_ignored_options(const NamelistFile& nml) {
     refuse("llcs_first_outer");
   // surf_hyd (point rather than grid-box precipitation: ported, but the option is not read into jules_surface_mod)
   if (on("jules_surface", "l_point_data") && str("section_choice", "surface", "none") == "jules") refuse("l_point_data");
-  // surf_temp_forcing_alg (slow physics; the Fortran calls it with l_planet_grey_surface only)
-  if (on("radiation", "l_planet_grey_surface") && str("specified_surface", "surf_temp_forcing", "none") == "int_flux")
-    refuse("surf_temp_forcing='int_flux'");
 }
 
 // The aerosol mesh: coarse_rad_aerosol (with aerosol 'um') and the coarse ozone and aerosol ancillaries, with what the port has of
@@ -162,10 +158,128 @@ void read_aerosol_mesh(const NamelistFile& nml, Settings& s) {
   }
 }
 
+// Options that stop the run when the namelist leaves them out: the Fortran's configuration modules give an omitted enumeration, integer or
+// real a missing-data value (emdi, imdi, rmdi), which no branch matches or which goes into the sums, so there is no value to fall back on.
+// {group, key, when the Fortran uses it: conditions that must all hold}. (tools/option_defaults.py reads this table: it fails when a
+// fallback of the port is neither the Fortran's, nor listed there as doing the same, nor required here)
+struct RequiredOption {
+  const char *group, *key, *when;
+};
+const RequiredOption required_options[] = {
+    {"aerosol", "glomap_mode", "physics section_choice:aerosol=um"},
+    {"aerosol", "emissions", "physics section_choice:aerosol=um aerosol:glomap_mode=ukca initialization:ancil_option=updating"},
+    {"aerosol", "murk_source_scaling", "physics aerosol:murk_prognostic=.true."},
+    {"aerosol", "n_radaer_step", "physics section_choice:aerosol=um aerosol:l_radaer=.true."},
+    {"aerosol", "n_radaer_step", "physics aerosol:easyaerosol_sw=.true."},
+    {"aerosol", "n_radaer_step", "physics aerosol:easyaerosol_lw=.true."},
+    {"blayer", "bl_scheme", "physics section_choice:boundary_layer=um"},
+    {"blayer", "bdy_tke", "physics section_choice:boundary_layer=um blayer:bl_scheme=HoC"},
+    {"boundaries", "blend_frequency", "boundaries:limited_area=.true."},
+    {"boundaries", "transport_overwrite_freq", "boundaries:limited_area=.true."},
+    {"boundaries", "lbc_bal_meth", "boundaries:limited_area=.true. initialization:lbc_option=um2lfric_file"},
+    {"chemistry", "chem_scheme", "physics section_choice:chemistry=um"},
+    {"chemistry", "flexchem_opt", "physics section_choice:chemistry=um chemistry:chem_scheme=flexchem"},
+    {"chemistry", "photol_scheme", "physics section_choice:chemistry=um chemistry:chem_scheme=strattrop"},
+    {"convection", "cv_scheme", "physics section_choice:convection=um"},
+    {"cosp", "n_cosp_step", "physics cosp:l_cosp=.true."},
+    {"departure_points", "horizontal_limit", "dynamics"},
+    {"departure_points", "horizontal_method", "dynamics"},
+    {"departure_points", "vertical_method", "dynamics"},
+    {"energy_correction", "encorr_usage", ""},
+    {"energy_correction", "integral_method", "energy_correction:encorr_usage!=none"},
+    {"external_forcing", "theta_forcing", "physics section_choice:external_forcing=.true."},
+    {"external_forcing", "vapour_forcing", "physics section_choice:external_forcing=.true."},
+    {"external_forcing", "wind_forcing", "physics section_choice:external_forcing=.true."},
+    {"extrusion", "stretching_method", "orography:orog_init_option!=none"},
+    {"iau", "iau_mode", "physics section_choice:iau=.true."},
+    {"iau", "iau_ts_start", "physics section_choice:iau=.true. iau:iau_mode!=instantaneous"},
+    {"iau", "iau_window_length", "physics section_choice:iau=.true. iau:iau_mode!=instantaneous"},
+    {"initial_temperature", "profile_variable", "idealised:test=specified_profiles initialization:init_option=analytic"},
+    {"initial_vapour", "profile_variable",
+     "idealised:test=specified_profiles initialization:init_option=analytic formulation:moisture_formulation!=dry"},
+    {"initialization", "init_option", ""},
+    {"initialization", "ancil_option", "physics"},
+    {"initialization", "init_exner_method", "physics initialization:init_option=fd_start_dump"},
+    {"initialization", "lbc_option", "boundaries:limited_area=.true."},
+    {"io", "diagnostic_frequency", "io:use_xios_io=.true. io:write_diag=.true."},
+    {"io", "file_convention", "io:use_xios_io=.true."},
+    {"jules_sea_seaice", "alpham", "physics section_choice:surface=jules"},
+    {"jules_sea_seaice", "buddy_sea", "physics section_choice:surface=jules"},
+    {"jules_sea_seaice", "kappai", "physics section_choice:surface=jules"},
+    {"jules_surface_types", "ice", "physics section_choice:surface=jules"},
+    {"microphysics", "casim_activation", "physics section_choice:microphysics=um microphysics:microphysics_casim=.true."},
+    {"microphysics", "graupel_scheme", "physics section_choice:microphysics=um microphysics:microphysics_casim!=.true."},
+    {"multires_coupling", "nudging_mesh_name",
+     "physics formulation:use_multires_coupling=.true. section_choice:external_forcing=.true. external_forcing:theta_forcing=nudging"},
+    {"multires_coupling", "nudging_mesh_name",
+     "physics formulation:use_multires_coupling=.true. section_choice:external_forcing=.true. external_forcing:wind_forcing=nudging"},
+    {"multires_coupling", "orography_mesh_name", "formulation:use_multires_coupling=.true."},
+    {"nudging", "nudging_method", "physics section_choice:external_forcing=.true. external_forcing:theta_forcing=nudging"},
+    {"nudging", "nudging_method", "physics section_choice:external_forcing=.true. external_forcing:wind_forcing=nudging"},
+    {"nudging", "nudging_source", "physics section_choice:external_forcing=.true. external_forcing:theta_forcing=nudging"},
+    {"nudging", "nudging_source", "physics section_choice:external_forcing=.true. external_forcing:wind_forcing=nudging"},
+    {"orography", "orog_init_option", ""},
+    {"orography", "orography_order", "orography:orog_init_option=ancil"},
+    {"orography", "orography_order", "orography:orog_init_option=start_dump"},
+    {"partitioning", "panel_decomposition", "base_mesh:prepartitioned!=.true."},
+    {"partitioning", "partitioner", "base_mesh:prepartitioned!=.true."},
+    {"physics", "blayer_placement", "physics section_choice:boundary_layer=um"},
+    {"physics", "convection_placement", "physics section_choice:convection=um"},
+    {"physics", "electric_placement", "physics section_choice:electric=um"},
+    {"physics", "evap_condense_placement", "physics section_choice:cloud=evap_condense"},
+    {"physics", "orographic_drag_placement", "physics section_choice:orographic_drag=um"},
+    {"physics", "spectral_gwd_placement", "physics section_choice:spectral_gwd=um"},
+    {"physics", "stochastic_physics_placement", "physics section_choice:stochastic_physics=um"},
+    {"radiation", "cloud_representation", "physics section_choice:radiation=socrates"},
+    {"radiation", "n_radstep", "physics section_choice:radiation=socrates"},
+    {"radiation", "topography", "physics section_choice:radiation=socrates"},
+    {"section_choice", "boundary_layer", "physics"},
+    {"section_choice", "orographic_drag", "physics"},
+    {"section_choice", "radiation", "physics"},
+    {"section_choice", "stochastic_physics", "physics"},
+    {"section_choice", "surface", "physics"},
+    {"specified_surface", "surf_temp_forcing", "physics radiation:l_planet_grey_surface=.true."},
+    {"specified_surface", "internal_flux_method", "physics specified_surface:surf_temp_forcing=int_flux"},
+    {"stochastic_physics", "blpert_type", "physics section_choice:stochastic_physics=um"},
+    {"time", "calendar", "io:use_xios_io=.true."},
+    {"time", "calendar_type", "io:use_xios_io=.true."},
+    {"transport", "calculate_detj", "dynamics"},
+    {"transport", "dry_field_name", "dynamics"},
+    {"transport", "max_vert_cfl_calc", "dynamics"},
+    {"transport", "min_val_method", "dynamics"},
+    {"transport", "si_outer_transport", "dynamics"},
+    {"transport", "theta_variable", "dynamics"},
+    {"transport", "vertical_sl_order", "dynamics"},
+};
+
+// One condition of the table: "physics", "dynamics" (use_physics, use_wavedynamics), "group:key=value" or "group:key!=value".
+bool condition_holds(const NamelistFile& nml, std::string c) {
+  if (c == "physics") c = "formulation:use_physics=.true.";
+  if (c == "dynamics") c = "formulation:use_wavedynamics=.true.";
+  const auto colon = c.find(':'), equals = c.find('=', colon);
+  const bool differs = c[equals - 1] == '!';
+  const std::string group = c.substr(0, colon), key = c.substr(colon + 1, equals - colon - 1 - (differs ? 1 : 0)), value = c.substr(equals + 1);
+  const bool same = value == ".true." ? nml.get_logical(group, key, false) : nml.get_string(group, key, "") == value;
+  return same != differs;
+}
+
+void require_set_options(const NamelistFile& nml) {
+  for (const RequiredOption& o : required_options) {
+    if (nml.raw(o.group, o.key)) continue;
+    std::istringstream conditions(o.when);
+    bool used = true;
+    for (std::string c; conditions >> c;) used = used && condition_holds(nml, c);
+    if (used)
+      throw std::runtime_error(std::string("gungho_model: the namelist does not set ") + o.key + " in &" + o.group + " (" + nml.path() +
+                               "), and the Fortran has no default for it");
+  }
+}
+
 }  // namespace
 
 Settings Settings::from_file(const std::string& path) {
   const NamelistFile nml(path);
+  require_set_options(nml);
   refuse_ignored_options(nml);
   Settings s;
   s.method = nml.get_string("timestepping", "method");
@@ -196,17 +310,17 @@ Settings Settings::from_file(const std::string& path) {
       si.chebyshev_lmin = nml.get_real("mixed_solver", "chebyshev_lmin");
       si.chebyshev_lmax = nml.get_real("mixed_solver", "chebyshev_lmax");
     }
-    si.split_w = nml.get_logical("mixed_solver", "split_w", true);
-    si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
-    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", true);
+    si.split_w = nml.get_logical("mixed_solver", "split_w", false);
+    si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", false);
+    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", false);
     si.guess_np1 = nml.get_logical("mixed_solver", "guess_np1", false);
     si.pressure_method = nml.get_string("helmholtz_solver", "method");
     si.pressure_preconditioner = nml.get_string("helmholtz_solver", "preconditioner");
     si.si_pressure_tolerance = nml.get_real("helmholtz_solver", "si_pressure_tolerance");
     si.si_pressure_a_tol = nml.get_real("helmholtz_solver", "si_pressure_a_tol");
     si.si_pressure_maximum_iterations = nml.get_int("helmholtz_solver", "si_pressure_maximum_iterations");
-    si.pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", true);
-    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", true);
+    si.pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", false);
+    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", false);
     si.normalise = nml.get_logical("helmholtz_solver", "normalise", false);
   }
   s.exner_from_eos = nml.get_logical("formulation", "exner_from_eos", false);
@@ -272,13 +386,13 @@ Settings Settings::from_file(const std::string& path) {
   s.vector_invariant = nml.get_logical("formulation", "vector_invariant", false);
   s.vorticity_in_w1 = nml.get_logical("finite_element", "vorticity_in_w1", false);
   s.use_physics = nml.get_logical("formulation", "use_physics", false);
-  s.use_wavedynamics = nml.get_logical("formulation", "use_wavedynamics", true);
+  s.use_wavedynamics = nml.get_logical("formulation", "use_wavedynamics", false);
   if (s.use_physics) {
     Settings::Physics& ph = s.physics;
     ph.cloud = nml.get_string("section_choice", "cloud", "none");
     ph.evap_condense_placement = nml.get_string("physics", "evap_condense_placement", "fast");
-    ph.sample_physics_scalars = nml.get_logical("physics", "sample_physics_scalars", true);
-    ph.sample_physics_winds = nml.get_logical("physics", "sample_physics_winds", true);
+    ph.sample_physics_scalars = nml.get_logical("physics", "sample_physics_scalars", false);
+    ph.sample_physics_winds = nml.get_logical("physics", "sample_physics_winds", false);
     ph.sample_physics_winds_correction = nml.get_logical("physics", "sample_physics_winds_correction", false);
     ph.zero_w2v_wind = nml.get_logical("initialization", "zero_w2v_wind", false);
     // Schemes the port lacks: each must be off.
@@ -447,7 +561,8 @@ Settings Settings::from_file(const std::string& path) {
       // times (u and v for a wind).
       const auto read_forcing = [&](const std::string& group, const char* data_key, const char* data_v_key,
                                     ProfileForcing& f) {
-        f.coordinate = nml.get_string(group, "coordinate", "height");
+        // (&vertadvect has no such option: its profile is given by height)
+        f.coordinate = group == "vertadvect" ? "height" : nml.get_string(group, "coordinate");
         f.number_heights = nml.get_int(group, "number_heights");
         f.number_times = nml.get_int(group, "number_times");
         f.heights = nml.get_real_list(group, "heights");
@@ -477,7 +592,7 @@ Settings Settings::from_file(const std::string& path) {
       if (ph.vapour_relaxation) {
         read_forcing("vapour_relax", "profile_data", nullptr, ph.vapour_relax);
         ph.vapour_relax.timescale = nml.get_real("vapour_relax", "timescale");
-        ph.vapour_relax.variable = nml.get_string("vapour_relax", "variable", "mr");
+        ph.vapour_relax.variable = nml.get_string("vapour_relax", "variable");
       }
       if (ph.wind_relaxation) {
         read_forcing("wind_relax", "u_profile_data", "v_profile_data", ph.wind_relax);
@@ -537,14 +652,15 @@ Settings Settings::from_file(const std::string& path) {
       l.rim_width_ew = nml.get_int("boundaries", "rim_width_ew");
       l.outer_width_ew = nml.get_int("boundaries", "outer_width_ew");
       l.inner_width_ew = nml.get_int("boundaries", "inner_width_ew");
-      if (nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
-      if (nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
+      // (used with rim_width_ns > 0 only)
+      if (l.rim_width_ns > 0 || nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
+      if (l.rim_width_ns > 0 || nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
       l.edge_cells_ns = nml.get_int("boundaries", "edge_cells_ns");
       l.edge_cells_ew = nml.get_int("boundaries", "edge_cells_ew");
     } else {
       throw std::runtime_error("gungho_model port: lbc_method '" + method + "' is not ported");
     }
-    l.normal_only = nml.get_logical("boundaries", "normal_only", true);
+    l.normal_only = nml.get_logical("boundaries", "normal_only", false);
     if (!l.normal_only) throw std::runtime_error("gungho_model port: normal_only = .false. is not ported");
     l.blend_frequency = nml.get_string("boundaries", "blend_frequency", "inner");
     l.lbc_option = nml.get_string("initialization", "lbc_option", "none");
@@ -573,8 +689,8 @@ Settings Settings::from_file(const std::string& path) {
   s.solver.preconditioner = nml.get_string("solver", "preconditioner");
   s.solver.maximum_iterations = nml.get_int("solver", "maximum_iterations");
   s.solver.tolerance = nml.get_real("solver", "tolerance");
-  s.solver.monitor_convergence = nml.get_logical("solver", "monitor_convergence", true);
-  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", true);
+  s.solver.monitor_convergence = nml.get_logical("solver", "monitor_convergence", false);
+  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", false);
 
   s.transport.max_vert_cfl_calc = nml.get_string("transport", "max_vert_cfl_calc", "uniform");
   s.transport.cfl_mol_3d_stab = nml.get_real("transport", "cfl_mol_3d_stab");
@@ -642,7 +758,7 @@ Settings Settings::from_file(const std::string& path) {
     t.ffsl_outer_order = nml.get_int("transport", "ffsl_outer_order");
     t.dep_pt_stencil_extent = nml.get_int("transport", "dep_pt_stencil_extent");
     t.ffsl_unity_3d = nml.get_logical("transport", "ffsl_unity_3d", false);
-    t.panel_edge_high_order = nml.get_logical("transport", "panel_edge_high_order", true);
+    t.panel_edge_high_order = nml.get_logical("transport", "panel_edge_high_order", false);
     t.adjust_vhv_wind = nml.get_logical("transport", "adjust_vhv_wind", false);
     t.wind_mono_top = nml.get_logical("transport", "wind_mono_top", false);
     if (t.wind_mono_top) t.wind_mono_top_depth = nml.get_int("transport", "wind_mono_top_depth");
@@ -661,7 +777,7 @@ Settings Settings::from_file(const std::string& path) {
       throw std::runtime_error("gungho_model port: only theta_variable = 'dry' and 'virtual_dry' are ported");
     t.adjust_theta = nml.get_logical("transport", "adjust_theta", false);
     if (t.adjust_theta) t.adjust_theta_above = nml.get_real("transport", "adjust_theta_above");
-    t.share_stencil_extent = nml.get_logical("departure_points", "share_stencil_extent", true);
+    t.share_stencil_extent = nml.get_logical("departure_points", "share_stencil_extent", false);
     t.departure_horizontal_limit = nml.get_string("departure_points", "horizontal_limit", "cap");
   }
 
@@ -707,8 +823,8 @@ Settings Settings::from_file(const std::string& path) {
     if (!sm.conservative_diffusion)
       throw std::runtime_error("gungho_model port: only conservative_diffusion Smagorinsky mixing is ported");
   }
-  s.shallow = nml.get_logical("formulation", "shallow", true);
-  s.init_exner_bt = nml.get_logical("formulation", "init_exner_bt", true);
+  s.shallow = nml.get_logical("formulation", "shallow", false);
+  s.init_exner_bt = nml.get_logical("formulation", "init_exner_bt", false);
   s.eos_method = nml.get_string("formulation", "eos_method");
   s.moisture_formulation = nml.get_string("formulation", "moisture_formulation");
   s.moisture_in_solver = nml.get_logical("formulation", "moisture_in_solver", false);
@@ -719,9 +835,11 @@ Settings Settings::from_file(const std::string& path) {
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
   s.smp_init_wind = nml.get_logical("initial_wind", "smp_init_wind", false);
-  if (nml.get_string("initialization", "init_option", "analytic") == "fd_start_dump") {
-    if (!nml.get_logical("formulation", "use_physics", false))
-      throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+  const std::string init_option = nml.get_string("initialization", "init_option", "analytic");
+  const bool use_physics = nml.get_logical("formulation", "use_physics", false);
+  if (init_option == "fd_start_dump" && !use_physics)
+    throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+  if (init_option == "fd_start_dump" || (init_option == "checkpoint_dump" && use_physics)) {
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
     if (ancil != "none" && ancil != "fixed" && ancil != "updating")
       throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
@@ -735,7 +853,7 @@ Settings Settings::from_file(const std::string& path) {
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
                               "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
                               "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",
-                              "surface_frac_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
+                              "surface_frac_ancil_path", "snow_analysis_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
                               "emiss_bc_fossil_ancil_path", "emiss_bc_biomass_hi_ancil_path", "emiss_bc_biomass_lo_ancil_path",
                               "emiss_dms_land_ancil_path", "emiss_monoterp_ancil_path", "emiss_om_biofuel_ancil_path",
                               "emiss_om_fossil_ancil_path", "emiss_om_biomass_hi_ancil_path", "emiss_om_biomass_lo_ancil_path",
@@ -750,6 +868,26 @@ Settings Settings::from_file(const std::string& path) {
                               "easy_asymmetry_lw_ancil_path", "easy_absorption_lw_ancil_path", "easy_extinction_lw_ancil_path"})
         a.path[key] = nml.get_string("files", key, "");
     }
+  }
+  if (init_option == "analytic" && use_physics && nml.get_string("initialization", "ancil_option", "none") == "idealised") {
+    s.ancil.idealised = true;
+    s.ancil.directory = nml.get_string("files", "ancil_directory", "");
+    s.ancil.path["gas_mmr_ancil_path"] = nml.get_string("files", "gas_mmr_ancil_path", "");
+  }
+  if (ancil::int_flux_from_file(nml)) {
+    s.ancil.directory = nml.get_string("files", "ancil_directory", "");
+    s.ancil.path["internal_flux_ancil_path"] = nml.get_string("files", "internal_flux_ancil_path", "");
+  }
+  if (init_option == "checkpoint_dump") {
+    // init_gungho_files: the dump is a checkpoint file. (The Fortran reads it at any first step, but fills the time-varying
+    // ancillaries at step 1 only)
+    if (nml.get_int("time", "timestep_start") != 1 && !nml.get_logical("io", "checkpoint_read", false))
+      throw std::runtime_error("gungho_model port: init_option 'checkpoint_dump' is ported for runs that start at step 1");
+    s.checkpoint_dump.on = true;
+    s.checkpoint_dump.path =
+        nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename");
+  }
+  if (init_option == "fd_start_dump") {
     if (nml.get_logical("initialization", "read_w2h_wind", false))
       throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
     if (nml.get_logical("initialization", "regrav_interp", false))
@@ -1905,7 +2043,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
-  const bool restart = model.config.io.checkpoint_read;
+  const bool restart = starts_from_checkpoint(model);  // (a restart, or init_option 'checkpoint_dump')
   if (restart) {
     // gungho_init_fields' checkpoint branch (the physics fields follow with initialise_physics)
     read_checkpoint_prognostics(model);
