@@ -6806,3 +6806,40 @@ Work paused at Chris's request. State of branch `device-conv`:
   `upload mismatch: <module>::<var>`; that build was started but killed unfinished), run kcap_conv_gr_bomex via gpu_run.py,
   fix the upload (check `cudaMemcpyToSymbolAsync` ordering in `run_device`), then regenerate WITHOUT `CDEV_STAGES` for
   the final commit. The committed header is currently the stage-instrumented one (WIP). Then bit for bit, CPU suite, timings.
+
+### 2026-12-22 - conv_gr device: the cause of the trap, generator checks, optional outputs (NOT BUILT, NOT TESTED)
+
+- **The upload was never wrong.** `l_mr_physics` and `l_improve_cv_cons` were not read as false; the entry above
+  misread the message. `correct_small_q_conv`, the call after `cor_engy_6a` in `shallow_conv_6a` and `mid_conv_6a`, takes two
+  `std::string` arguments. Their constructor is a host function. nvcc only warns about calling one from a host-device function,
+  and treats the device code from the call on as unreachable.
+  - Read from the `kcap_tests` binary of the failing run (its `conv_gr` cubin, instruction words decoded by hand: no `nvdisasm` here):
+    the shallow path calls `cor_engy_6a` with no test of `l_cv_conserve_check` (no instruction reads that constant), nothing of
+    `shallow_conv_6a` after the call exists, and the next block in memory is the "line 1765" printf and trap of the copy of
+    `cor_engy_6a` inlined into `mid_conv_6a`. So `cor_engy_6a` returned normally and each column fell into that block.
+  - The same binary has all 165 replicas, and `upload()` passes the right host address and size for the two flags.
+  - The first "hang" (before the markers) is probably the same fault falling into some other block; not shown.
+- **Generator** (`tools/gen_conv_device.py`): a character argument becomes `cdev::Str` (a literal's pointer). It now stops with an
+  error for: a call, `std::` name or statement not known to be right on the device; a module name with no replica; a module
+  variable the device code writes; one that `conv_gr.cpp` sets after the upload. I checked that it rejects the old
+  `std::string` code, a write of `l_wtrac_conv`, and a variable missing from the replicas. `-DLFRIC_CDEV_STRICT` turns nvcc's
+  own two warnings into errors (opt-in: it may also hit harmless host-pass calls such as `devarena::detail::alloc`).
+  Two runs give the same file and `--check` passes; markers, watchdog and read-back are only in the `CDEV_STAGES=1` header.
+- **Runner.** Upload errors throw. `upload` is `static`, so the one-copy-per-unit bug of the boundary layer cannot occur if a second
+  file includes the header. The 24 kB stack limit is only set when `LFRIC_CONV_STACK_BYTES` is given, and before the upload: the
+  driver raises the stack itself, and that binary's entry asks for 12.7 kB (more now that the dropped code is back).
+- **Arena.** Counting the arrays declared along the deepest call chain gives about 3.1 kB per level plus 9 kB for one column
+  (218 kB at 70 levels). The slice is now 32 kB + 4 kB per level (was 64 kB + 12 kB), so more columns fit a batch.
+- **Optional outputs, Smagorinsky.** The 40 optional diagnostics that threw in `conv_gr_code`, and `delta_smag`, are now written from
+  `conv_gr_kernel_mod.f90` for host and device; they run only when asked for. `device_ok()` therefore refuses only the
+  UKCA/dust tracers on the last outer iteration, `iconv_deep > 0` (not ported on the host either), and a derived diagnostic asked for
+  without its inputs (the host throws).
+- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp`, and on the generated header with stand-ins for the CUDA names. Nothing by nvcc.
+- **Doubts.** `kmax_term` in `shallow_conv_6a` is a maximum over the segment on the host and the column's own value on the device;
+  the downdraught loops mask by column, so I expect equal results. No reference case covers the new diagnostics or Smagorinsky.
+- **To verify** (from `lfric_apps`; GPU runs through `gpu_run.py`):
+  - `python3 tools/gen_conv_device.py --check`
+  - CUDA build as in TESTING.md; look for warnings 20011 and 20014 in `conv_gr.cpp`, or add `-DLFRIC_CDEV_STRICT`.
+  - `LFRIC_CONV_ARENA_REPORT=1 ctest --test-dir build/cuda -R kcap_conv_gr --output-on-failure`, then with `LFRIC_PHYS_DEVICE=0`.
+  - If it still stops: `CDEV_STAGES=1 python3 tools/gen_conv_device.py`, rebuild, rerun; regenerate without it before committing.
+  - `flock ~/game-opt/.lfric-ctest.lock ctest --test-dir build/release -j4 --timeout 1500`, the GPU gate, then timings.

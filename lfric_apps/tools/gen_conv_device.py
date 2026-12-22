@@ -527,7 +527,7 @@ PATCHES = [
      "  [[maybe_unused]] int ukca_errcode = uninit_value<int>();\n"),
     (KERNEL + "/conv_gr.cpp",
      re.compile(r"  if \(\(outer == outer_iterations\)\) \{\n    if \(\(glomap_mode == glomap_mode_dust_and_clim\)\) \{.*?\n  \} else \{\n    l_tracer = false;\n  \}\n", re.S),
-     "  if (glomap_mode == glomap_mode_dust_and_clim || glomap_mode == glomap_mode_ukca) LFRIC_CDEV_FAIL();\n"
+     "  if ((outer == outer_iterations) && (glomap_mode == glomap_mode_dust_and_clim || glomap_mode == glomap_mode_ukca)) LFRIC_CDEV_FAIL();\n"
      "  ukca_errcode = 1;\n  l_tracer = false;\n"),
     (KERNEL + "/conv_gr.cpp",
      re.compile(r"  if \(\(\(outer == outer_iterations\) && l_tracer\)\) \{\n    ntra_fld = int\(tracers.size\(\)\);.*?\n  \} else \{\n    ntra_fld = 1;\n    ntra_lev = 1;\n  \}\n", re.S),
@@ -913,14 +913,13 @@ def make_runner(params, exprs, unsupported):
 namespace lfric::physics::conv_dev {
 
 // True when the record has none of the optional output arrays the host code does not support either (it throws).
-inline bool supported_arrays(kcap::Record& r) {
-  for (const char* name : {%s}) if (r.get(name).count() != 1) return false;
+inline bool supported_arrays([[maybe_unused]] kcap::Record& r) {%s
   return true;
 }
 
 // One thread per column (ncells = 1, the maps offset to the column). In a named namespace: nvcc kernels take no types
 // from an unnamed one.
-struct Device {""" % ", ".join('"%s"' % n for n in unsup_names))
+struct Device {""" % "".join('\n  if (r.get("%s").count() != 1) return false;' % n for n in unsup_names))
     s.extend(members)
     s.append("""  int first;  // the first column of the launch
   KOKKOS_INLINE_FUNCTION void operator()(const int c0) const {

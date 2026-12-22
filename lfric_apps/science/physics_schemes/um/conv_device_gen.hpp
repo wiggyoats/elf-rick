@@ -268,6 +268,7 @@ __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::c
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::qlmin)>> qlmin;
 using lfric::physics::cv_run_mod::qmin_conv;
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::r_det)>> r_det;
+using lfric::physics::cv_run_mod::rmdi;
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::sh_pert_opt)>> sh_pert_opt;
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::t_melt_snow)>> t_melt_snow;
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::tau_conv_prog_dq)>> tau_conv_prog_dq;
@@ -10800,7 +10801,7 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
   [[maybe_unused]] A3<double> dqcfbydt_wtrac(1, ncells, 1, nlayers, 1, n_wtrac);
   [[maybe_unused]] A2<double> rain_wtrac(1, ncells, 1, n_wtrac);
   [[maybe_unused]] A2<double> snow_wtrac(1, ncells, 1, n_wtrac);
-  if (glomap_mode == glomap_mode_dust_and_clim || glomap_mode == glomap_mode_ukca) LFRIC_CDEV_FAIL();
+  if ((outer == outer_iterations) && (glomap_mode == glomap_mode_dust_and_clim || glomap_mode == glomap_mode_ukca)) LFRIC_CDEV_FAIL();
   ukca_errcode = 1;
   l_tracer = false;
   ntra_fld = 1;
@@ -10846,7 +10847,9 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
     } }
   } }
   if (smagorinsky) {
-    LFRIC_CDEV_FAIL();
+    for (i = 1; i <= ncells; ++i) {
+      delta_smag(i, 1) = delta(map_wth(1, i));
+    }
   }
   { const int _e8 = ncells;
   for (i = 1; i <= _e8; ++i) {
@@ -11126,43 +11129,76 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
     } }
     if ((outer == outer_iterations)) {
       if ((!(lowest_cca_2d_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          lowest_cca_2d(map_2d(1, i)) = (lowest_cca_2d(map_2d(1, i)) + (it_lcca(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_in_col_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          deep_in_col(map_2d(1, i)) = (deep_in_col(map_2d(1, i)) + (it_ind_deep(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(shallow_in_col_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          shallow_in_col(map_2d(1, i)) = (shallow_in_col(map_2d(1, i)) + (it_ind_shall(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(mid_in_col_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          if (it_mid_level(i, 1)) {
+            mid_in_col(map_2d(1, i)) = (mid_in_col(map_2d(1, i)) + one_over_conv_calls);
+          }
+        }
       }
       if ((!(freeze_level_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          freeze_level(map_2d(1, i)) = (freeze_level(map_2d(1, i)) + (static_cast<double>(freeze_lev(i, 1)) * one_over_conv_calls));
+        }
       }
       if ((!(deep_prec_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          deep_prec(map_2d(1, i)) = (deep_prec(map_2d(1, i)) + (it_precip_dp(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(shallow_prec_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          shallow_prec(map_2d(1, i)) = (shallow_prec(map_2d(1, i)) + (it_precip_sh(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(mid_prec_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          mid_prec(map_2d(1, i)) = (mid_prec(map_2d(1, i)) + (it_precip_md(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_term_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          deep_term(map_2d(1, i)) = (deep_term(map_2d(1, i)) + (static_cast<double>(it_kterm_deep(i, 1)) * one_over_conv_calls));
+        }
       }
       if ((!(cape_timescale_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          cape_timescale(map_2d(1, i)) = (cape_timescale(map_2d(1, i)) + (cape_ts_used(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_cfl_limited_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          deep_cfl_limited(map_2d(1, i)) = (deep_cfl_limited(map_2d(1, i)) + (it_dp_cfl_limited(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(mid_cfl_limited_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          mid_cfl_limited(map_2d(1, i)) = (mid_cfl_limited(map_2d(1, i)) + (it_md_cfl_limited(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_tops_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (i = 1; i <= ncells; ++i) {
+          if ((it_ind_deep(i, 1) == 1.0)) {
+            k = it_kterm_deep(i, 1);
+            if ((k > 0)) {  // in case still get a zero value
+              deep_tops((map_wth(1, i) + k)) = (deep_tops((map_wth(1, i) + k)) + one_over_conv_calls);
+            }
+          }
+        }
       }
     }
     { const int _e48 = n_conv_levels;
@@ -11189,58 +11225,130 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
     } }
     if ((outer == outer_iterations)) {
       if ((!(entrain_up_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            entrain_up((map_wth(1, i) + k)) = (entrain_up((map_wth(1, i) + k)) + (it_entrain_up(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(entrain_down_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            entrain_down((map_wth(1, i) + k)) = (entrain_down((map_wth(1, i) + k)) + (it_entrain_dwn(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(detrain_up_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            detrain_up((map_wth(1, i) + k)) = (detrain_up((map_wth(1, i) + k)) + (it_detrain_up(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(detrain_down_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            detrain_down((map_wth(1, i) + k)) = (detrain_down((map_wth(1, i) + k)) + (it_detrain_dwn(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(dd_dt_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            dd_dt((map_wth(1, i) + k)) = (dd_dt((map_wth(1, i) + k)) + (it_dt_dd(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(dd_dq_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            dd_dq((map_wth(1, i) + k)) = (dd_dq((map_wth(1, i) + k)) + (it_dq_dd(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(deep_massflux_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            deep_massflux((map_wth(1, i) + k)) = (deep_massflux((map_wth(1, i) + k)) + (it_mf_deep(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(deep_dt_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            deep_dt((map_wth(1, i) + k)) = (deep_dt((map_wth(1, i) + k)) + (it_dt_deep(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(deep_dq_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            deep_dq((map_wth(1, i) + k)) = (deep_dq((map_wth(1, i) + k)) + (it_dq_deep(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(shallow_massflux_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            shallow_massflux((map_wth(1, i) + k)) = (shallow_massflux((map_wth(1, i) + k)) + (it_mf_shall(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(shallow_dt_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            shallow_dt((map_wth(1, i) + k)) = (shallow_dt((map_wth(1, i) + k)) + (it_dt_shall(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(shallow_dq_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            shallow_dq((map_wth(1, i) + k)) = (shallow_dq((map_wth(1, i) + k)) + (it_dq_shall(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(mid_massflux_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            mid_massflux((map_wth(1, i) + k)) = (mid_massflux((map_wth(1, i) + k)) + (it_mf_midlev(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(mid_dt_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            mid_dt((map_wth(1, i) + k)) = (mid_dt((map_wth(1, i) + k)) + (it_dt_midlev(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(mid_dq_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            mid_dq((map_wth(1, i) + k)) = (mid_dq((map_wth(1, i) + k)) + (it_dq_midlev(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(cca_unadjusted_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            cca_unadjusted((map_wth(1, i) + k)) = (cca_unadjusted((map_wth(1, i) + k)) + (it_cca(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(ccw_unadjusted_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            ccw_unadjusted((map_wth(1, i) + k)) = (ccw_unadjusted((map_wth(1, i) + k)) + (it_ccw(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(massflux_up_half_p == nullptr))) {
-        LFRIC_CDEV_FAIL();
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            massflux_up_half(((map_w3(1, i) + k) - 1)) = (massflux_up_half(((map_w3(1, i) + k) - 1)) + (it_up_flux_half(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
     }
     if (l_mom) {
@@ -11411,31 +11519,80 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       } }
     }
     if ((!(lowest_cv_top_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      for (i = 1; i <= ncells; ++i) {
+        lowest_cv_top(map_2d(1, i)) = static_cast<double>(lctop(i, 1));
+      }
     }
     if ((!(lowest_cv_base_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      for (i = 1; i <= ncells; ++i) {
+        lowest_cv_base(map_2d(1, i)) = static_cast<double>(lcbase(i, 1));
+      }
     }
     if ((!(pres_cv_top_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      for (i = 1; i <= ncells; ++i) {
+        if ((cct(i, 1) > 0)) {
+          pres_cv_top(map_2d(1, i)) = p_rho_levels(i, 1, cct(i, 1));
+        } else {
+          pres_cv_top(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(pres_cv_base_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      for (i = 1; i <= ncells; ++i) {
+        if ((ccb(i, 1) > 0)) {
+          pres_cv_base(map_2d(1, i)) = p_rho_levels(i, 1, ccb(i, 1));
+        } else {
+          pres_cv_base(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(pres_lowest_cv_top_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      for (i = 1; i <= ncells; ++i) {
+        if ((lctop(i, 1) > 0)) {
+          pres_lowest_cv_top(map_2d(1, i)) = p_rho_levels(i, 1, lctop(i, 1));
+        } else {
+          pres_lowest_cv_top(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(pres_lowest_cv_base_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      for (i = 1; i <= ncells; ++i) {
+        if ((lcbase(i, 1) > 0)) {
+          pres_lowest_cv_base(map_2d(1, i)) = p_rho_levels(i, 1, lcbase(i, 1));
+        } else {
+          pres_lowest_cv_base(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(massflux_up_cmpta_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      // max_mf_fall (cv_param_mod) = 0.3
+      if (massflux_up_half_p == nullptr || shallow_in_col_p == nullptr)
+        LFRIC_CDEV_FAIL();
+      for (k = 1; k <= (n_conv_levels - 1); ++k) {
+        for (i = 1; i <= ncells; ++i) {
+          if (((1.0 - 0.3) * massflux_up_half(((map_w3(1, i) + k) - 1))) < massflux_up_half((map_w3(1, i) + k))) {
+            massflux_up_cmpta(((map_w3(1, i) + k) - 1)) = (massflux_up_half(((map_w3(1, i) + k) - 1)) * (1.0 - shallow_in_col(map_2d(1, i))));
+          } else {
+            massflux_up_cmpta(((map_w3(1, i) + k) - 1)) = 0.0;
+          }
+        }
+      }
     }
     if ((!(dth_conv_noshal_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      if (shallow_in_col_p == nullptr) LFRIC_CDEV_FAIL();
+      for (k = 0; k <= nlayers; ++k) {
+        for (i = 1; i <= ncells; ++i) {
+          dth_conv_noshal((map_wth(1, i) + k)) = ((dt_conv((map_wth(1, i) + k)) / exner_in_wth((map_wth(1, i) + k))) * (1.0 - shallow_in_col(map_2d(1, i))));
+        }
+      }
     }
     if ((!(dmv_conv_noshal_p == nullptr))) {
-      LFRIC_CDEV_FAIL();
+      if (shallow_in_col_p == nullptr) LFRIC_CDEV_FAIL();
+      for (k = 0; k <= nlayers; ++k) {
+        for (i = 1; i <= ncells; ++i) {
+          dmv_conv_noshal((map_wth(1, i) + k)) = (dmv_conv((map_wth(1, i) + k)) * (1.0 - shallow_in_col(map_2d(1, i))));
+        }
+      }
     }
     { const int _e79 = bl_levels;
     for (k = 1; k <= _e79; ++k) {
@@ -11454,8 +11611,7 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
 namespace lfric::physics::conv_dev {
 
 // True when the record has none of the optional output arrays the host code does not support either (it throws).
-inline bool supported_arrays(kcap::Record& r) {
-  for (const char* name : {"deep_in_col_data", "shallow_in_col_data", "mid_in_col_data", "freeze_level_data", "deep_prec_data", "shallow_prec_data", "mid_prec_data", "deep_term_data", "cape_timescale_data", "lowest_cv_base_data", "lowest_cv_top_data", "pres_cv_base_data", "pres_cv_top_data", "pres_lowest_cv_base_data", "pres_lowest_cv_top_data", "lowest_cca_2d_data", "deep_cfl_limited_data", "mid_cfl_limited_data", "entrain_up_data", "entrain_down_data", "detrain_up_data", "detrain_down_data", "dd_dt_data", "dd_dq_data", "deep_dt_data", "deep_dq_data", "deep_massflux_data", "shallow_dt_data", "shallow_dq_data", "shallow_massflux_data", "mid_dt_data", "mid_dq_data", "mid_massflux_data", "deep_tops_data", "massflux_up_half_data", "massflux_up_cmpta_data", "cca_unadjusted_data", "ccw_unadjusted_data", "dth_conv_noshal_data", "dmv_conv_noshal_data"}) if (r.get(name).count() != 1) return false;
+inline bool supported_arrays([[maybe_unused]] kcap::Record& r) {
   return true;
 }
 

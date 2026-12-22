@@ -706,7 +706,9 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
     } }
   } }
   if (smagorinsky) {
-    throw std::runtime_error("conv_gr_code: lines 1288-1290 not ported (not run in the BOMEX reference)");
+    for (i = 1; i <= ncells; ++i) {
+      delta_smag(i, 1) = delta(map_wth(1, i));
+    }
   }
   { const int _e8 = ncells;
   for (i = 1; i <= _e8; ++i) {
@@ -1000,43 +1002,76 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
     } }
     if ((outer == outer_iterations)) {
       if ((!(lowest_cca_2d_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2279-2282 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          lowest_cca_2d(map_2d(1, i)) = (lowest_cca_2d(map_2d(1, i)) + (it_lcca(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_in_col_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2285-2288 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          deep_in_col(map_2d(1, i)) = (deep_in_col(map_2d(1, i)) + (it_ind_deep(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(shallow_in_col_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2291-2294 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          shallow_in_col(map_2d(1, i)) = (shallow_in_col(map_2d(1, i)) + (it_ind_shall(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(mid_in_col_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2297-2301 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          if (it_mid_level(i, 1)) {
+            mid_in_col(map_2d(1, i)) = (mid_in_col(map_2d(1, i)) + one_over_conv_calls);
+          }
+        }
       }
       if ((!(freeze_level_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2304-2307 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          freeze_level(map_2d(1, i)) = (freeze_level(map_2d(1, i)) + (static_cast<double>(freeze_lev(i, 1)) * one_over_conv_calls));
+        }
       }
       if ((!(deep_prec_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2310-2313 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          deep_prec(map_2d(1, i)) = (deep_prec(map_2d(1, i)) + (it_precip_dp(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(shallow_prec_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2316-2319 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          shallow_prec(map_2d(1, i)) = (shallow_prec(map_2d(1, i)) + (it_precip_sh(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(mid_prec_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2322-2325 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          mid_prec(map_2d(1, i)) = (mid_prec(map_2d(1, i)) + (it_precip_md(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_term_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2328-2331 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          deep_term(map_2d(1, i)) = (deep_term(map_2d(1, i)) + (static_cast<double>(it_kterm_deep(i, 1)) * one_over_conv_calls));
+        }
       }
       if ((!(cape_timescale_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2334-2337 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          cape_timescale(map_2d(1, i)) = (cape_timescale(map_2d(1, i)) + (cape_ts_used(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_cfl_limited_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2340-2343 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          deep_cfl_limited(map_2d(1, i)) = (deep_cfl_limited(map_2d(1, i)) + (it_dp_cfl_limited(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(mid_cfl_limited_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2346-2349 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          mid_cfl_limited(map_2d(1, i)) = (mid_cfl_limited(map_2d(1, i)) + (it_md_cfl_limited(i, 1) * one_over_conv_calls));
+        }
       }
       if ((!(deep_tops_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2354-2362 not ported (not run in the BOMEX reference)");
+        for (i = 1; i <= ncells; ++i) {
+          if ((it_ind_deep(i, 1) == 1.0)) {
+            k = it_kterm_deep(i, 1);
+            if ((k > 0)) {  // in case still get a zero value
+              deep_tops((map_wth(1, i) + k)) = (deep_tops((map_wth(1, i) + k)) + one_over_conv_calls);
+            }
+          }
+        }
       }
     }
     { const int _e48 = n_conv_levels;
@@ -1063,58 +1098,130 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
     } }
     if ((outer == outer_iterations)) {
       if ((!(entrain_up_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2413-2418 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            entrain_up((map_wth(1, i) + k)) = (entrain_up((map_wth(1, i) + k)) + (it_entrain_up(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(entrain_down_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2421-2426 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            entrain_down((map_wth(1, i) + k)) = (entrain_down((map_wth(1, i) + k)) + (it_entrain_dwn(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(detrain_up_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2429-2434 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            detrain_up((map_wth(1, i) + k)) = (detrain_up((map_wth(1, i) + k)) + (it_detrain_up(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(detrain_down_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2437-2442 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            detrain_down((map_wth(1, i) + k)) = (detrain_down((map_wth(1, i) + k)) + (it_detrain_dwn(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(dd_dt_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2445-2450 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            dd_dt((map_wth(1, i) + k)) = (dd_dt((map_wth(1, i) + k)) + (it_dt_dd(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(dd_dq_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2453-2458 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            dd_dq((map_wth(1, i) + k)) = (dd_dq((map_wth(1, i) + k)) + (it_dq_dd(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(deep_massflux_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2461-2466 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            deep_massflux((map_wth(1, i) + k)) = (deep_massflux((map_wth(1, i) + k)) + (it_mf_deep(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(deep_dt_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2469-2474 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            deep_dt((map_wth(1, i) + k)) = (deep_dt((map_wth(1, i) + k)) + (it_dt_deep(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(deep_dq_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2477-2482 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            deep_dq((map_wth(1, i) + k)) = (deep_dq((map_wth(1, i) + k)) + (it_dq_deep(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(shallow_massflux_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2485-2490 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            shallow_massflux((map_wth(1, i) + k)) = (shallow_massflux((map_wth(1, i) + k)) + (it_mf_shall(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(shallow_dt_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2493-2498 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            shallow_dt((map_wth(1, i) + k)) = (shallow_dt((map_wth(1, i) + k)) + (it_dt_shall(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(shallow_dq_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2501-2506 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            shallow_dq((map_wth(1, i) + k)) = (shallow_dq((map_wth(1, i) + k)) + (it_dq_shall(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(mid_massflux_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2509-2514 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            mid_massflux((map_wth(1, i) + k)) = (mid_massflux((map_wth(1, i) + k)) + (it_mf_midlev(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(mid_dt_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2517-2522 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            mid_dt((map_wth(1, i) + k)) = (mid_dt((map_wth(1, i) + k)) + (it_dt_midlev(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(mid_dq_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2525-2530 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            mid_dq((map_wth(1, i) + k)) = (mid_dq((map_wth(1, i) + k)) + (it_dq_midlev(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(cca_unadjusted_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2533-2538 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            cca_unadjusted((map_wth(1, i) + k)) = (cca_unadjusted((map_wth(1, i) + k)) + (it_cca(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(ccw_unadjusted_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2541-2546 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            ccw_unadjusted((map_wth(1, i) + k)) = (ccw_unadjusted((map_wth(1, i) + k)) + (it_ccw(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
       if ((!(massflux_up_half_p == nullptr))) {
-        throw std::runtime_error("conv_gr_code: lines 2549-2554 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= n_conv_levels; ++k) {
+          for (i = 1; i <= ncells; ++i) {
+            massflux_up_half(((map_w3(1, i) + k) - 1)) = (massflux_up_half(((map_w3(1, i) + k) - 1)) + (it_up_flux_half(i, 1, k) * one_over_conv_calls));
+          }
+        }
       }
     }
     if (l_mom) {
@@ -1285,31 +1392,80 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
       } }
     }
     if ((!(lowest_cv_top_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2741-2743 not ported (not run in the BOMEX reference)");
+      for (i = 1; i <= ncells; ++i) {
+        lowest_cv_top(map_2d(1, i)) = static_cast<double>(lctop(i, 1));
+      }
     }
     if ((!(lowest_cv_base_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2746-2748 not ported (not run in the BOMEX reference)");
+      for (i = 1; i <= ncells; ++i) {
+        lowest_cv_base(map_2d(1, i)) = static_cast<double>(lcbase(i, 1));
+      }
     }
     if ((!(pres_cv_top_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2753-2759 not ported (not run in the BOMEX reference)");
+      for (i = 1; i <= ncells; ++i) {
+        if ((cct(i, 1) > 0)) {
+          pres_cv_top(map_2d(1, i)) = p_rho_levels(i, 1, cct(i, 1));
+        } else {
+          pres_cv_top(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(pres_cv_base_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2762-2768 not ported (not run in the BOMEX reference)");
+      for (i = 1; i <= ncells; ++i) {
+        if ((ccb(i, 1) > 0)) {
+          pres_cv_base(map_2d(1, i)) = p_rho_levels(i, 1, ccb(i, 1));
+        } else {
+          pres_cv_base(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(pres_lowest_cv_top_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2773-2779 not ported (not run in the BOMEX reference)");
+      for (i = 1; i <= ncells; ++i) {
+        if ((lctop(i, 1) > 0)) {
+          pres_lowest_cv_top(map_2d(1, i)) = p_rho_levels(i, 1, lctop(i, 1));
+        } else {
+          pres_lowest_cv_top(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(pres_lowest_cv_base_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2782-2788 not ported (not run in the BOMEX reference)");
+      for (i = 1; i <= ncells; ++i) {
+        if ((lcbase(i, 1) > 0)) {
+          pres_lowest_cv_base(map_2d(1, i)) = p_rho_levels(i, 1, lcbase(i, 1));
+        } else {
+          pres_lowest_cv_base(map_2d(1, i)) = cv_run_mod::rmdi;
+        }
+      }
     }
     if ((!(massflux_up_cmpta_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2793-2803 not ported (not run in the BOMEX reference)");
+      // max_mf_fall (cv_param_mod) = 0.3
+      if (massflux_up_half_p == nullptr || shallow_in_col_p == nullptr)
+        throw std::runtime_error("conv_gr_code: massflux_up_cmpta needs massflux_up_half and shallow_in_col");
+      for (k = 1; k <= (n_conv_levels - 1); ++k) {
+        for (i = 1; i <= ncells; ++i) {
+          if (((1.0 - 0.3) * massflux_up_half(((map_w3(1, i) + k) - 1))) < massflux_up_half((map_w3(1, i) + k))) {
+            massflux_up_cmpta(((map_w3(1, i) + k) - 1)) = (massflux_up_half(((map_w3(1, i) + k) - 1)) * (1.0 - shallow_in_col(map_2d(1, i))));
+          } else {
+            massflux_up_cmpta(((map_w3(1, i) + k) - 1)) = 0.0;
+          }
+        }
+      }
     }
     if ((!(dth_conv_noshal_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2808-2814 not ported (not run in the BOMEX reference)");
+      if (shallow_in_col_p == nullptr) throw std::runtime_error("conv_gr_code: dth_conv_noshal needs shallow_in_col");
+      for (k = 0; k <= nlayers; ++k) {
+        for (i = 1; i <= ncells; ++i) {
+          dth_conv_noshal((map_wth(1, i) + k)) = ((dt_conv((map_wth(1, i) + k)) / exner_in_wth((map_wth(1, i) + k))) * (1.0 - shallow_in_col(map_2d(1, i))));
+        }
+      }
     }
     if ((!(dmv_conv_noshal_p == nullptr))) {
-      throw std::runtime_error("conv_gr_code: lines 2819-2824 not ported (not run in the BOMEX reference)");
+      if (shallow_in_col_p == nullptr) throw std::runtime_error("conv_gr_code: dmv_conv_noshal needs shallow_in_col");
+      for (k = 0; k <= nlayers; ++k) {
+        for (i = 1; i <= ncells; ++i) {
+          dmv_conv_noshal((map_wth(1, i) + k)) = (dmv_conv((map_wth(1, i) + k)) * (1.0 - shallow_in_col(map_2d(1, i))));
+        }
+      }
     }
     { const int _e79 = bl_levels;
     for (k = 1; k <= _e79; ++k) {
@@ -1373,21 +1529,29 @@ namespace {
 
 #ifdef KOKKOS_ENABLE_CUDA
 // Whether this call can run on the device: one thread per column with the device copy of conv_gr_code
-// (science/physics_schemes/um/conv_device_gen.hpp, generated by tools/gen_conv_device.py). Not the UKCA tracer convection,
-// the deep scheme, the Smagorinsky option or the optional output arrays the host code throws on.
+// (science/physics_schemes/um/conv_device_gen.hpp, generated by tools/gen_conv_device.py). Not the UKCA tracer convection
+// (only on the last outer iteration, as conv_gr_code tests it), nor the deep scheme, which the host code does not have either.
 bool device_ok(kcap::Record& r) {
   using namespace lfric::physics;
-  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_dust_and_clim ||
-      aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca)
+  if (r.i4s("outer") == timestepping_config_mod::outer_iterations &&
+      (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_dust_and_clim ||
+       aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca))
     return false;
-  if (cv_run_mod::iconv_deep > 0 || mixing_config_mod::smagorinsky) return false;
+  if (cv_run_mod::iconv_deep > 0) return false;
+  // conv_gr_code throws when a diagnostic is asked for without the ones it is made from: the host reports that
+  const auto wanted = [&r](const char* name) { return r.get(name).count() != 1; };
+  const bool cmpta = wanted("massflux_up_cmpta_data");
+  if ((cmpta || wanted("dth_conv_noshal_data") || wanted("dmv_conv_noshal_data")) && !wanted("shallow_in_col_data")) return false;
+  if (cmpta && !wanted("massflux_up_half_data")) return false;
   return conv_dev::supported_arrays(r);
 }
 
-// The arena (bytes) of one column thread: conv_gr_code and the scheme keep a few hundred work arrays of nlayers doubles.
+// The arena (bytes) of one column thread. The arrays declared along the deepest call chain (conv_gr_code, glue_conv_6a,
+// mid_conv_6a, cor_engy_6a), counted from the generated source for one column, need about 3.1 kB per level plus 9 kB; an
+// arena that is too small traps, and LFRIC_CONV_ARENA_REPORT=1 prints the peak.
 std::size_t device_arena_bytes(const int nlayers) {
-  if (const char* e = std::getenv("LFRIC_CONV_ARENA_BYTES")) return std::strtoull(e, nullptr, 10);
-  return std::size_t(65536) + std::size_t(nlayers) * 12288;
+  if (const char* e = std::getenv("LFRIC_CONV_ARENA_BYTES")) return std::strtoull(e, nullptr, 10) / 16 * 16;
+  return std::size_t(32768) + std::size_t(nlayers) * 4096;
 }
 #endif
 
@@ -1395,6 +1559,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   init_conv_gr(ctx.config, r.i4s("ncell_2d_no_halos"));
 #ifdef KOKKOS_ENABLE_CUDA
   if (devphys::enabled() && device_ok(r)) {
+    wtrac_conv_mod::l_wtrac_conv = false;  // conv_gr_code sets it; the device reads the uploaded copy
     conv_dev::run_device(r, device_arena_bytes(r.i4s("nlayers_rho")), std::size_t(1) << 30);
     return;
   }
