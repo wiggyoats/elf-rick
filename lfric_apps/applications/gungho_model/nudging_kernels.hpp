@@ -191,6 +191,9 @@ struct nudging_ecmwf_vert_interp_kernel {
   static constexpr auto operates_on = CELL_COLUMN;
   psy::ScalarArray<r_def> ak_ec;  // the file's A and B at the half levels 0 to nudge_levels (ecmwf_level_support_mod)
   psy::ScalarArray<r_def> bk_ec;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 4 * lfric::column_array_bytes<r_def>(max_nudge_levels) + 2 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& theta_mod, const psy::out<>& u_mod,
                                const psy::out<>& v_mod, const psy::in<>& t_nudge, const psy::in<>& u_nudge,
                                const psy::in<>& v_nudge, const psy::in<>& exner_wth, const psy::in<>& exner_w3,
@@ -198,8 +201,13 @@ struct nudging_ecmwf_vert_interp_kernel {
                                const int nudge_levels) const {
     const int nlayers = col.nlayers;
     // 1-based, as the Fortran: x[i - 1]
-    r_def p_nudge[max_nudge_levels], theta_int[max_nudge_levels], u_int[max_nudge_levels], v_int[max_nudge_levels];
-    r_def press_wth[lfric::max_column_layers], press_w3[lfric::max_column_layers];  // (1:nlayers), (0:nlayers-1)
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, p_nudge, max_nudge_levels);
+    LFRIC_COLUMN_ARRAY(r_def, theta_int, max_nudge_levels);
+    LFRIC_COLUMN_ARRAY(r_def, u_int, max_nudge_levels);
+    LFRIC_COLUMN_ARRAY(r_def, v_int, max_nudge_levels);
+    LFRIC_COLUMN_ARRAY(r_def, press_wth, column_levels);  // (1:nlayers)
+    LFRIC_COLUMN_ARRAY(r_def, press_w3, column_levels);   // (0:nlayers-1)
     for (int k = 1; k <= nudge_levels; ++k) {
       const int j = nudge_levels + 1 - k;
       const r_def ak_int = 0.5 * (ak_ec(j - 1) + ak_ec(j));

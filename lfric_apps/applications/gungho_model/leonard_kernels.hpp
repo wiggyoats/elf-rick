@@ -79,6 +79,9 @@ struct leonard_term_th_kernel {
                                               scalar(GH_REAL, GH_READ),                         // planet_radius
                                               scalar(GH_INTEGER, GH_READ));                     // bl_levels
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 2 * lfric::column_array_bytes<r_def>(levels + 1);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& field_inc, const psy::in_stencil<>& f,
                                const psy::in_stencil<>& w, const psy::in<>& dtrdz_tq_bl, const psy::in<>& kl,
                                const psy::in<>& rho, const psy::in<>& height_w3, const r_def& planet_radius,
@@ -88,8 +91,9 @@ struct leonard_term_th_kernel {
       for (int k = 0; k <= nlayers; ++k) field_inc(0, k) = 0.0;
       return;
     }
-    constexpr int max_levels = lfric::max_column_layers;
-    r_def flux[max_levels + 1], rho_rsq[max_levels + 1];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, flux, column_levels + 1);
+    LFRIC_COLUMN_ARRAY(r_def, rho_rsq, column_levels + 1);
     for (int k = 1; k <= bl_levels; ++k)
       rho_rsq[k] = rho(0, k) * (height_w3(0, k) + planet_radius) * (height_w3(0, k) + planet_radius);
     flux[0] = 0.0;
@@ -136,7 +140,10 @@ struct leonard_term_u_kernel {
                 scalar(GH_REAL, GH_READ),                                              // dt
                 scalar(GH_INTEGER, GH_READ));                                          // bl_levels
   static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& u_inc, const psy::in_stencil<>& u_n,
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 4 * lfric::column_array_bytes<r_def>(levels + 1);
+  }
+  LFRIC_KERNEL void operator()([[maybe_unused]] const psy::Column& col, const psy::out<>& u_inc, const psy::in_stencil<>& u_n,
                                const psy::in_stencil<>& velocity_w2v, const psy::in<>& vel_w2v_inc,
                                const psy::in<>& klm_sh_w2h, const psy::in<>& dtrdz_fd2, const psy::in<>& height_w1,
                                const psy::in<>& height_w2, const psy::in<>& wetrho_in_w2,
@@ -187,8 +194,11 @@ struct leonard_term_u_kernel {
       }
     }
     const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
-    constexpr int max_levels = lfric::max_column_layers;
-    r_def kl_fd1[max_levels + 1], flux[max_levels + 1], rho_rsq_fd1[max_levels + 1], dtrdzrho_fd2[max_levels + 1];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, kl_fd1, column_levels + 1);
+    LFRIC_COLUMN_ARRAY(r_def, flux, column_levels + 1);
+    LFRIC_COLUMN_ARRAY(r_def, rho_rsq_fd1, column_levels + 1);
+    LFRIC_COLUMN_ARRAY(r_def, dtrdzrho_fd2, column_levels + 1);
     for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
       const int df = face_from_face_selector(j, ew, ns) + 1;
       for (int s = 1; s <= ssize; ++s) {

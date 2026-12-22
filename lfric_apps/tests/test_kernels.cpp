@@ -6,6 +6,7 @@
 
 #include "applications/simple_diffusion/simple_diffusion.hpp"
 #include "components/science/kernels.hpp"
+#include "infrastructure/kernel.hpp"
 
 using lfric::r_def;
 
@@ -19,6 +20,37 @@ TEST_CASE("matrix_invert_3x3 inverts a matrix") {
       for (int k = 0; k < 3; ++k) s += A[i][k] * Ainv[k][j];
       CHECK(s == Catch::Approx(i == j ? 1.0 : 0.0).margin(1e-14));
     }
+}
+
+// The column arrays of column_scratch.hpp, in the default form (fixed-length local arrays) and with
+// LFRIC_DYNAMIC_COLUMN_SCRATCH (taken from the column's scratch): a function that holds two arrays and calls another with its own.
+namespace {
+r_def inner_sum(const lfric::psy::Column& col) {
+  LFRIC_COLUMN_SCRATCH(col);
+  LFRIC_COLUMN_ARRAY2(r_def, a, column_levels, 3);
+  for (int k = 0; k < col.nlayers; ++k)
+    for (int i = 0; i < 3; ++i) a[k][i] = 100.0 * k + i;
+  r_def s = 0.0;
+  for (int k = 0; k < col.nlayers; ++k) s += a[k][2] - a[k][0];
+  return s;
+}
+}  // namespace
+TEST_CASE("column arrays keep their values across a call that takes its own") {
+  for (const int nlayers : {5, 85, 300}) {
+    const lfric::psy::Column col{0, nlayers};
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(int, level, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, x, column_levels);
+    for (int k = 0; k <= nlayers; ++k) {
+      level[k] = k;
+      x[k] = 0.5 * k;
+    }
+    for (int call = 0; call < 3; ++call) CHECK(inner_sum(col) == 2.0 * nlayers);
+    bool same = true;
+    for (int k = 0; k <= nlayers; ++k) same = same && level[k] == k && x[k] == 0.5 * k;
+    CHECK(same);
+  }
+  CHECK(lfric::column_array_bytes<float>(5) == 32);  // rounded up to 16 bytes
 }
 
 TEST_CASE("multiplicity_code counts the cells that touch each dof") {
