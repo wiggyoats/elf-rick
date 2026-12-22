@@ -1144,12 +1144,14 @@ void AtmPhysics::radaer_alg() {
   const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
   if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
   if (coarse_aerosol_ && coarse_aerosol_->rad()) {  // coarse_rad_aerosol
-    radaer_diags();
+    const bool depths = radaer_diags_begin(coarse_aerosol_->store);
     coarse_aerosol_->radaer(store);
+    if (depths) radaer_diags_end(coarse_aerosol_->store);
     return;
   }
-  radaer_diags();
+  const bool depths = radaer_diags_begin(store);
   store.call("radaer", {}, {{"dz_in_wth", "dz_wth"}, {"exner_in_w3", "exner"}, {"theta_in_wth", "theta"}});
+  if (depths) radaer_diags_end(store);
 }
 
 // easyaerosol_alg: the EasyAerosol climatologies as the last aerosol mode of the radiation, every n_radaer_step * n_radstep steps

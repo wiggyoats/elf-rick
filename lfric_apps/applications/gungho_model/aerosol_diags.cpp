@@ -1,11 +1,15 @@
 // The diagnostics of the GLOMAP and RADAER aerosol algorithms (glomap_aerosol_alg_mod, aerosol_ukca_alg_mod, glomap_ccn_diags_mod,
 // radaer_diags_mod, and locate_tropopause_alg's processed__trop_level), by the XIOS ids the Fortran writes.
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "applications/gungho_model/atm_physics.hpp"
 #include "components/lfric-xios/output.hpp"
+#include "interfaces/physics_schemes_interface/kernel/glomap_ccn_diag.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
 
 namespace gungho_model {
 
@@ -61,22 +65,126 @@ void AtmPhysics::refuse_diagnostics(const char* prefix, const std::vector<std::s
       throw std::runtime_error("the diagnostic " + (prefix + n) + ", which an output file requests, is not ported" + (why.empty() ? "" : ": " + why));
 }
 
-void AtmPhysics::trop_level_diag() { refuse_diagnostics("processed__", {"trop_level"}); }
+// write_field of a field of store `s`, by write_field_generic: the owned columns
+void AtmPhysics::write_diagnostic(const std::string& id, const atm::Fld& f, const atm::Store& s) const {
+  if (!diagnostic_requested(id)) return;
+  if (f.empty) throw std::runtime_error("the diagnostic " + id + " is requested, but its field is empty in this configuration (the Fortran would send values outside it)");
+  const std::size_t ncell = std::size_t(s.ncells);
+  if (f.is_int) {
+    const std::vector<double> values(f.i.begin(), f.i.end());
+    model_.output->write_columns(id, values.data(), int(values.size() / ncell), s.nowned);
+  } else {
+    model_.output->write_columns(id, f.r.data(), int(f.r.size() / ncell), s.nowned);
+  }
+}
+
+namespace {
+// The reason a field of the aerosol mesh cannot be written: field_def_diags.xml gives these ids the prime mesh's grid (full_level_face_grid)
+// whatever mesh the aerosol is on, so the Fortran would send XIOS a field of the wrong size.
+const char* const wrong_grid = "with coarse_rad_aerosol the field is on the aerosol mesh, but its XIOS grid is the prime mesh's";
+}  // namespace
+
+void AtmPhysics::write_aerosol_fields(const std::vector<std::string>& names) {
+  static const Names prime_mesh = {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du", "cloud_drop_no_conc"};
+  const bool coarse = coarse_aerosol_ && coarse_aerosol_->rad();
+  for (const std::string& n : names) {
+    if (coarse && std::find(prime_mesh.begin(), prime_mesh.end(), n) == prime_mesh.end()) {
+      refuse_diagnostics("aerosol__", {n}, wrong_grid);
+    } else if (diagnostic_requested("aerosol__" + n)) {
+      write_diagnostic("aerosol__" + n, store[n], store);
+    }
+  }
+}
+
+// processed__trop_level: the integer field, as reals
+void AtmPhysics::trop_level_diag() {
+  if (!diagnostic_requested("processed__trop_level")) return;
+  atm::Store& s = coarse_aerosol_ && coarse_aerosol_->rad() ? coarse_aerosol_->store : store;
+  write_diagnostic("processed__trop_level", s["trop_level"], s);
+}
 
 void AtmPhysics::glomap_aerosol_diags() {
-  refuse_diagnostics("aerosol__", glomap_fields());
-  if (nml_.get_string("aerosol", "glomap_mode", "climatology") == "climatology") refuse_diagnostics("aerosol__", ccn_fields());
+  write_aerosol_fields(glomap_fields());
+  // (with prognostic dust aerosol_ukca_alg writes these, at the end of the step)
+  if (nml_.get_string("aerosol", "glomap_mode", "climatology") == "climatology") glomap_ccn_diags(false);
 }
 
+// aerosol_ukca_alg's writes: the fields of glomap_aerosol_alg, which with dust_and_clim are so sent twice in a step (once here, at its end), then
+// drydp_ait_sol to pvol_om_ait_sol once more, then the other partial volumes. A time average counts every send, so they are all made.
 void AtmPhysics::ukca_aerosol_diags() {
-  refuse_diagnostics("aerosol__", glomap_fields());
-  refuse_diagnostics("aerosol__", ukca_volume_fields());
-  refuse_diagnostics("aerosol__", ccn_fields());
+  const Names& all = glomap_fields();
+  write_aerosol_fields(all);
+  const auto from = std::find(all.begin(), all.end(), "drydp_ait_sol"), to = std::find(all.begin(), all.end(), "pvol_om_ait_sol") + 1;
+  write_aerosol_fields(Names(from, to));
+  write_aerosol_fields(ukca_volume_fields());
+  glomap_ccn_diags(true);
 }
 
-void AtmPhysics::radaer_diags() { refuse_diagnostics("aerosol__", depth_fields()); }
+// output_diags_for_glomap_ccn, from aerosol_ukca_alg (the mode widths of UKCA's set-up) or glomap_aerosol_alg (the climatology's)
+void AtmPhysics::glomap_ccn_diags(const bool ukca) {
+  bool any = false;
+  std::vector<atm::Fld> made(ccn_fields().size());
+  std::vector<double*> out(made.size(), nullptr);
+  for (std::size_t i = 0; i < made.size(); ++i) {
+    const std::string id = "aerosol__" + ccn_fields()[i];
+    if (!diagnostic_requested(id)) continue;
+    if (coarse_aerosol_ && coarse_aerosol_->rad()) refuse_diagnostics("aerosol__", {ccn_fields()[i]}, wrong_grid);
+    made[i] = store["theta"];
+    std::fill(made[i].r.begin(), made[i].r.end(), atm::real_unset());
+    out[i] = made[i].r.data();
+    any = true;
+  }
+  if (!any) return;
+  namespace ms = lfric::physics::uk::ukca_mode_setup;
+  namespace spec = lfric::physics::uk::ukca_config_specification_mod;
+  auto& vars = ukca ? spec::glomap_variables : spec::glomap_variables_climatology;
+  const int modes[] = {ms::mode_ait_sol, ms::mode_acc_sol, ms::mode_cor_sol, ms::mode_ait_insol, ms::mode_acc_insol, ms::mode_cor_insol};
+  static const char* const suffix[] = {"ait_sol", "acc_sol", "cor_sol", "ait_ins", "acc_ins", "cor_ins"};
+  double sigmag[lfric::physics::glomap_ccn_modes];
+  const double *number[lfric::physics::glomap_ccn_modes], *drydp[lfric::physics::glomap_ccn_modes];
+  for (int i = 0; i < lfric::physics::glomap_ccn_modes; ++i) {
+    sigmag[i] = vars.sigmag(modes[i]);
+    number[i] = store[std::string("n_") + suffix[i]].r.data();
+    drydp[i] = store[std::string("drydp_") + suffix[i]].r.data();
+  }
+  const auto& fs = *store["theta"].fs;
+  for (int c = 0; c < store.nowned; ++c) {
+    const std::int32_t map = fs.dofmap_host(c, 0) + 1;
+    lfric::physics::glomap_ccn_diag_code(store.nlayers, out[0], out[1], out[2], out[3], out[4], model_.settings.rd, sigmag, store["rho_in_wth"].r.data(),
+                                         number, drydp, store["acc_ins_du"].r.data(), store["cor_ins_du"].r.data(), &map);
+  }
+  for (std::size_t i = 0; i < made.size(); ++i)
+    if (out[i]) write_diagnostic("aerosol__" + ccn_fields()[i], made[i], store);
+}
 
-// easyaerosol_diags_mod: none is in a diagnostic file of the suite
+// initialise_main_diags_for_radaer in the store the kernel is called on: a requested depth is a zeroed field of the 2D mesh with the AOD
+// wavelengths' values, the others stay empty. (With diag_always_on_sampling the Fortran makes them all, but sends only the requested.)
+bool AtmPhysics::radaer_diags_begin(atm::Store& s) {
+  bool any = false;
+  for (const std::string& n : depth_fields()) any = any || diagnostic_requested("aerosol__" + n);
+  if (!any) return false;
+  for (const std::string& n : depth_fields()) {
+    if (diagnostic_requested("aerosol__" + n)) {
+      atm::Store::setval(s.create_2d(n, s.axis_size("aod_wavel")), 0.0);
+    } else {
+      atm::Fld e;  // (without a space, so that the call takes the requested fields' dofmap)
+      e.name = n;
+      e.empty = true;
+      e.r.assign(1, 0.0);
+      s.add(std::move(e));
+    }
+  }
+  return true;
+}
+
+// output_main_diags_for_radaer, and the store's empty fields back for the steps without them
+void AtmPhysics::radaer_diags_end(atm::Store& s) {
+  for (const std::string& n : depth_fields())
+    if (!s[n].empty) write_diagnostic("aerosol__" + n, s[n], s);
+  for (const std::string& n : depth_fields()) s.create(n);
+}
+
+// easyaerosol_diags_mod: not ported (none is in a diagnostic file of the suite)
 void AtmPhysics::easyaerosol_diags(const bool sw, const bool lw) {
   for (const char* q : {"aer_%_abs_per_m", "aer_%_sca_per_m", "easy_%_abs", "easy_%_sca", "easy_%_ext", "easy_%_asy"})
     for (const char* spectrum : {"sw", "lw"}) {
