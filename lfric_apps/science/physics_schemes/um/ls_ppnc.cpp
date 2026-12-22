@@ -19,7 +19,7 @@
 #include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
 
 struct PpncWork {
-  std::vector<float> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used;
+  std::vector<float> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used, dbz_tot;
   std::vector<std::vector<float>> diag;
   std::vector<char> bland_store;
 };
@@ -239,6 +239,10 @@ void ls_ppnc(LsPpncArgs& a) {
     l.vm_agg = vm_agg.data();
     l.vtbranch_flag = vtbranch_flag.data();
     l.vm_used = vm_used.data();
+    if (a.dbz_tot) {
+      w.dbz_tot.assign(ip, 0.0f);
+      l.dbz_tot = w.dbz_tot.data();
+    }
 
     lsp_ice(l);
 
@@ -263,6 +267,7 @@ void ls_ppnc(LsPpncArgs& a) {
       if (a.pracw) a.pracw[c] = double(l.pracw[j]);
       if (a.piacw) a.piacw[c] = double(l.piacw[j]);
       if (a.psacw) a.psacw[c] = double(l.psacw[j]);
+      if (a.dbz_tot) a.dbz_tot[c] = double(l.dbz_tot[j]);
       a.qrain[c] = double(qrain[j]);
       if (l_mcr_qgraup) a.qgraup[c] = double(qgraup[j]);
       if (murk_inputs_mod::l_murk_advect) a.aerosol[c] = double(aero[j]);

@@ -334,6 +334,19 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
             zh_prev, rib_gb, sil_orog_land, tau_fd_x, tau_fd_y);
   }
 
+  // Obukhov length, its magnitude limited
+  if (BL_diag.l_oblen) {
+    constexpr double max_abs_obkhov = 1.0e6;
+    const double vkman_o = planet_constants_mod::vkman;
+    for (int i = 1; i <= n; ++i) {
+      BL_diag.oblen(i) = u_s(i) * u_s(i) * u_s(i);
+      if (BL_diag.oblen(i) < max_abs_obkhov * std::fabs(vkman_o * fb_surf(i)))
+        BL_diag.oblen(i) = -BL_diag.oblen(i) / (vkman_o * fb_surf(i));
+      else
+        BL_diag.oblen(i) = -fsign(max_abs_obkhov, fb_surf(i));
+    }
+  }
+
   for (int i = 1; i <= n; ++i) {
     if (fb_surf(i) < zero) {
       cumulus(i) = 0;
@@ -648,6 +661,13 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       }
     }
   }
+
+  // Max height of BL turbulent mixing
+  if (BL_diag.l_zht)
+    for (int i = 1; i <= n; ++i) {
+      BL_diag.zht(i) = fmax2(zhnl(i), zhsc(i));
+      if (ntml(i) > ntml_nl(i)) BL_diag.zht(i) = fmax2(BL_diag.zht(i), zh_local(i));
+    }
 
   for (int i = 1; i <= n; ++i) {
     zh(i) = zhnl(i);

@@ -69,6 +69,8 @@ struct BLDiag {
   bool l_tke = false, l_elm3d = false, l_gradrich = false, l_weight1d = false;
   bool l_request_tke = false;
   A2<double> tke, elm3d, gradrich, weight1d;
+  bool l_zht = false, l_oblen = false;
+  A1<double> zht, oblen;
 };
 
 // ---- replica of the module variables the device code reads (internal to each translation unit that includes this)
@@ -4093,6 +4095,19 @@ KOKKOS_INLINE_FUNCTION void bdy_expl2(int n, int bl_levels, int land_pts, V1<int
             zh_prev, rib_gb, sil_orog_land, tau_fd_x, tau_fd_y);
   }
 
+  // Obukhov length, its magnitude limited
+  if (BL_diag.l_oblen) {
+    constexpr double max_abs_obkhov = 1.0e6;
+    const double vkman_o = planet_constants_mod::vkman;
+    for (int i = 1; i <= n; ++i) {
+      BL_diag.oblen(i) = u_s(i) * u_s(i) * u_s(i);
+      if (BL_diag.oblen(i) < max_abs_obkhov * std::fabs(vkman_o * fb_surf(i)))
+        BL_diag.oblen(i) = -BL_diag.oblen(i) / (vkman_o * fb_surf(i));
+      else
+        BL_diag.oblen(i) = -fsign(max_abs_obkhov, fb_surf(i));
+    }
+  }
+
   for (int i = 1; i <= n; ++i) {
     if (fb_surf(i) < zero) {
       cumulus(i) = 0;
@@ -4407,6 +4422,13 @@ KOKKOS_INLINE_FUNCTION void bdy_expl2(int n, int bl_levels, int land_pts, V1<int
       }
     }
   }
+
+  // Max height of BL turbulent mixing
+  if (BL_diag.l_zht)
+    for (int i = 1; i <= n; ++i) {
+      BL_diag.zht(i) = fmax2(zhnl(i), zhsc(i));
+      if (ntml(i) > ntml_nl(i)) BL_diag.zht(i) = fmax2(BL_diag.zht(i), zh_local(i));
+    }
 
   for (int i = 1; i <= n; ++i) {
     zh(i) = zhnl(i);
@@ -5864,7 +5886,7 @@ KOKKOS_INLINE_FUNCTION void bl_exp_code(int32_t nlayers,
 
   if (bl_option_mod::l_use_surf_in_ri) BDEV_FAIL();
   if (cv_run_mod::cldbase_opt_dp == 3 || cv_run_mod::cldbase_opt_md == 3) BDEV_FAIL();
-  if (zht || oblen || cape_undilute_2d) BDEV_FAIL();
+  if (cape_undilute_2d) BDEV_FAIL();
 
   A2<double> rho_dry(1, n, 1, nl), z_rho(1, n, 1, nl), z_theta(1, n, 1, nl), bulk_cloud_fraction(1, n, 1, nl),
       rho_wet_tq(1, n, 1, nl), u_p(1, n, 1, nl), v_p(1, n, 1, nl), rhcpt(1, n, 1, nl), theta(1, n, 1, nl),
@@ -5998,6 +6020,14 @@ KOKKOS_INLINE_FUNCTION void bl_exp_code(int32_t nlayers,
   BL_diag.l_gradrich = true;
   BL_diag.tke = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.l_weight1d = true;
+  if (zht) {
+    BL_diag.l_zht = true;
+    BL_diag.zht = A1<double>(1, n, 0.0);
+  }
+  if (oblen) {
+    BL_diag.l_oblen = true;
+    BL_diag.oblen = A1<double>(1, n, 0.0);
+  }
   BL_diag.weight1d = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.elm3d = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.gradrich = A2<double>(1, n, 1, bl_levels, 0.0);
@@ -6192,6 +6222,8 @@ KOKKOS_INLINE_FUNCTION void bl_exp_code(int32_t nlayers,
   for (int i = 1; i <= n; ++i) {
     D2(zh_2d, i) = zh(i);
     D2(zhsc_2d, i) = zhsc(i);
+    if (zht) D2(zht, i) = BL_diag.zht(i);
+    if (oblen) D2(oblen, i) = BL_diag.oblen(i);
     I2(ntml_2d, i) = ntml_l(i);
     I2(cumulus_2d, i) = cumulus_l(i) ? 1 : 0;
   }

@@ -33,6 +33,7 @@ struct LsPpnArgs {
   double* aerosol = nullptr;  // the murk (l_murk_advect): scavenged by the precipitation of each level
   // (ni,1,nz) process rates for mphys_diags_mod (nullptr when the switch is off)
   double *praut = nullptr, *pracw = nullptr, *piacw = nullptr, *psacw = nullptr;
+  double* dbz_tot = nullptr;  // (ni,1,nz) the total radar reflectivity (l_ref_diag)
 };
 
 void ls_ppn(LsPpnArgs& a);

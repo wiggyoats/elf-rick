@@ -690,7 +690,13 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     rec.put_i4("loop_upper_bound", nowned);
     rec.put_i4("nlayers", nlayers);
     for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
-    for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)
+    for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) {  // (stresses: diagnostics, empty when not sampled)
+      Fld& tau = F(a);
+      if (tau.empty)
+        rec.put_r8(a, 0.0);
+      else
+        rec.put_r8(a, tau.r.data(), tau.r.size());
+    }
     auto triple = [&](const char* suffix, Fld& f) {
       const std::vector<std::int32_t>& map = cell_map(f).map;
       rec.put_i4(std::string("ndf_") + suffix, f.ndf);
@@ -708,6 +714,8 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   kcap::registry().at("orographic_drag")(rec, ctx);
   for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
     rec.take_r8(a, F(a).r.data());
+  for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"})
+    if (!F(a).empty) rec.take_r8(a, F(a).r.data());
 }
 
 }  // namespace gungho_model::atm

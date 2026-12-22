@@ -1,4 +1,4 @@
-// casim_reflec_mod (casim_reflec_mod.f90): radar reflectivity constants. casim_reflec itself is not ported.
+// casim_reflec_mod (casim_reflec_mod.f90): radar reflectivity.
 #pragma once
 #include "casim/casim_common.hpp"
 
