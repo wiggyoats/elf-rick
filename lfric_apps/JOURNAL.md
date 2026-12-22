@@ -7006,7 +7006,8 @@ NOT BUILT, NOT TESTED (each changed file syntax-checked only). Based on review-f
   surface temperature and the snow analysis. With it the ancillary orography and the sources 'surf' (one record, no interpolation).
 - **`amip_ice_thick`** and daily series of the sea surface temperature and sea ice, which the climate tasks use.
 - **Port errors fixed on the way:** the two sea axes were always yearly climatologies; a restart with an IAU added the analysis increments again;
-  `fail_on_non_converged` and `adv_turb_field` were true when left out of the namelist (the Fortran: false); a record in the year before the calendar origin stopped
+  `fail_on_non_converged` and `adv_turb_field` were true when left out of the namelist (the Fortran: false; not all of the port's logicals followed it
+  then, see the next entry); a record in the year before the calendar origin stopped
   the run; `iau_sst` stopped every checkpoint for a field that exists only with the ocean coupling.
 - **Audit:** `OPTION_AUDIT.md` has a column for what was compared; `tools/option_coverage.py` lists the values of the suite that no reference case has.
 - **Cases** (`make_glob_cases.sh`, stand-in inputs of `make_standin_option_inputs.py`; tests left out until the checksums exist): camembert, camembert-nonuni,
@@ -7020,3 +7021,27 @@ To verify, in this order: build; the whole host suite (the changes to the time a
 `bash lfric_apps/reference/scripts/run_atm.sh glob-<case>` for each, configure again, and
 `ctest -R "atm_glob_(camembert|gal10_ckptdump|gal10_dump_ancil_upd_reynolds)"`. The two ckptdump cases need the checkpoint of
 `glob-gal10-dump-ancil-ckpt-w2` (run it first if its restart file is not there).
+
+## 2026-12-22 - Options left out of the namelist
+
+NOT BUILT, NOT TESTED (each changed file syntax-checked only). The entry above corrected two logicals; seventeen places still took a left-out logical as true
+(`monitor_convergence` of three solvers in both applications among them: a solver would have stopped at its tolerance where the Fortran runs all its iterations).
+
+- **All logicals** left out are now false, as in the Fortran's configuration modules.
+- **Enumerations, integers and reals** left out hold a missing-data value there. The port stops with the option's name when it is used and left out: the table
+  `required_options` in `gungho_model.cpp` gives each with the conditions under which the Fortran uses it. gravity_wave has no table: of the options it
+  reads with a fallback of another value, its namelists leave none out.
+- **`tools/option_defaults.py`** compares every fallback with the Fortran's module and fails on one that is neither the same, nor required, nor listed with a
+  reason. With `--against <revision>` it lists each changed fallback and the namelists that leave the option out.
+- **No existing case changes**, by the script over the 401 reference namelists, the 101 configurations of the suite and the examples of gungho_model and lfric_atm. The
+  affected options they do leave out: `sample_physics_scalars` and `_winds` (all without physics), `normal_only` (none with limited_area), `adv_turb_field` (none
+  with the HoC scheme), `fail_on_non_converged` (looked at only by a solver that misses its tolerance, which stopped the run before).
+- **`gungho_model/lam_example`** (the driver and the limited-area namelists of baroclinic and straka, not cases of ours) leaves out `monitor_convergence` and
+  `share_stencil_extent`, now false. It also leaves out options that the Fortran has no value for (`theta_variable`, `min_val_method`, `horizontal_method`,
+  `encorr_usage`, `partitioner` and others), so the port stops and names the first.
+- **The gases' options** were read from `&radiation` instead of `&radiative_gases` in tracer_transport.cpp and atm_physics.cpp, which gave the fallback always.
+- **Doubts:** the conditions of `required_options` were taken from the Fortran's uses by reading; one that is too wide stops a run that the Fortran makes. The
+  script finds fallbacks by their form (`get_logical`, `get_string`, `raw(...) ? :`, `if (raw(...))`), and does not see one written otherwise.
+
+To verify: build, then the whole host suite (every gungho_model case goes through the new check).
+`python3 lfric_apps/tools/option_defaults.py --against origin/review-fixes <lfric_atm working dir>,<gungho_model working dir> lfric_apps/reference <suite>`

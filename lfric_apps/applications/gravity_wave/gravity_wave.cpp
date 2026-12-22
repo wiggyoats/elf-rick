@@ -49,13 +49,13 @@ Settings Settings::from_file(const std::string& path) {
   s.kappa = s.rd / s.cp;
   s.rotating = nml.get_logical("formulation", "rotating", false);
   s.l_multigrid = nml.get_logical("formulation", "l_multigrid", false);
-  s.rehabilitate = nml.get_logical("finite_element", "rehabilitate", true);
+  s.rehabilitate = nml.get_logical("finite_element", "rehabilitate", false);
 
   s.solver_method = nml.get_string("solver", "method");
   s.solver_preconditioner = nml.get_string("solver", "preconditioner");
   s.solver_maximum_iterations = nml.get_int("solver", "maximum_iterations");
   s.solver_tolerance = nml.get_real("solver", "tolerance");
-  s.solver_monitor_convergence = nml.get_logical("solver", "monitor_convergence", true);
+  s.solver_monitor_convergence = nml.get_logical("solver", "monitor_convergence", false);
   s.solver_fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", false);
 
   s.si_method = nml.get_string("mixed_solver", "si_method");
@@ -63,14 +63,14 @@ Settings Settings::from_file(const std::string& path) {
   s.si_maximum_iterations = nml.get_int("mixed_solver", "si_maximum_iterations");
   s.mixed_gcrk = nml.get_int("mixed_solver", "gcrk");
   s.si_tolerance = nml.get_real("mixed_solver", "si_tolerance");
-  s.si_monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
+  s.si_monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", false);
   s.si_fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", false);
 
   s.helmholtz_method = nml.get_string("helmholtz_solver", "method");
   s.helmholtz_preconditioner = nml.get_string("helmholtz_solver", "preconditioner");
   s.si_pressure_maximum_iterations = nml.get_int("helmholtz_solver", "si_pressure_maximum_iterations");
   s.si_pressure_tolerance = nml.get_real("helmholtz_solver", "si_pressure_tolerance");
-  s.si_pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", true);
+  s.si_pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", false);
   s.si_pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", false);
 
   if (s.l_multigrid) {
