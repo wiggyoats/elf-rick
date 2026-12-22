@@ -230,17 +230,13 @@ bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, co
   if (mixing_ratios.count(id.rfind("init_", 0) == 0 ? id.substr(5) : id) && nml.get_string("formulation", "moisture_formulation", "dry") == "dry") return true;
   // the GLOMAP climatology's own fields on the aerosol mesh: their XIOS grid is the prime mesh's
   const bool aerosol_mesh = nml.get_string("section_choice", "aerosol", "none") == "um" && nml.get_logical("multires_coupling", "coarse_rad_aerosol", false);
-  const bool convection = nml.get_string("section_choice", "convection", "none") == "um";
-  const std::string cv_scheme = nml.get_string("convection", "cv_scheme", "gregory_rowntree");
   bool ported = false;
   for (const PortedDiagnostic& p : ported_diagnostics()) {
     if (id != p.id) continue;
     const std::string site = p.site;
     if (site == "glomap_prime_mesh" && aerosol_mesh) return false;
-    // sites whose diagnostics another scheme, whose own output is not ported, sends by the same ids
-    if (site == "conv_gr" && convection && cv_scheme != "gregory_rowntree") continue;
-    if (site == "mphys_rain" && convection && cv_scheme == "comorph") continue;
-    if (site == "bl_exp" && nml.get_string("section_choice", "boundary_layer", "none") == "um" && nml.get_string("blayer", "bl_scheme", "Kprof") == "HoC") continue;
+    // (Schemes that replace one another, such as the convection's, send some ids in common: the table has the sites of each, so that an id with
+    // a site is written by the scheme in use or, as in the Fortran, by none.)
     if ((site == "derived" || site == "external_forcing") && !um_physics) continue;  // (the idealised physics alone: its derived fields are not written)
     ported = true;
   }
