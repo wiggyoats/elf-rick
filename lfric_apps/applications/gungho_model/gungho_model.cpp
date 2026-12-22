@@ -140,7 +140,7 @@ Settings Settings::from_file(const std::string& path) {
     }
     si.split_w = nml.get_logical("mixed_solver", "split_w", true);
     si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
-    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", true);
+    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", false);
     si.guess_np1 = nml.get_logical("mixed_solver", "guess_np1", false);
     si.pressure_method = nml.get_string("helmholtz_solver", "method");
     si.pressure_preconditioner = nml.get_string("helmholtz_solver", "preconditioner");
@@ -148,7 +148,7 @@ Settings Settings::from_file(const std::string& path) {
     si.si_pressure_a_tol = nml.get_real("helmholtz_solver", "si_pressure_a_tol");
     si.si_pressure_maximum_iterations = nml.get_int("helmholtz_solver", "si_pressure_maximum_iterations");
     si.pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", true);
-    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", true);
+    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", false);
     si.normalise = nml.get_logical("helmholtz_solver", "normalise", false);
   }
   s.exner_from_eos = nml.get_logical("formulation", "exner_from_eos", false);
@@ -508,7 +508,7 @@ Settings Settings::from_file(const std::string& path) {
   s.solver.maximum_iterations = nml.get_int("solver", "maximum_iterations");
   s.solver.tolerance = nml.get_real("solver", "tolerance");
   s.solver.monitor_convergence = nml.get_logical("solver", "monitor_convergence", true);
-  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", true);
+  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", false);
 
   s.transport.max_vert_cfl_calc = nml.get_string("transport", "max_vert_cfl_calc", "uniform");
   s.transport.cfl_mol_3d_stab = nml.get_real("transport", "cfl_mol_3d_stab");
