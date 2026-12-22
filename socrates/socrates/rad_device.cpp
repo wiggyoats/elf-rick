@@ -147,6 +147,7 @@ void carve(Buffer<double, Exec>& buf, const F& f, const bool on_host = true) {
 }
 
 struct Timing {
+  RunCounts count;
   double setup = 0, stage = 0, kernels = 0, finish = 0, copy = 0, sums = 0;
 };
 
@@ -776,11 +777,16 @@ class Engine {
         else if (n_tile_ != r.bound.n_tile) host_sum = "n_tile differs between segments";
       }
       t.summed = host_sum.empty();
+      ++tm.count.on_device;
+      if (t.summed) ++tm.count.summed;
+      if (r.gases_on_device()) ++tm.count.gases;
       if (!t.summed && !sums_on_host() && env_on("LFRIC_RAD_DEVICE_REQUIRE"))
         throw std::runtime_error("rad_device: the sums of band " + std::to_string(i_band) + " need the host code (" + host_sum +
                                  ") and LFRIC_RAD_DEVICE_REQUIRE is set");
       any_clear_out_ = any_clear_out_ || r.l_clear_band;
     }
+    for (std::size_t q = 0; q < tasks.size(); ++q)
+      if (!why[q].empty()) ++tm.count.on_host;
     for (std::size_t q = 0; q < tasks.size(); ++q)
       if (!why[q].empty() && env_on("LFRIC_RAD_DEVICE_REQUIRE"))
         throw std::runtime_error("rad_device: band " + std::to_string(i_band) + " needs the host code (" + why[q] + ") and LFRIC_RAD_DEVICE_REQUIRE is set");
@@ -1223,6 +1229,29 @@ Engine<Exec>& engine() {
   return *e;
 }
 
+// The bands, for tasks that have begun.
+template <class Exec>
+void run_bands(std::vector<Task>& tasks, Timing& tm) {
+  const int n_task = int(tasks.size());
+  if (n_task == 0) return;
+  Kokkos::Timer clock;
+  Engine<Exec>& e = engine<Exec>();
+  e.start(tasks);
+  tm.stage += clock.seconds();
+  const int first = tasks[0].rc->control.first_band, last = tasks[0].rc->control.last_band;
+  for (const Task& t : tasks)
+    if (t.rc->control.first_band != first || t.rc->control.last_band != last) throw std::runtime_error("rad_device: the segments differ in their bands");
+  for (int i_band = first; i_band <= last; ++i_band) {
+    clock.reset();
+    host_for("rad_device_band_setup", n_task, [&](const int q) { tasks[std::size_t(q)].rc->band_setup(i_band); });
+    tm.setup += clock.seconds();
+    e.solve(tasks, i_band, tm);
+    clock.reset();
+    host_for("rad_device_band_finish", n_task, [&](const int q) { tasks[std::size_t(q)].rc->band_finish(); });
+    tm.finish += clock.seconds();
+  }
+}
+
 template <class Exec>
 void run_batch(Segment* seg, const int n_seg, const std::function<void(Segment&, RunesDev&)>& begin, Timing& tm) {
   Kokkos::Timer clock;
@@ -1239,26 +1268,8 @@ void run_batch(Segment* seg, const int n_seg, const std::function<void(Segment&,
       t.rc = rc.get();
       tasks.push_back(t);
     }
-  const int n_task = int(tasks.size());
-  if (n_task > 0) {
-    tm.setup += clock.seconds();
-    clock.reset();
-    Engine<Exec>& e = engine<Exec>();
-    e.start(tasks);
-    tm.stage += clock.seconds();
-    const int first = tasks[0].rc->control.first_band, last = tasks[0].rc->control.last_band;
-    for (const Task& t : tasks)
-      if (t.rc->control.first_band != first || t.rc->control.last_band != last) throw std::runtime_error("rad_device: the segments differ in their bands");
-    for (int i_band = first; i_band <= last; ++i_band) {
-      clock.reset();
-      host_for("rad_device_band_setup", n_task, [&](const int q) { tasks[std::size_t(q)].rc->band_setup(i_band); });
-      tm.setup += clock.seconds();
-      e.solve(tasks, i_band, tm);
-      clock.reset();
-      host_for("rad_device_band_finish", n_task, [&](const int q) { tasks[std::size_t(q)].rc->band_finish(); });
-      tm.finish += clock.seconds();
-    }
-  }
+  tm.setup += clock.seconds();
+  run_bands<Exec>(tasks, tm);
   clock.reset();
   host_for("rad_device_end", n_seg, [&](const int s) {
     for (auto& rc : state[std::size_t(s)]->tasks) rc->end();
@@ -1305,6 +1316,19 @@ std::vector<Segment> make_segments(const Fa<int, 1>& n_cloud_layer, const int n_
     }
   }
   return out;
+}
+
+RunCounts run_tasks(const std::vector<RadianceCalcDev*>& calcs, const bool kernels_on_host) {
+  std::vector<Task> tasks(calcs.size());
+  for (std::size_t q = 0; q < calcs.size(); ++q) {
+    tasks[q].rc = calcs[q];
+    calcs[q]->begin();
+  }
+  Timing tm;
+  if (kernels_on_host) run_bands<HostExec>(tasks, tm);
+  else run_bands<DevExec>(tasks, tm);
+  for (RadianceCalcDev* rc : calcs) rc->end();
+  return tm.count;
 }
 
 void run(std::vector<Segment>& segments, const std::function<void(Segment&, RunesDev&)>& begin) {

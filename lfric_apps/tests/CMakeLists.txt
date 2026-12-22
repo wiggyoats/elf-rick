@@ -774,9 +774,21 @@ foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10 scm-ral4_constrain 
   endforeach()
 endforeach()
 
+# The kernels of that path one by one, and the path as a whole, against the host routines they replace, on made-up inputs: no
+# reference data, a few seconds. In a CUDA build they run on the host's threads and on the GPU.
+add_executable(rad_device_tests main.cpp test_rad_device.cpp ${LFRIC_PHYSICS_OBJECTS})
+target_link_libraries(rad_device_tests PRIVATE lfric_physics lfric Catch2::Catch2)
+add_test(NAME unit_rad_device COMMAND rad_device_tests)
+add_test(NAME unit_rad_device_hostsum COMMAND rad_device_tests "rad_device: radiance_calc*,rad_device: a segment*")
+set_tests_properties(unit_rad_device_hostsum PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE_SUMS=host")
+add_test(NAME unit_rad_device_hostgas COMMAND rad_device_tests "rad_device: radiance_calc*,rad_device: a segment*")
+set_tests_properties(unit_rad_device_hostgas PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE_GAS=host")
+
 # The generated parts of that path are up to date, and its device code names nothing that would not run on the device.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME lint_rad_device COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/gen_rad_device.py --check)
-  set_tests_properties(lint_rad_device PROPERTIES ENVIRONMENT "LFRIC_SOCRATES_DIR=${LFRIC_SOCRATES_DIR}")
+  # The kernels and the host routines give the same expressions of their inputs (read from the sources, about a minute).
+  add_test(NAME lint_rad_kernels COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_rad_kernels.py)
+  set_tests_properties(lint_rad_device lint_rad_kernels PROPERTIES ENVIRONMENT "LFRIC_SOCRATES_DIR=${LFRIC_SOCRATES_DIR}")
 endif()

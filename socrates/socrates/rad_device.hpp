@@ -41,4 +41,14 @@ std::vector<Segment> make_segments(const Fa<int, 1>& n_cloud_layer, int n_layer,
 // called from several host threads.
 void run(std::vector<Segment>& segments, const std::function<void(Segment&, RunesDev&)>& begin);
 
+// How the bands of the segments were computed: with the kernels or by the host's solver, and of the first, how many had their
+// sums, and all their gases, from the kernels too.
+struct RunCounts {
+  int on_device = 0, on_host = 0, summed = 0, gases = 0;
+};
+
+// What run() does between runes' preparation and its diagnostics, for calculations set up by hand as one batch: the same as
+// radiance_calc for each of them. For tests/test_rad_device.cpp.
+RunCounts run_tasks(const std::vector<RadianceCalcDev*>& calcs, bool kernels_on_host);
+
 }  // namespace lfric::physics::rad_dev
