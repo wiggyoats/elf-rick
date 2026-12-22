@@ -1242,6 +1242,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   jules_surface_mod::init_explicit(nml);
   jules_science_fixes_mod::init();
   jules_snow_mod::init_canopy_snow(nml);
+  aerosol_config_mod::init(nml);  // glomap_mode: whether the dust emission is calculated
   physiol_init(nml);
   gas_calc_all_mod::init(nml);
   jules_surface_mod::init_tiles(nml);
