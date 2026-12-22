@@ -42,10 +42,10 @@ struct PortedDiagnostic {
 const std::vector<PortedDiagnostic>& ported_diagnostics();
 
 // Whether the port writes the diagnostic wherever the Fortran, with this configuration, sends it
-bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml);
+bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, bool um_physics);
 
 // Stops with the names of the diagnostics that a file of this run asks for and the port does not write. The files are those of &io
 // diag_active_files, and any other enabled file whose first output falls within the run.
-void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, double dt);
+void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, double dt, bool um_physics);
 
 }  // namespace gungho_model

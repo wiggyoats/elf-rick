@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # Which XIOS diagnostics the Fortran lfric_atm can send, which of them the suite's diagnostic files ask for, and what the port does with each.
 #
-#   python3 tools/diagnostic_audit.py <Fortran lfric_apps> [--unwritten] [--cases DIR]
+#   python3 tools/diagnostic_audit.py <Fortran lfric_apps> [--unwritten] [--cases DIR] [--suite-file NAME]
 #
 # <Fortran lfric_apps>  the Met Office source tree (applications/, interfaces/, science/, rose-stem/)
 # (default)             the tables of DIAGNOSTIC_AUDIT.md, on standard output
 # --unwritten           only the ids that a suite file asks for and the port does not write
 # --cases DIR           the reference cases under DIR whose configuration the port would refuse at the start (refuse_unported_diagnostics),
 #                       by the rules of applications/gungho_model/diagnostic_requests.cpp; exit status 1 if there are any
+#
+# --suite-file NAME     the ids that file_def_diags_NAME.xml asks for and the port writes, one a line (for make_glob_cases.sh)
 #
 # The ids are those of the field definitions (field_def_diags.xml, field_def_initial_diags.xml, field_def_lbc_diags.xml) and the prognostics'. The senders are found
 # by text: a statement that names the id in a write_field, init_diag or diagnostic_to_be_sampled call, or builds it from pieces. "no sender" is
@@ -39,7 +41,28 @@ def operands(text):
 
 def ported():
     with open(TABLE) as f:
-        return {m[1]: (m[2], m[3]) for m in re.finditer(r'^\{"([^"]+)", "([^"]*)", "([^"]*)"\}', f.read(), re.M)}
+        have = collections.defaultdict(list)
+        for m in re.finditer(r'^\{"([^"]+)", "([^"]*)", "([^"]*)"\}', f.read(), re.M):
+            have[m[1]].append(m[2])
+        return dict(have)
+
+
+def not_with(get):
+    """The sites that diagnostic_ported leaves out for a configuration."""
+    value = lambda key, default='': get(key, "'%s'" % default).strip("'")
+    um = lambda section: value(section, 'none') == 'um'
+    out = set()
+    if um('aerosol') and get('coarse_rad_aerosol').lower() == '.true.':
+        out.add('glomap_prime_mesh')
+    if um('convection') and value('cv_scheme', 'gregory_rowntree') != 'gregory_rowntree':
+        out.add('conv_gr')
+    if um('convection') and value('cv_scheme') == 'comorph':
+        out.add('mphys_rain')
+    if um('boundary_layer') and value('bl_scheme', 'Kprof') == 'HoC':
+        out.add('bl_exp')
+    if not any(um(s) for s in ('microphysics', 'convection', 'boundary_layer', 'aerosol', 'cloud')) and value('radiation') != 'socrates':
+        out.add('derived')
+    return out
 
 
 def definitions(paths):
@@ -170,6 +193,7 @@ def refused_cases(directory, have):
         files, made_of = [], {}
         files_of(os.path.join(d, 'iodef.xml'), dt, files, made_of)
         missing = set()
+        out = not_with(get)
         for name, period, fields in files:
             if name == 'lfric_diag' and name in active:
                 period = int(get('diagnostic_frequency', '1')) * dt
@@ -181,7 +205,7 @@ def refused_cases(directory, have):
                         continue
                     if re.sub('^init_', '', i) in MIXING_RATIOS and get('moisture_formulation', "'dry'").strip("'") == 'dry':
                         continue
-                    if i not in have:
+                    if not [s for s in have.get(i, []) if s not in out]:
                         missing.add('%s (%s)' % (f, name))
         print('%-60s %s' % (os.path.relpath(d, directory), 'REFUSED: ' + ', '.join(sorted(missing)) if missing else 'accepted'))
         bad += bool(missing)
@@ -194,6 +218,7 @@ def main():
     a.add_argument('source')
     a.add_argument('--unwritten', action='store_true')
     a.add_argument('--cases')
+    a.add_argument('--suite-file')
     a = a.parse_args()
     have = ported()
     if a.cases:
@@ -214,12 +239,17 @@ def main():
         lacking = [p for p in parts if p not in have]
         if i in made_of:
             return ('from XML', 'of ' + ', '.join(parts)) if not lacking else ('refused', 'XML, of ' + ', '.join(parts) + '; not written: ' + ', '.join(lacking))
-        return ('written', have[i][0]) if not lacking else ('refused', '')
+        return ('written', ', '.join(dict.fromkeys(have[i]))) if not lacking else ('refused', '')
 
     rows = [(i, *status(i), ', '.join(sorted(sent[i])) or ('the XML' if i in made_of else 'no sender'), ', '.join(sorted(asked[i])) if i in asked else '')
             for i in ids]
     rows += [(i, 'refused', 'in no field definition', '', ', '.join(sorted(asked[i]))) for i in sorted(set(asked) - set(ids))
              if i not in have]
+    if a.suite_file:
+        for r in rows:
+            if r[1] != 'refused' and a.suite_file in r[4].split(', '):
+                print(r[0])
+        return
     if a.unwritten:
         for r in rows:
             if r[1] == 'refused' and r[4]:

@@ -91,7 +91,7 @@ r_def l2_norm(Model& model, const Field& f) {
 void initialise_io(Model& model) {
   const Config::Io& io = model.config.io;
   if (!io.use_xios_io) return;
-  refuse_unported_diagnostics(model.config_path, model.config, model.settings.dt);
+  refuse_unported_diagnostics(model.config_path, model.config, model.settings.dt, model.settings.use_physics && model.settings.physics.um_physics);
   io::XiosSetup s;
   s.client_id = "gungho_model";
   s.context_id = "gungho_atm";
@@ -188,9 +188,23 @@ void write_diagnostics(Model& model, const int timestep) {
   write("rho", model.rho);
   write("theta", model.theta);
   write("exner", model.exner);
+  // (what follows is written only when a file takes it)
+  const auto write_requested = [&](const std::string& id, const Field& f) {
+    if (out && out->field_valid(prefix + id) && out->in_output_file(prefix + id)) out->write(prefix + id, f);
+  };
+  if (model.k_h == 0 && model.k_v == 0) {  // (get_height_fe is get_height_fv at the lowest order)
+    write_requested("height_w3", model.height_w3);
+    write_requested("height_wth", model.height_wth);
+  } else if (out) {
+    require_inactive(*out, {prefix + "height_w3", prefix + "height_wth"}, "height");
+  }
+  if (model.settings.moisture_formulation != "dry") {
+    static const char* const mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
+    for (int i = 0; i < nummr; ++i) write_requested(mr_names[i], model.mr[i]);
+  }
+  if (!init && model.atm) model.atm->write_derived_fields();
   if (out) {
-    require_inactive(*out, {prefix + "height_w0", prefix + "height_w2h", prefix + "height_w3", prefix + "height_wth"},
-                     "height");
+    require_inactive(*out, {prefix + "height_w0", prefix + "height_w2h"}, "height");
     // write_vector_diagnostic('u'). On a copy: split_wind exchanges its
     // input's halos, and exchanging the prognostic wind would replace this
     // process's annexed values with the owners' copies (Finding 12),

@@ -624,6 +624,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_clim_aero_out_mpi6|atm/glob-gal10-dump-ancil-clim-aero-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_caero_aero_out_mpi6|atm/glob-gal10-dump-ancil-caero-aero-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_caero_nodust_aero_out_mpi6|atm/glob-gal10-dump-ancil-caero-nodust-aero-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the suite's plain diagnostics that the port writes (lfric_fields.nc, 4ts averages; no Fortran reference yet: skipped)
+      "gungho_model|atm_glob_gal10_dump_ancil_fields_out|atm/glob-gal10-dump-ancil-fields-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_clim_fields_out|atm/glob-gal10-dump-ancil-clim-fields-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_fields_out|atm/glob-gal10-dump-strattrop-fields-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_fields_out_mpi6|atm/glob-gal10-dump-ancil-fields-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_clim_fields_out_mpi6|atm/glob-gal10-dump-ancil-clim-fields-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_fields_out_mpi6|atm/glob-gal10-dump-strattrop-fields-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
       "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"

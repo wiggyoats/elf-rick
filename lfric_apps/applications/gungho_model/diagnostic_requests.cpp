@@ -224,23 +224,30 @@ const std::vector<PortedDiagnostic>& ported_diagnostics() {
   return table;
 }
 
-bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml) {
+bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, const bool um_physics) {
   // not sent by the Fortran either: the mixing ratios of a dry run
   static const std::set<std::string> mixing_ratios = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
   if (mixing_ratios.count(id.rfind("init_", 0) == 0 ? id.substr(5) : id) && nml.get_string("formulation", "moisture_formulation", "dry") == "dry") return true;
   // the GLOMAP climatology's own fields on the aerosol mesh: their XIOS grid is the prime mesh's
   const bool aerosol_mesh = nml.get_string("section_choice", "aerosol", "none") == "um" && nml.get_logical("multires_coupling", "coarse_rad_aerosol", false);
+  const bool convection = nml.get_string("section_choice", "convection", "none") == "um";
+  const std::string cv_scheme = nml.get_string("convection", "cv_scheme", "gregory_rowntree");
   bool ported = false;
   for (const PortedDiagnostic& p : ported_diagnostics()) {
     if (id != p.id) continue;
     const std::string site = p.site;
     if (site == "glomap_prime_mesh" && aerosol_mesh) return false;
+    // sites whose diagnostics another scheme, whose own output is not ported, sends by the same ids
+    if (site == "conv_gr" && convection && cv_scheme != "gregory_rowntree") continue;
+    if (site == "mphys_rain" && convection && cv_scheme == "comorph") continue;
+    if (site == "bl_exp" && nml.get_string("section_choice", "boundary_layer", "none") == "um" && nml.get_string("blayer", "bl_scheme", "Kprof") == "HoC") continue;
+    if (site == "derived" && !um_physics) continue;  // (the idealised physics alone: its derived fields are not written)
     ported = true;
   }
   return ported;
 }
 
-void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, const double dt) {
+void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, const double dt, const bool um_physics) {
   const lfric::Config::Io& io = config.io;
   if (!io.write_diag || !io.use_xios_io) return;
   const lfric::NamelistFile nml(config_path);
@@ -252,7 +259,7 @@ void refuse_unported_diagnostics(const std::string& config_path, const lfric::Co
     for (const RequestedDiagnostic& d : f.fields)
       for (const std::string& sent : d.sent) {
         if (sent.rfind("init_", 0) == 0 && !io.write_initial) continue;  // (sent at the initialisation step only)
-        if (!diagnostic_ported(sent, nml)) missing.insert(d.id + (sent == d.id ? "" : " (needs " + sent + ")") + " in " + f.id);
+        if (!diagnostic_ported(sent, nml, um_physics)) missing.insert(d.id + (sent == d.id ? "" : " (needs " + sent + ")") + " in " + f.id);
       }
   }
   if (missing.empty()) return;
