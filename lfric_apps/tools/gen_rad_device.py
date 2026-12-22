@@ -171,7 +171,17 @@ def gen_radiance_calc():
     if setup[q] != ";":
         die("radiance_calc: the call of solve_band_k_eqv_scl is not a statement")
     setup = setup[:p] + "        pending = true;" + setup[q + 1:]
-    if re.search(r'\bpending\b|\bstaged\b|\bsummed\b', b):
+    # the gases whose absorption the kernels interpolate (gas_on_device): the host does not
+    mark = "        i_gas_band = spectrum.gas.index_absorb(j, i_band);\n        if ((spectrum.gas.i_scale_fnc(i_band, i_gas_band) == ip_scale_lookup)) {\n"
+    p = find1(setup, mark, "radiance_calc: k_esft_layer") + mark.index("\n") + 1
+    setup = setup[:p] + "        if (gas_on_device(i_gas_band)) continue;\n" + setup[p:]
+    mark = "        if ((((!l_photol_only(j)) && (i_gas_overlap == ip_overlap_single)) && "
+    p = find1(setup, mark, "radiance_calc: k_abs_layer")
+    setup = setup[:p] + "        if (gas_on_device(i_gas_band)) {\n        } else " + setup[p + 8:]
+    mark = "    k_abs_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, nd_k_term, 1, nd_abs);\n"
+    p = find1(setup, mark, "radiance_calc: allocation of k_abs_layer")
+    setup = setup[:p] + "    if (gases_on_device()) k_abs_layer.allocate(1, 1, 1, 1, 1, 1, 1, 1);  // (not used)\n    else " + setup[p + 4:]
+    if re.search(r'\bpending\b|\bstaged\b|\bsummed\b|\bgas\w*_on_device\b|\bgas_wanted\b', b):
         die("radiance_calc: a name of the device path is taken")
 
     members, allocs, loop_decl = [], [], {}
@@ -205,6 +215,7 @@ def gen_radiance_calc():
     h += "  bool pending = false;  // band_setup stopped at the call of solve_band_k_eqv_scl\n"
     h += "  bool staged = false;   // the device path computes that call's k-terms: band_finish adds them up\n"
     h += "  bool summed = false;   // it has added them up as well: nothing is left of the call\n"
+    h += "  bool gas_wanted = false;  // set before band_setup: leave out the gases that gas_on_device() accepts\n"
     h += "  TermFluxes term_fluxes;\n\n"
     h += "  RadianceCalcDev(" + ", ".join(f"{t}& {n}_a" for t, n in refs) + ")\n      : "
     h += ", ".join(f"{n}({n}_a)" for _, n in refs) + " {}\n"
@@ -214,6 +225,8 @@ def gen_radiance_calc():
     h += "  void solve_host();            // the call of solve_band_k_eqv_scl, as the host makes it\n"
     h += "  void band_finish();           // the rest of the band\n"
     h += "  void end();                   // after the bands\n"
+    h += "  // whether the kernels compute the absorption of a gas in this band, and of all its gases (rad_device.cpp)\n"
+    h += "  bool gas_on_device(int i_gas_band) const;\n  bool gases_on_device() const;\n"
     h += "};\n"
 
     def method(sig, body, first=()):
@@ -463,7 +476,7 @@ def check_kernels():
             errors.append(f"{q}::{name} is not known to work on the device")
     # calls: functions, members of Band and arrays (parameters or members of type D / Arr)
     arrays = set()
-    for names in re.findall(r"^\s*D ([^;()]*);", body, re.M):
+    for names in re.findall(r"^\s*(?:D|Arr<int>) ([^;()]*);", body, re.M):
         arrays |= {n.strip() for n in names.split(",")}
     arrays |= set(re.findall(r"\bconst D& (\w+)", body))
     for m in re.finditer(r"((?:\w+::)*)(\w+)\s*\(", body):
@@ -483,6 +496,9 @@ def check_kernels():
     for name in tables:
         if re.search(r"\bs\." + name + r"\s*(\[[^\]]*\]\s*|\([^()]*\)\s*)?([-+*/]?=(?!=)|\+\+|--)", body):
             errors.append(f"the device code writes s.{name}")
+    for name in re.findall(r"\bg\.(\w+)\s*(?:\[[^\]]*\]|\([^()]*(?:\[[^\]]*\])?[^()]*\))?\s*[-+*/]?=(?!=)", body):
+        if name != "k":
+            errors.append(f"the device code writes g.{name}")
     if errors:
         die(path + ": the device code would be wrong:\n  " + "\n  ".join(sorted(set(errors))))
 
