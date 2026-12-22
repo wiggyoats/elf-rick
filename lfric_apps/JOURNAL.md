@@ -6887,3 +6887,45 @@ Work paused at Chris's request. State of branch `device-conv`:
   - `LFRIC_CONV_ARENA_REPORT=1` says when the host code was used or device results were dropped. If `kcap_conv_gr_bomex` drops them, the
     test passes without having tested the device.
   - A run with `conv_gr_segment=1` against 16 shows whether a case meets the `shallow_base_stress` dependence.
+
+### 2026-12-22 (third) - Results that depend on the segment or chunk size: all host physics (read, NOT BUILT, NOT TESTED)
+
+- **Method.** A script (not kept) read the preprocessed Fortran of every routine whose name the port defines (UM, HoC, CoMorph, CASIM,
+  JULES, UKCA, SOCRATES with COSP, and the kernels). In each loop over columns it listed: whole arrays or sections assigned without the
+  loop index; scalars read before they are surely set in that turn of the loop; scalars left by such a loop and read after it; and every
+  `maxval`, `minval`, `any`, `all`, `count`, `sum`. It finds the known `shallow_base_stress` case. I read the source of each hit that was not
+  plainly a counter, a list length, a loop over species, bands or levels, or a print.
+  **It does not see:** arrays by level kept from the previous column, components of derived types, module variables written in a callee, and
+  routines the port has under another name. CASIM's shared aerosol (below) was found by reading.
+- **Where the size changes a result, or could:**
+
+| Where | What | The port's split | Threads |
+| --- | --- | --- | --- |
+| `shallow_base_stress` (`conv_gr`) | whole-array `omg1_jump=0.0`, `omg2_jump=0.0` (N60) | the Fortran's segments: `conv_gr_segment` | no effect |
+| `calc_3d_cca` (`conv_gr`) | `anv_lev` kept from the previous column (N63) | the same | no effect; option 3 is not allowed |
+| CASIM `microphysics_common` | aerosol properties and sedimentation substeps shared by a block of `nxy_inner` columns (N62) | `nxy_inner = 1`, as the Fortran | no effect |
+| UKCA `asad_spimpmjp`, `asad_ftoy` | convergence tested on the largest error of the call; the source says so | one call per column (or `ukca_chem_seg_size` levels of one), as the Fortran; `l_ukca_asad_full` is refused | no effect |
+| COSP `lidar_simulator` | point 1's pressure used for every point (N24) | one call per cloud-layer group, as the Fortran; the output it feeds is not ported | no effect |
+| JULES `jules_extra`, `hydrol` | early return without land; branch on `soil_pts` | flags for the whole domain are worked out before the chunks (entry of 2026-12-09) | no effect |
+
+- **The size only decides which work is skipped, or how long a loop runs:** `kmax_term`, `ntpar_max`, `kterm_max` in convection; `any(prekp1 > 1e-30)`;
+  `L_chop2` in `gw_ussp_core`; CoMorph's `any(temperature < melt_temp)`, `all(l_within_bl)`, `i_next_max`, `n_conv_layers`, and its root
+  finder, which tests convergence point by point; `lw_rad_tile`'s `update_required` (without snow the factor is zero either way);
+  UKCA `asad_hetero`'s `any(cld_l > qcl_min)`; SOCRATES `n_cloud_top`; and `cloud_gen`'s `k_top` and `k_base`. In `cloud_gen` a layer uses up random
+  numbers, but the segments hold only columns with the same `n_cloud_layer`, so `k_top` is the same for all of them.
+- **Scalars that looked kept but are set again under the same condition:** `ex_coef` (`zbot`, `ztop`, `kb`), `excf_nl_9c` (`wslng`, `wqwng`, `z_pr`,
+  `zh_pr`), `kmkhz_9c` (`z_cbase`, `dsl`, `dqw`, `w_m`), `bm_cld` (`idn`, `iup`: the iterations are inside the loop over points), the PC2 erosion terms
+  (`g_mqc`, `qc`, `al`, `dcl`, `dqcl`), `calc_w_eqn`, `visbty`, `vistoqt`, `albpft`, `ukca_rainout`.
+- **Does the port split as the Fortran does?** `conv_gr`, `ls_ppnc`, `orographic_drag`, GLOMAP (`ukca_mode_seg_size`) and the `lw`/`sw` segments: yes. The last
+  take their number from the thread count, in both codes. CoMorph runs one segment; the Fortran runs as many as it has threads. The kernels with
+  `for_column_chunks` run chunks of 32 (mphys 128) where the Fortran takes the rank's columns together. None of the last two groups
+  has an item of the first table that the size reaches, so I found **no difference to fix in the port, and no result
+  that depends on its thread count**. The chunk sizes are constants.
+- **`l_mom = .false.` is refused** by name in `conv_gr`'s `run()`. The overrun of `init_6a_npnts` is in the Fortran too (N61). No configuration can set
+  it: there is no namelist item, and `um_physics_init_mod` and `init_gr` set it true.
+- **UPSTREAM_ISSUES:** N60 to N63 added, and a line on ASAD under reproducibility.
+- **To verify** (from `lfric_apps`): `python3 tools/gen_conv_device.py --check`; build; `ctest --test-dir build/release -R 'kcap_conv_gr|atm_glob_gal10'`. To test
+  the claim itself: `regression_atm_glob_gal10_threads_4`, and a `glob-comorph-tb` run with `segments` in `conv_comorph_kernel_mod.cpp` set to 4 by hand.
+- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp` (host) and the generator's `--check`.
+- **Read against the host code, no defect found:** the device ports on `device-physics-2` (at `03e98111`), `device-radiation` (`e755f64d`) and
+  `device-bl-2` (`0221c338`). Reading only; later commits on `device-radiation-2` and `device-bl-3` were not read.
