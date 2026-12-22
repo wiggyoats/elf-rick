@@ -74,6 +74,12 @@ smooth_passes=0,
 NML
   (cd "$R/mesh-$n" && HWLOC_COMPONENTS=-gl "$R/src/lfric_core/mesh_tools/bin/cubedsphere_mesh_generator" mesh_generation.nml > gen.log 2>&1)
 }
+link_ancils() {  # <base> <case>: the case's own ancil directory with links to the entries of glob-<base>'s, for files of its own beside them
+  local d=$R/atm/glob-$2/ancil x
+  [ -L "$d" ] && rm "$d"
+  mkdir -p "$d"
+  for x in "$R/atm/glob-$1/ancil"/*; do ln -sfn "../../glob-$1/ancil/$(basename "$x")" "$d/$(basename "$x")"; done
+}
 radaer_data() {  # RADAER's look-up tables (lut) and precalculated data (precalc): Met Office data in the main checkout's
                  # reference/data-incoming, linked and never copied
   ln -sfn ../../data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$R/atm/$1/lut"
@@ -1121,18 +1127,17 @@ PY
       b=gal10-dump-ancil-ckpt-w2; f=restart_gal10_dump_ancil_0000000002; d=$R/atm/glob-$t; mkdir -p "$d"
       for x in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$b/$x" "$d/"; done
       for l in spec lut precalc; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
-      ln -sfn ../glob-gal10-dump-ancil/ancil "$d/ancil"
+      [ $t = gal10-ckptdump-anc ] && ln -sfn ../glob-gal10-dump-ancil/ancil "$d/ancil"
       [ -f "$R/atm/glob-$b/$f.nc" ] && cp "$R/atm/glob-$b/$f.nc" "$d/"
       echo "$f.nc" > "$d/restart_in.txt"
       $P "$d/configuration.nml" io.checkpoint_write=.false. time.timestep_end="'4'" \
         initialization.init_option="'checkpoint_dump'" files.start_dump_directory="'.'" files.start_dump_filename="'$f'" initialization.zero_w2v_wind=.false.
       if [ $t = gal10-ckptdump ]; then
-        rm -rf "${d:?}/ancil"; ln -sfn ../glob-gal10-dump-ancil/ancil "$d/ancil"
+        link_ancils gal10-dump-ancil $t
         python3 -I "$R/scripts/make_standin_option_inputs.py" surf "$d" "$d/mesh_C12.nc" "2021-03-23 12:00"
-        # (paths under ancil_directory; the snow, sea ice and sea surface temperature files are the case's own)
         $P "$d/configuration.nml" initialization.sst_source="'surf'" initialization.sea_ice_source="'surf'" initialization.snow_source="'surf'" \
-          files.sst_ancil_path="'../../glob-$t/ancil_surf/sst'" files.sea_ice_ancil_path="'../../glob-$t/ancil_surf/sea_ice'" \
-          files.snow_analysis_ancil_path="'../../glob-$t/ancil_surf/snow'"
+          files.sst_ancil_path="'surf/sst'" files.sea_ice_ancil_path="'surf/sea_ice'" \
+          files.snow_analysis_ancil_path="'surf/snow'"
         grep -q file_def_ancil_hadisst.xml "$d/iodef.xml" || { echo "no file_def_ancil_hadisst.xml in $d/iodef.xml"; exit 1; }
         sed -i 's/file_def_ancil_hadisst.xml/file_def_ancil_surf.xml/' "$d/iodef.xml"
       fi
@@ -1143,9 +1148,9 @@ PY
       b=gal10-dump-ancil-upd; d=$R/atm/glob-$t; mkdir -p "$d"
       for x in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$b/$x" "$d/"; done
       for l in spec lut precalc dump; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
-      ln -sfn ../glob-$b/ancil "$d/ancil"
+      link_ancils $b $t
       python3 -I "$R/scripts/make_standin_option_inputs.py" reynolds "$d" "$d/mesh_C12.nc" 2021-04-10 11
-      $P "$d/configuration.nml" files.sst_ancil_path="'../../glob-$t/ancil_reynolds/sst'" files.sea_ice_ancil_path="'../../glob-$t/ancil_reynolds/sea_ice'" \
+      $P "$d/configuration.nml" files.sst_ancil_path="'reynolds/sst'" files.sea_ice_ancil_path="'reynolds/sea_ice'" \
         jules_sea_seaice.amip_ice_thick=.true.
       grep -q file_def_ancil_hadisst.xml "$d/iodef.xml" || { echo "no file_def_ancil_hadisst.xml in $d/iodef.xml"; exit 1; }
       sed -i 's/file_def_ancil_hadisst.xml/file_def_ancil_reynolds.xml/' "$d/iodef.xml"

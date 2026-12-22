@@ -6,10 +6,10 @@ file_def_ancil_reynolds.xml).
     make_standin_option_inputs.py idealised CASE_DIR MESH.nc LEVELS
         ancil/gas_mmr.nc (the gases of ancil_option 'idealised', LEVELS full levels) and ancil/internal_flux.nc
     make_standin_option_inputs.py surf CASE_DIR MESH.nc "YYYY-MM-DD HH:MM"
-        ancil_surf/{sst,sea_ice,snow}.nc: the analyses of the sources 'surf', one record at the date (the Fortran wants it within the
+        ancil/surf/{sst,sea_ice,snow}.nc: the analyses of the sources 'surf', one record at the date (the Fortran wants it within the
         24 hours before the start)
     make_standin_option_inputs.py reynolds CASE_DIR MESH.nc YYYY-MM-DD DAYS
-        ancil_reynolds/{sst,sea_ice}.nc: daily records at midnight from the date
+        ancil/reynolds/{sst,sea_ice}.nc: daily records at midnight from the date
 """
 import array
 import datetime
@@ -72,13 +72,13 @@ def surf(case, lons, lats, date):
     nc = sa.base_file(lons, lats)
     time_var(nc, [date], "days")
     var(nc, "surface_temperature", ("time", "nMesh2d_face"), F.sst(month), "K")
-    save(nc, case, "ancil_surf", "sst.nc")
+    save(nc, case, "ancil", "surf", "sst.nc")
     nc = sa.base_file(lons, lats)
     time_var(nc, [date], "hours")
     nc.dim("sea_ice_categories", 1)
     var(nc, "sea_ice_area_fraction", ("sea_ice_categories", "time", "nMesh2d_face"), F.sea_ice_fraction(month), "1")
     var(nc, "sea_ice_thickness", ("sea_ice_categories", "time", "nMesh2d_face"), F.sea_ice_thickness(month), "m")
-    save(nc, case, "ancil_surf", "sea_ice.nc")
+    save(nc, case, "ancil", "surf", "sea_ice.nc")
     # one layer of snow of 300 kg m-3 poleward of 50 degrees on every tile but the last (land ice), deeper towards the pole
     nc = sa.base_file(lons, lats)
     time_var(nc, [date], "hours")
@@ -103,7 +103,7 @@ def surf(case, lons, lats, date):
             for layer in range(NSMAX):  # (the layer fastest, as process_snow indexes them)
                 values += [f(d) if d > 0.0 and layer == 0 and tile < N_LAND - 1 else none for d in depth]
         var(nc, name, ("time", "snow_layers_and_tiles", "nMesh2d_face"), values, unit)
-    save(nc, case, "ancil_surf", "snow.nc")
+    save(nc, case, "ancil", "surf", "snow.nc")
 
 
 def reynolds(case, lons, lats, first, days):
@@ -117,11 +117,11 @@ def reynolds(case, lons, lats, first, days):
     nc = sa.base_file(lons, lats)
     time_var(nc, dates, "days")
     var(nc, "surface_temperature", ("time", "nMesh2d_face"), sst, "K")
-    save(nc, case, "ancil_reynolds", "sst.nc")
+    save(nc, case, "ancil", "reynolds", "sst.nc")
     nc = sa.base_file(lons, lats)
     time_var(nc, dates, "hours")
     var(nc, "sea_ice_area_fraction", ("time", "nMesh2d_face"), ice, "1")
-    save(nc, case, "ancil_reynolds", "sea_ice.nc")
+    save(nc, case, "ancil", "reynolds", "sea_ice.nc")
 
 
 def main():
