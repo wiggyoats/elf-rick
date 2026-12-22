@@ -23,6 +23,10 @@ import os
 import re
 import sys
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bl_device_traps  # noqa: E402
+
 UM = "science/physics_schemes/um"
 KERNEL = "interfaces/physics_schemes_interface/kernel"
 OUT = UM + "/bl_device_gen.hpp"
@@ -474,6 +478,7 @@ def main():
     out.append("\n}  // namespace lfric::physics::bdev\n\n#endif  // KOKKOS_ENABLE_CUDA\n")
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
+    bl_device_traps.check(text, apps)  # stops when device_options_ok() lacks the condition of a trap
     dest = os.path.join(apps, OUT)
     if "--check" in sys.argv:
         if not os.path.exists(dest) or open(dest).read() != text:
