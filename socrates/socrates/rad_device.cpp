@@ -52,6 +52,7 @@ class Buffer {
   Kokkos::View<T*, typename Exec::memory_space> d_;
   std::size_t used_ = 0;
   bool staged_;
+  bool have_host_ = false;
 
   void copy(const bool up, const std::size_t from, const std::size_t n) {
     if constexpr (!shared) {
@@ -67,15 +68,16 @@ class Buffer {
  public:
   // staged: with a copy on the host
   explicit Buffer(const bool staged) : staged_(staged) {}
-  void start(const std::size_t n) {
+  // on_host: whether this use needs the copy on the host (a staged buffer can do without it)
+  void start(const std::size_t n, const bool on_host = true) {
     used_ = 0;
-    const std::size_t have = shared ? h_.extent(0) : d_.extent(0);
-    if (n <= have) return;
+    have_host_ = shared || (staged_ && on_host);
     const std::size_t want = n + n / 4;
-    if (shared || staged_) {
+    if (have_host_ && n > h_.extent(0)) {
       h_ = {};
       h_ = Kokkos::View<T*, StageSpace>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "rad_device_host"), want);
     }
+    if (shared || n <= d_.extent(0)) return;
     if constexpr (!shared) {
       d_ = {};
       d_ = Kokkos::View<T*, typename Exec::memory_space>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "rad_device"), want);
@@ -87,7 +89,7 @@ class Buffer {
     if (used_ > (shared ? h_.extent(0) : d_.extent(0))) throw std::runtime_error("rad_device: buffer too small");
     return at;
   }
-  T* host(const std::size_t at) { return h_.data() ? h_.data() + at : nullptr; }
+  T* host(const std::size_t at) { return have_host_ ? h_.data() + at : nullptr; }
   T* dev(const std::size_t at) {
     if constexpr (shared) return h_.data() + at;
     else return d_.data() + at;
@@ -118,16 +120,16 @@ struct Carver {
   }
 };
 template <class Exec, class F>
-void carve(Buffer<double, Exec>& buf, const F& f) {
+void carve(Buffer<double, Exec>& buf, const F& f, const bool on_host = true) {
   Carver<Exec> c{buf};
   f(c);
-  buf.start(c.total);
+  buf.start(c.total, on_host);
   c.counting = false;
   f(c);
 }
 
 struct Timing {
-  double setup = 0, stage = 0, kernels = 0, finish = 0, copy = 0;
+  double setup = 0, stage = 0, kernels = 0, finish = 0, copy = 0, sums = 0;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -137,6 +139,7 @@ struct Task {
   int col0 = 0, n = 0;
   bool cloudy = false;
   std::string refused;  // why the device path does not take it (empty: it does)
+  bool summed = false;  // this band's k-terms are added up on the device too
 };
 
 // What the segments of a batch must have in common.
@@ -230,14 +233,133 @@ struct Terms {
   std::vector<double> sub_inv;
   std::vector<int> minor, minor_first, minor_grey;  // minor: the gas's index in k_abs_layer
   std::vector<double> minor_weight;
+  std::vector<double> sum_weight;  // [term + n_term * SumWeight]
+  std::vector<int> first;          // [SumFirst]
   bool operator==(const Terms& o) const {
     return i_major == o.i_major && scatter == o.scatter && minor == o.minor && minor_first == o.minor_first && minor_grey == o.minor_grey &&
-           minor_weight == o.minor_weight;
+           minor_weight == o.minor_weight && sum_weight == o.sum_weight && first == o.first;
   }
   // (the sub-columns: only cloudy segments have them)
   bool same_subcolumns(const Terms& o) const {
     return first_sub == o.first_sub && sub_term == o.sub_term && sub_index == o.sub_index && sub_inv == o.sub_inv;
   }
+};
+
+// The weights of the k-terms in the sums, and the flags that say whether a sum starts with this band.
+enum SumWeight : int { weight_term, weight_channel, weight_blue, n_sum_weight };
+enum SumFirst : int { first_channel, first_channel_tile, first_band, first_any, n_sum_first };
+
+void make_weights(const RadianceCalcDev& r, Terms& t) {
+  const int band = r.i_band, n_term = r.n_abs_esft(t.i_major), channel = r.control.map_channel(band);
+  const double weight_sub_band_incr = r.control.weight_band(band);
+  t.sum_weight.assign(std::size_t(n_term) * n_sum_weight, 0.0);
+  for (int iex = 1; iex <= n_term; ++iex) {
+    // solve_band_k_eqv_scl
+    const double esft_weight = r.w_abs_esft(iex, t.i_major);
+    const double weight_incr = r.control.weight_band(band) * esft_weight;
+    // augment_radiance without l_map_sub_bands; iex_minor is zero there
+    double weight_channel_incr = weight_incr;
+    if (r.spectrum.map.n_sub_band_k(iex, band) > 1) {
+      weight_channel_incr = 0.0;
+      for (int s = 1; s <= r.spectrum.map.n_sub_band_k(iex, band); ++s)
+        weight_channel_incr = weight_channel_incr + (weight_sub_band_incr * r.spectrum.map.weight_sub_band_k(s, iex, band));
+    }
+    const std::size_t q = std::size_t(iex - 1), n = std::size_t(n_term);
+    t.sum_weight[q + n * weight_term] = weight_incr;
+    t.sum_weight[q + n * weight_channel] = weight_channel_incr;
+    if (r.control.l_blue_flux_surf) t.sum_weight[q + n * weight_blue] = r.spectrum.solar.weight_blue(band) * esft_weight;
+  }
+  t.first.assign(n_sum_first, 0);
+  t.first[first_channel] = bool(r.l_initial_channel(channel));
+  t.first[first_channel_tile] = bool(r.l_initial_channel_tile(channel));
+  t.first[first_band] = bool(r.l_initial_band(band));
+  t.first[first_any] = bool(r.l_initial);
+}
+
+// The sums of augment_radiance, augment_channel and augment_tiled_radiance that a two-stream, plane-parallel calculation
+// without photolysis makes, and where each one is kept.
+struct SumField {
+  SumKind kind;
+  bool clear;                               // of the clear-sky fluxes: only with l_clear, else set to zero at the start
+  SumWeight weight;
+  SumFirst first;
+  Fal<double, 3> strout::*array = nullptr;  // (profile, level or tile, channel or band)
+  Fal<double, 1> strout::*surface = nullptr;  // or (profile): the surface value
+  bool (*has)(const strctrl&) = nullptr;    // the options that ask for it, apart from l_clear
+};
+
+bool solar(const strctrl& c) { return c.isolir == rad_pcf::ip_solar; }
+
+const std::vector<SumField>& sum_fields() {
+  using C = const strctrl&;
+  using O = strout;
+  static const std::vector<SumField> f = {
+      // augment_channel
+      {sum_div, false, weight_channel, first_channel, &O::flux_div, nullptr, [](C c) { return bool(c.l_flux_div); }},
+      {sum_direct, false, weight_channel, first_channel, &O::flux_direct, nullptr, [](C c) { return solar(c); }},
+      {sum_up, false, weight_channel, first_channel, &O::flux_up, nullptr, [](C) { return true; }},
+      {sum_down, false, weight_channel, first_channel, &O::flux_down, nullptr, [](C) { return true; }},
+      {sum_div, true, weight_channel, first_channel, &O::flux_div_clear, nullptr, [](C c) { return bool(c.l_flux_div); }},
+      {sum_direct, true, weight_channel, first_channel, &O::flux_direct_clear, nullptr, [](C c) { return solar(c); }},
+      {sum_up, true, weight_channel, first_channel, &O::flux_up_clear, nullptr, [](C) { return true; }},
+      {sum_down, true, weight_channel, first_channel, &O::flux_down_clear, nullptr, [](C) { return true; }},
+      // augment_radiance: surface fluxes of the blue band
+      {sum_direct, false, weight_blue, first_any, nullptr, &O::flux_direct_blue_surf, [](C c) { return solar(c) && c.l_blue_flux_surf; }},
+      {sum_up, false, weight_blue, first_any, nullptr, &O::flux_up_blue_surf, [](C c) { return solar(c) && c.l_blue_flux_surf; }},
+      {sum_down, false, weight_blue, first_any, nullptr, &O::flux_down_blue_surf, [](C c) { return solar(c) && c.l_blue_flux_surf; }},
+      // augment_radiance: fluxes of each band
+      {sum_direct, false, weight_term, first_band, &O::flux_direct_band, nullptr, [](C c) { return bool(c.l_flux_direct_band); }},
+      {sum_down, false, weight_term, first_band, &O::flux_down_band, nullptr, [](C c) { return bool(c.l_flux_down_band); }},
+      {sum_up, false, weight_term, first_band, &O::flux_up_band, nullptr, [](C c) { return bool(c.l_flux_up_band); }},
+      {sum_div, false, weight_term, first_band, &O::flux_div_band, nullptr, [](C c) { return bool(c.l_flux_div_band); }},
+      {sum_direct, true, weight_term, first_band, &O::flux_direct_clear_band, nullptr,
+       [](C c) { return c.l_flux_direct_clear_band || c.l_cloud_extinction || c.l_ls_cloud_extinction || c.l_cnv_cloud_extinction; }},
+      {sum_down, true, weight_term, first_band, &O::flux_down_clear_band, nullptr, [](C c) { return bool(c.l_flux_down_clear_band); }},
+      {sum_up, true, weight_term, first_band, &O::flux_up_clear_band, nullptr,
+       [](C c) { return c.l_flux_up_clear_band || c.l_cloud_absorptivity || c.l_ls_cloud_absorptivity || c.l_cnv_cloud_absorptivity; }},
+      {sum_div, true, weight_term, first_band, &O::flux_div_clear_band, nullptr, [](C c) { return bool(c.l_flux_div_clear_band); }},
+      // augment_channel_tile (its channel weight is weight_incr)
+      {sum_tile_lw, false, weight_term, first_channel_tile, &O::flux_up_tile, nullptr, [](C c) { return c.l_tile && !solar(c); }},
+      {sum_tile_sw, false, weight_term, first_channel_tile, &O::flux_up_tile, nullptr, [](C c) { return c.l_tile && solar(c); }},
+      {sum_tile_sw, false, weight_blue, first_channel_tile, &O::flux_up_blue_tile, nullptr,
+       [](C c) { return c.l_tile && solar(c) && c.l_blue_flux_surf; }},
+  };
+  return f;
+}
+
+bool wants(const SumField& f, const RadianceCalcDev& r) { return f.has(r.control) && (!f.clear || r.l_clear_band); }
+
+// The sums the kernels do not make (the host then adds the k-terms up, from their fluxes).
+std::string check_sums(const RadianceCalcDev& r) {
+  const strctrl& c = r.control;
+  if (c.l_map_sub_bands) return "l_map_sub_bands";
+  for (const SumField& f : sum_fields())  // (the host adds up a flux that the longwave does not set)
+    if (!solar(c) && f.kind == sum_direct && wants(f, r)) return "direct flux in the longwave";
+  if (c.l_tile) {
+    if (r.bound.n_point_tile != r.atm.n_profile) return "n_point_tile";
+    for (int l = 1; l <= r.atm.n_profile; ++l)
+      if (r.bound.list_tile(l) != l) return "list_tile";
+  }
+  return "";
+}
+
+// Where a field of a segment is in its radout: the value of column l at level (tile) `level` of the sum, from 0.
+struct FieldRef {
+  Fa<double, 3> a;
+  Fa<double, 1> s;
+  int lo = 0, index = 0;
+  bool surface = false;
+  FieldRef(const SumField& f, const RadianceCalcDev& r) {
+    if (f.surface) {
+      surface = true;
+      s = r.radout.*f.surface;
+      return;
+    }
+    a = r.radout.*f.array;
+    lo = a.lbound(2);
+    index = f.first == first_band ? r.i_band : r.control.map_channel(r.i_band);
+  }
+  double& operator()(const int l, const int level) const { return surface ? s(l) : a(l, lo + level, index); }
 };
 
 std::string make_terms(const RadianceCalcDev& r, Terms& t) {
@@ -270,6 +392,7 @@ std::string make_terms(const RadianceCalcDev& r, Terms& t) {
     for (int iex = 1; iex <= n; ++iex) t.minor_weight.push_back(r.w_abs_esft(iex, a));
     t.minor_first.push_back(int(t.minor_weight.size()));
   }
+  make_weights(r, t);
   return "";
 }
 
@@ -299,12 +422,21 @@ void launch(const char* name, const Kernel& k, const long n) {
 
 template <class Exec>
 class Engine {
-  Buffer<double, Exec> fixed_{true}, in_{true}, work_{false}, out_{true};
-  Buffer<int, Exec> itab_{true}, icol_{true};
+  Buffer<double, Exec> fixed_{true}, in_{true}, work_{false}, out_{true}, sums_{true};
+  Buffer<int, Exec> itab_{true}, icol_{true}, stab_{true};
   Common common_;
   Band base_;  // the arrays of the batch, without those of the band
   int nc_ = 0;
   bool any_clear_out_ = false;
+  int n_tile_ = -1;
+
+  static bool sums_on_host() {
+    static const bool on = [] {
+      const char* e = std::getenv("LFRIC_RAD_DEVICE_SUMS");
+      return e && std::strcmp(e, "host") == 0;
+    }();
+    return on;
+  }
 
  public:
   // The columns of the batch: sizes, the inputs that all the bands share, and the options.
@@ -316,6 +448,7 @@ class Engine {
       t.refused = check_segment(*t.rc, mine[std::size_t(q)], t.cloudy);
     });
     nc_ = 0;
+    n_tile_ = -1;
     any_clear_out_ = false;
     bool any_cloud = false;
     for (std::size_t q = 0; q < tasks.size(); ++q) {
@@ -413,6 +546,7 @@ class Engine {
     for (std::size_t q = 0; q < tasks.size(); ++q) {
       Task& t = tasks[q];
       RadianceCalcDev& r = *t.rc;
+      t.summed = false;
       if (!r.pending) continue;
       why[q] = t.refused;
       if (!why[q].empty()) continue;
@@ -431,6 +565,15 @@ class Engine {
       if (!have || (t.cloudy && terms.first_sub.empty())) terms = mine;
       have = true;
       r.staged = true;
+      std::string host_sum = sums_on_host() ? "LFRIC_RAD_DEVICE_SUMS" : check_sums(r);
+      if (host_sum.empty() && r.control.l_tile) {
+        if (n_tile_ < 0) n_tile_ = r.bound.n_tile;
+        else if (n_tile_ != r.bound.n_tile) host_sum = "n_tile differs between segments";
+      }
+      t.summed = host_sum.empty();
+      if (!t.summed && !sums_on_host() && env_on("LFRIC_RAD_DEVICE_REQUIRE"))
+        throw std::runtime_error("rad_device: the sums of band " + std::to_string(i_band) + " need the host code (" + host_sum +
+                                 ") and LFRIC_RAD_DEVICE_REQUIRE is set");
       any_clear_out_ = any_clear_out_ || r.l_clear_band;
     }
     for (std::size_t q = 0; q < tasks.size(); ++q)
@@ -452,10 +595,10 @@ class Engine {
   }
 
  private:
-  const int* put(const std::vector<int>& v) {
-    const std::size_t at = itab_.take(v.size());
-    std::copy(v.begin(), v.end(), itab_.host(at));
-    return itab_.dev(at);
+  const int* put(Buffer<int, Exec>& tab, const std::vector<int>& v) {
+    const std::size_t at = tab.take(v.size());
+    std::copy(v.begin(), v.end(), tab.host(at));
+    return tab.dev(at);
   }
 
   void kernels(std::vector<Task>& tasks, const Terms& terms, Timing& tm, Kokkos::Timer& clock) {
@@ -473,13 +616,13 @@ class Engine {
 
     itab_.start(terms.scatter.size() + terms.first_sub.size() + 2 * terms.sub_term.size() + terms.minor_first.size() + terms.minor_grey.size() +
                 common_.type_comp.size() + 1);
-    b.term_scatter = put(terms.scatter);
-    b.term_first_sub = put(terms.first_sub);
-    b.sub_term = put(terms.sub_term);
-    b.sub_index = put(terms.sub_index);
-    b.minor_first = put(terms.minor_first);
-    b.minor_grey = put(terms.minor_grey);
-    b.type_comp = put(common_.type_comp);
+    b.term_scatter = put(itab_, terms.scatter);
+    b.term_first_sub = put(itab_, terms.first_sub);
+    b.sub_term = put(itab_, terms.sub_term);
+    b.sub_index = put(itab_, terms.sub_index);
+    b.minor_first = put(itab_, terms.minor_first);
+    b.minor_grey = put(itab_, terms.minor_grey);
+    b.type_comp = put(itab_, common_.type_comp);
 
     Pair sub_inv, minor_weight, k_major, k_minor, k_grey_tot, k_ext_scat, asym, forward, asym_no_cloud, forward_no_cloud, ext_cmp, scat_cmp,
         asym_cmp, forward_cmp, diff_planck, diff_planck_2, inc_down, d_planck_surf, alb_diff, alb_dir;
@@ -647,7 +790,13 @@ class Engine {
       b.sub_total = a.get(nc, n_level, n_sub).d;
       b.sub_direct = a.get(nc, nl + 1, sw * n_sub).d;
     });
-    // (the clear-sky fluxes last: they are copied back only when they are needed)
+    // The k-terms' fluxes: copied back only for the segments whose sums the host makes (the clear-sky ones last: they are not
+    // always needed).
+    bool host_sums = false, device_sums = false;
+    for (const Task& t : tasks) {
+      host_sums = host_sums || (t.rc->staged && !t.summed);
+      device_sums = device_sums || t.summed;
+    }
     Pair total, direct, total_clear, direct_clear;
     const std::size_t n_all_sky = std::size_t(nc * (n_level + sw * (nl + 1)) * n_term);
     carve(out_, [&](auto& a) {
@@ -655,7 +804,7 @@ class Engine {
       direct = a.get(nc, nl + 1, sw * n_term);
       total_clear = a.get(nc, n_level, n_term);
       direct_clear = a.get(nc, nl + 1, sw * n_term);
-    });
+    }, host_sums);
     b.total = total.d;
     b.direct = direct.d;
     b.total_clear = total_clear.d;
@@ -673,13 +822,16 @@ class Engine {
     launch<Exec>("rad_combine", Combine{b}, nc * n_level * n_term);
     Kokkos::fence();
     tm.kernels += clock.seconds();
+    if (device_sums) sum_terms(tasks, terms, b, tm);
     clock.reset();
-    out_.download(any_clear_out_ ? 2 * n_all_sky : n_all_sky);
+    if (host_sums) out_.download(any_clear_out_ ? 2 * n_all_sky : n_all_sky);
     Kokkos::fence();
     tm.copy += clock.seconds();
 
     for (Task& t : tasks) {
       if (!t.rc->staged) continue;
+      t.rc->summed = t.summed;
+      if (t.summed) continue;
       TermFluxes& f = t.rc->term_fluxes;
       f = TermFluxes();
       f.total = total.h.p;
@@ -693,6 +845,124 @@ class Engine {
       f.n_profile = t.n;
       f.n_layer = int(nl);
     }
+  }
+
+  // Adds the band's k-terms to the running totals of the segments (radout), which stay on the host: they go to the device and
+  // come back once per band, instead of the fluxes of every k-term.
+  void sum_terms(std::vector<Task>& tasks, const Terms& terms, const Band& b, Timing& tm) {
+    Kokkos::Timer clock;
+    const long nc = nc_;
+    const int nl = b.nl, n_term = b.n_term;
+    std::vector<const SumField*> fields;
+    std::vector<int> row0, n_level, row_field, row_level, kind, clear, first, weight;
+    for (const SumField& f : sum_fields()) {
+      bool any = false;
+      for (const Task& t : tasks) any = any || (t.summed && wants(f, *t.rc));
+      if (!any) continue;
+      const bool tile = f.kind == sum_tile_lw || f.kind == sum_tile_sw;
+      const int n = f.surface ? 1 : tile ? n_tile_ : f.kind == sum_div ? nl : nl + 1;
+      row0.push_back(int(row_field.size()));
+      n_level.push_back(n);
+      for (int i = 0; i < n; ++i) {
+        row_field.push_back(int(fields.size()));
+        row_level.push_back(f.surface ? nl : i);
+      }
+      fields.push_back(&f);
+      kind.push_back(f.kind);
+      clear.push_back(f.clear);
+      first.push_back(terms.first[f.first]);
+      weight.push_back(f.weight);
+    }
+    const long n_row = long(row_field.size()), n_tile = std::max(n_tile_, 0);
+    Sums s;
+    s.n_row = int(n_row);
+    stab_.start(2 * row_field.size() + 4 * fields.size());
+    s.row_field = put(stab_, row_field);
+    s.row_level = put(stab_, row_level);
+    s.kind = put(stab_, kind);
+    s.clear = put(stab_, clear);
+    s.first = put(stab_, first);
+    s.weight = put(stab_, weight);
+    Pair value, w, tile_diff, tile_dir, tile_planck, air_planck;
+    const long ir = b.solar ? 0 : 1;
+    carve(sums_, [&](auto& a) {
+      value = a.get(nc, n_row, 1);  // (first: the part that is copied back)
+      w = a.get(n_term, n_sum_weight, 1);
+      tile_diff = a.get(nc, n_tile, 1);
+      tile_dir = a.get(nc, n_tile, 1 - ir);
+      tile_planck = a.get(nc, n_tile, ir);
+      air_planck = a.get(nc, 1, ir);
+    });
+    std::copy(terms.sum_weight.begin(), terms.sum_weight.end(), w.h.p);
+    host_for("rad_device_stage_sums", int(tasks.size()), [&](const int q) {
+      const Task& t = tasks[std::size_t(q)];
+      const RadianceCalcDev& r = *t.rc;
+      const int c0 = t.col0 - 1;
+      for (std::size_t f = 0; f < fields.size(); ++f) {
+        const bool mine = t.summed && wants(*fields[f], r);
+        for (int i = 0; i < n_level[f]; ++i) {
+          if (!mine || first[f]) {
+            for (int l = 1; l <= t.n; ++l) value.h(c0 + l, row0[f] + i) = 0.0;  // (not read, or not this segment's)
+          } else {
+            const FieldRef x(*fields[f], r);
+            for (int l = 1; l <= t.n; ++l) value.h(c0 + l, row0[f] + i) = x(l, i);
+          }
+        }
+      }
+      const bool tiles = t.summed && r.control.l_tile;
+      for (int k = 0; k < n_tile; ++k)
+        for (int l = 1; l <= t.n; ++l) {
+          tile_diff.h(c0 + l, k) = tiles ? r.bound.rho_alb_tile(l, rad_pcf::ip_surf_alb_diff, k + 1, r.i_band) : 0.0;
+          if (ir) tile_planck.h(c0 + l, k) = tiles ? r.planck.flux_tile(l, k + 1) : 0.0;
+          else tile_dir.h(c0 + l, k) = tiles ? r.bound.rho_alb_tile(l, rad_pcf::ip_surf_alb_dir, k + 1, r.i_band) : 0.0;
+        }
+      if (ir)
+        for (int l = 1; l <= t.n; ++l) air_planck.h(c0 + l) = t.summed ? r.planck.flux(l, nl) : 0.0;
+    });
+    s.w = w.d.p;
+    s.value = value.d;
+    s.tile_diff = tile_diff.d;
+    s.tile_dir = tile_dir.d;
+    s.tile_planck = tile_planck.d;
+    s.air_planck = air_planck.d;
+    tm.sums += clock.seconds();
+    clock.reset();
+    sums_.upload();
+    stab_.upload();
+    launch<Exec>("rad_sum_fields", SumFields{b, s}, nc * n_row);
+    Kokkos::fence();
+    tm.kernels += clock.seconds();
+    clock.reset();
+    sums_.download(std::size_t(nc * n_row));
+    Kokkos::fence();
+    tm.copy += clock.seconds();
+    clock.reset();
+    host_for("rad_device_store_sums", int(tasks.size()), [&](const int q) {
+      const Task& t = tasks[std::size_t(q)];
+      if (!t.summed) return;
+      RadianceCalcDev& r = *t.rc;
+      const int c0 = t.col0 - 1;
+      for (std::size_t f = 0; f < fields.size(); ++f) {
+        if (!wants(*fields[f], r)) continue;
+        const FieldRef x(*fields[f], r);
+        for (int i = 0; i < n_level[f]; ++i)
+          for (int l = 1; l <= t.n; ++l) x(l, i) = value.h(c0 + l, row0[f] + i);
+      }
+      // without l_clear, the first k-term sets the clear-sky sums to zero
+      if (!r.l_clear_band)
+        for (const SumField& f : sum_fields()) {
+          if (!f.clear || !f.has(r.control) || !terms.first[f.first]) continue;
+          const FieldRef x(f, r);
+          for (int i = 0; i < (f.kind == sum_div ? nl : nl + 1); ++i)
+            for (int l = 1; l <= t.n; ++l) x(l, i) = 0.0;
+        }
+      const int channel = r.control.map_channel(r.i_band);
+      r.l_initial_channel(channel) = false;
+      r.l_initial = false;
+      r.l_initial_band(r.i_band) = false;
+      if (r.control.l_tile) r.l_initial_channel_tile(channel) = false;
+    });
+    tm.sums += clock.seconds();
   }
 };
 
@@ -802,8 +1072,8 @@ void run(std::vector<Segment>& segments, const std::function<void(Segment&, Rune
     s = e;
   }
   if (env_on("LFRIC_RAD_DEVICE_TIMING"))
-    std::fprintf(stderr, "rad_device: %d columns, %zu segments: set-up %.4f s, staging %.4f s, copy in and kernels %.4f s, copy out %.4f s, sums and diagnostics %.4f s\n",
-                 n_columns, segments.size(), tm.setup, tm.stage, tm.kernels, tm.copy, tm.finish);
+    std::fprintf(stderr, "rad_device: %d columns, %zu segments: set-up %.4f s, staging %.4f s, copy in and kernels %.4f s, copy out %.4f s, sums to and from radout %.4f s, the rest of the host's sums and diagnostics %.4f s\n",
+                 n_columns, segments.size(), tm.setup, tm.stage, tm.kernels, tm.copy, tm.sums, tm.finish);
 }
 
 }  // namespace lfric::physics::rad_dev

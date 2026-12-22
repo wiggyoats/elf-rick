@@ -742,6 +742,7 @@ add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_
 # The opt-in device path of the radiation (socrates/rad_device.hpp) against the same captures: kcap_<lw|sw>_<case>_rad_device.
 # Without CUDA its kernels run on the host's threads, so these tests need no GPU; in a CUDA build they run on the GPU, and
 # ..._rad_device_host runs the same kernels on the host there. LFRIC_RAD_DEVICE_REQUIRE: a fall-back to the host code fails.
+# ..._rad_device_hostsum leaves the sums over the k-terms to the host's augment_radiance (LFRIC_RAD_DEVICE_SUMS=host).
 # ..._rad_host is the host code on the cases that the lists above leave out, to compare with.
 foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
   set(dir "${LFRIC_KCAP_ROOT}/${case}")
@@ -758,6 +759,9 @@ foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
     endif()
     add_test(NAME kcap_${k}_${short}_rad_device COMMAND ${run} WORKING_DIRECTORY ${dir})
     set_tests_properties(kcap_${k}_${short}_rad_device PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1")
+    add_test(NAME kcap_${k}_${short}_rad_device_hostsum COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device_hostsum PROPERTIES
+      ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1;LFRIC_RAD_DEVICE_SUMS=host")
     if(Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES)
       add_test(NAME kcap_${k}_${short}_rad_device_host COMMAND ${run} WORKING_DIRECTORY ${dir})
       set_tests_properties(kcap_${k}_${short}_rad_device_host PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=host;LFRIC_RAD_DEVICE_REQUIRE=1")

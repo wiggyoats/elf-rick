@@ -6915,3 +6915,20 @@ NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
   stride), and `exp` is called one value at a time (no vector libm; the flags have no `-ffast-math`).
 - **Do the clean and main calculations disturb each other?** No routine under `radiance_calc` that this path reaches assigns to `atm`, `cld`, `aer` or `bound`, directly or
   through a dummy argument.
+
+
+## 2026-12-22 - Radiation on the device, second stage (branch device-radiation-2)
+
+**NOT BUILT, NOT TESTED** (syntax-checked as host C++ only), like the first stage, which it builds on.
+
+### Sums over the k-terms
+
+- `SumFields` (column x level) makes the sums of `augment_channel`, `augment_radiance` and `augment_channel_tile` in the k-terms' order: the channel fluxes, their
+  divergence with the slope correction, the clear-sky set, the fluxes of each band, the blue-band surface fluxes and the tiles' upward fluxes. `sum_fields()` in `rad_device.cpp`
+  lists each one with the options that ask for it, its weight, and the flag that says whether it starts with this band.
+- **The running totals stay on the host.** They go to the device and come back once per band, instead of the fluxes of all its k-terms (up to 17 in lw). Keeping them on the
+  device for the whole call would save that too, but between two bands the host's `adjust_ir_radiance` adds the Planck flux to the same totals, and a band may be solved
+  by the host; each addition has to follow the last one, so the totals must be where the next one is made. The transfer is a few arrays of a column's levels.
+- `LFRIC_RAD_DEVICE_SUMS=host` is the first stage's way: the fluxes of every k-term come back and `augment_radiance` adds them. Refused by name, and then summed so:
+  `l_map_sub_bands`, a tile list that is not the segment's columns, and a direct flux of a band in lw (which the host adds up from an array it never sets).
+- The generator's option table now covers the three `augment_*` routines as well.

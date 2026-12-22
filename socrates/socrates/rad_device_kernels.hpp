@@ -12,6 +12,7 @@
 //   CloudLayer      column x layer x sub-column     two-stream coefficients of the McICA sub-columns
 //   CloudSolve      column x sub-column             their fluxes
 //   Combine         column x level x k-term         the sum over the sub-columns, weighted with the cloudy fraction
+//   SumFields       column x (level of a sum)       the running totals of augment_radiance / augment_tiled_radiance
 //
 // The arithmetic is that of the host routines named at each step, operation by operation and in the same order; only the
 // loops are rearranged, and every sum runs over its terms in the host's order. Supported: what rad_device.cpp accepts
@@ -474,6 +475,62 @@ struct Combine {
     const int c = int(n % b.nc), lev = int((n / b.nc) % n_level), t = int(n / (long(b.nc) * n_level));
     b.total(c, lev, t) = mix(b.sub_total, b.total_clear(c, lev, t), c, lev, t);
     if (b.solar && lev <= b.nl) b.direct(c, lev, t) = mix(b.sub_direct, b.direct_clear(c, lev, t), c, lev, t);
+  }
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The sums over the k-terms
+
+// What a sum adds for a k-term: an upward or downward flux, the flux divergence of a layer, the direct flux, or a tile's
+// upward flux (longwave, shortwave).
+enum SumKind : int { sum_up, sum_down, sum_div, sum_direct, sum_tile_lw, sum_tile_sw };
+
+struct Sums {
+  int n_row = 0;                       // the levels (or tiles) of all the sums, one after the other
+  const int* row_field = nullptr;      // [row]
+  const int* row_level = nullptr;      // [row] level; layer (from 0) for sum_div; tile
+  const int* kind = nullptr;           // [field] SumKind
+  const int* clear = nullptr;          // [field] from the clear-sky fluxes
+  const int* first = nullptr;          // [field] this k-term is the first ever added (l_initial...): it sets the value
+  const int* weight = nullptr;         // [field] row of w
+  const double* w = nullptr;           // [term + n_term * row]
+  D value;                             // (c, row): the totals so far, and with this band
+  D tile_diff, tile_dir, tile_planck;  // (c, tile): rho_alb_tile, planck.flux_tile
+  D air_planck;                        // (c): planck.flux(l, n_layer)
+};
+
+// augment_channel, augment_radiance and augment_channel_tile for one column and level: the k-terms in their order, on top of the
+// bands before.
+struct SumFields {
+  Band b;
+  Sums s;
+  KOKKOS_INLINE_FUNCTION double increment(const int kind, const D& total, const D& direct, const int c, const int i, const int t) const {
+    switch (kind) {
+      case sum_up: return total(c, 2 * i, t);
+      case sum_down: return total(c, 2 * i + 1, t);
+      case sum_div: return ((total(c, 2 * i + 2, t) - total(c, 2 * i, t)) + total(c, 2 * i + 1, t)) - total(c, 2 * i + 3, t);
+      case sum_direct: return direct(c, i, t);
+      case sum_tile_lw:
+        return s.tile_planck(c, i) + (s.tile_diff(c, i) * ((total(c, 2 * b.nl + 1, t) + s.air_planck(c)) - s.tile_planck(c, i)));
+      default:  // sum_tile_sw
+        return (s.tile_diff(c, i) * total(c, 2 * b.nl + 1, t)) + ((s.tile_dir(c, i) - s.tile_diff(c, i)) * direct(c, b.nl, t));
+    }
+  }
+  KOKKOS_INLINE_FUNCTION void operator()(const long n) const {
+    const int c = int(n % b.nc), row = int(n / b.nc);
+    const int f = s.row_field[row], i = s.row_level[row], kind = s.kind[f];
+    const D& total = s.clear[f] ? b.total_clear : b.total;
+    const D& direct = s.clear[f] ? b.direct_clear : b.direct;
+    const bool slope = kind == sum_div && b.solar && b.orog && i == b.nl - 1;
+    double x = s.value(c, row);
+    for (int t = 0; t < b.n_term; ++t) {
+      const double weight = s.w[t + b.n_term * s.weight[f]];
+      const double add = weight * increment(kind, total, direct, c, i, t);
+      if (t == 0 && s.first[f]) x = add;
+      else x = x + add;
+      if (slope) x = x + (((weight * direct(c, b.nl, t)) * (b.orog_corr(c) - 1.0)) / b.orog_corr(c));
+    }
+    s.value(c, row) = x;
   }
 };
 
