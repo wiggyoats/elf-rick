@@ -55,11 +55,9 @@ def opt_in(name, variable, kernels, timing=None):
 
 HOST = Switch("host", {"LFRIC_PHYS_DEVICE": "0"}, None, {}, {})
 SWITCHES = [
-    # on by default in a CUDA build. The convection has no switch of its own: a build that has it runs it whenever the physics may
-    # use the device (a LFRIC_CONV_DEVICE, should one be added, is a switch below).
-    Switch("phys", {"LFRIC_PHYS_DEVICE": "1"}, None,
-           {"bl_exp": None, "bl_imp": None, "pc2_checks": None, "pc2_conv_coupling": None, "conv_gr": "LFRIC_CONV_ARENA_REPORT"}, PEAKS),
-    opt_in("conv", "LFRIC_CONV_DEVICE", ["conv_gr"], "LFRIC_CONV_TIMING"),
+    # on by default in a CUDA build
+    Switch("phys", {"LFRIC_PHYS_DEVICE": "1"}, None, dict.fromkeys(["bl_exp", "bl_imp", "pc2_checks", "pc2_conv_coupling"]), PEAKS),
+    opt_in("conv", "LFRIC_CONV_DEVICE", ["conv_gr"]),
     opt_in("mphys", "LFRIC_MPHYS_DEVICE", ["mphys"], "LFRIC_MPHYS_TIMING"),
     opt_in("rad", "LFRIC_RAD_DEVICE", ["lw", "sw", "lw_inc", "sw_inc"], "LFRIC_RAD_DEVICE_TIMING"),
     opt_in("bl2", "LFRIC_BL2_DEVICE", ["bl_exp", "bl_exp_du", "bl_imp", "bl_imp_du", "bl_imp2", "sw_rad_tile"]),

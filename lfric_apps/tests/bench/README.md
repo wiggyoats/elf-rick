@@ -43,7 +43,8 @@ The time step is 1800 s up to C48, as in the suite, and 900 s on C96.
 
 | name | variable | kernels |
 |---|---|---|
-| phys | `LFRIC_PHYS_DEVICE` (on by default) | bl_exp, bl_imp, pc2_checks, pc2_conv_coupling, and conv_gr in a build that has it |
+| phys | `LFRIC_PHYS_DEVICE` (on by default) | bl_exp, bl_imp, pc2_checks, pc2_conv_coupling |
+| conv | `LFRIC_CONV_DEVICE` | conv_gr |
 | mphys | `LFRIC_MPHYS_DEVICE` | mphys |
 | rad | `LFRIC_RAD_DEVICE` | lw, sw, lw_inc, sw_inc |
 | bl2 | `LFRIC_BL2_DEVICE` | bl_exp, bl_exp_du, bl_imp, bl_imp_du, bl_imp2, sw_rad_tile |
@@ -52,7 +53,7 @@ The time step is 1800 s up to C48, as in the suite, and 900 s on C96.
 | spectral | `LFRIC_SPECTRAL_DEVICE` | spectral_gwd |
 | all | all of them | |
 
-The convection has no switch of its own on `device-conv` (it follows `LFRIC_PHYS_DEVICE`); `LFRIC_CONV_DEVICE` is used if a build has it.
+A build of the branch `device-conv` alone has no `LFRIC_CONV_DEVICE`: there conv_gr follows `LFRIC_PHYS_DEVICE`, and the kit does not list it.
 `glob-aqua` has no land and neither gravity-wave scheme, so those kernels appear only for `glob-gal10`.
 
 **What these cases do not check.** Every column of a case has the same surface: no land in `glob-aqua`, half land and half sea in
