@@ -1683,12 +1683,24 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
 
   // The aerosol mesh (coarse_rad_aerosol, coarse_*_ancil), likewise: depth 2, as get_required_stencil_depth gives every mesh that is
-  // not transported on. In the Fortran it is the multigrid chain's mesh object when the chain holds it; here it is one of its own.
+  // not transported on. In the Fortran it is the multigrid chain's mesh object when the chain holds it; here it is one of its own. When it is
+  // the nudging mesh too it has that one's depth (one mesh in the Fortran): with generate_inner_halos the order of the owned cells follows the
+  // depth, and the two share the XIOS domains.
   if (s.aerosol_mesh.on()) {
+    const int depth = model.nudging_level && s.nudging.mesh_name == s.aerosol_mesh.mesh_name ? model.nudging_level->meshes.prime->halo_depth() : 2;
     model.aerosol_level = std::make_unique<MeshLevel>();
-    model.aerosol_level->meshes = init_mesh(model.config, 2, s.aerosol_mesh.mesh_name);
+    model.aerosol_level->meshes = init_mesh(model.config, depth, s.aerosol_mesh.mesh_name);
     model.aerosol_level->coordinates = init_fem(model.config, model.aerosol_level->meshes, model.spaces, false);
     model.aerosol_level->map_to_finer = init_mesh_map(model.config, *model.aerosol_level->meshes.prime, *model.meshes.prime);
+    // The Fortran partitions the meshes with enforce_constraints, so that the fine cells under an owned coarse cell are owned by the same rank.
+    // The port's decomposition does not apply the constraint: where the shares do not line up by themselves, stop.
+    const auto cells = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.aerosol_level->map_to_finer.cell_map);
+    const int owned = model.meshes.prime->last_edge_cell();
+    for (int c = 0; c < model.aerosol_level->meshes.prime->last_edge_cell(); ++c)
+      for (int x = 0; x < model.aerosol_level->map_to_finer.ncpc_x; ++x)
+        for (int y = 0; y < model.aerosol_level->map_to_finer.ncpc_y; ++y)
+          if (cells(c, x, y) < 0 || cells(c, x, y) >= owned)
+            throw std::runtime_error("gungho_model port: on this number of ranks the aerosol mesh's partition does not line up with the prime mesh's");
   }
 
   // init_io: the I/O context, closed before any input is read.
