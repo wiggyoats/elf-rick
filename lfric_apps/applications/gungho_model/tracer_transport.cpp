@@ -74,7 +74,7 @@ Tracers collections(Model& model) {
   };
   // the HoC turbulence fields with adv_turb_field: tke_bl, and with bdy_tke my3 the variances (positive) and the
   // covariance (general)
-  if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", true)) {
+  if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", false)) {
     add(t.last_pos, "tke_bl");
     if (lower(nml.get_string("blayer", "bdy_tke", "")) == "my3") {
       add(t.last_pos, "tsq_bl");

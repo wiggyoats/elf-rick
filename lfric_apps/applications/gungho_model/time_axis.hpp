@@ -69,8 +69,8 @@ struct Axis {
   bool interpolating = true;
 };
 
-// seconds_from_date: a date before the time origin in another year is shifted by whole years of the Gregorian
-// calendar; the dates of one year need no shift
+// seconds_from_date (lfric_xios_utils_mod), on the scale of Date::seconds: the date's own seconds, but for a date more than a year of the
+// calendar before the time origin's, which XIOS and its workaround place by whole years of the date's length
 double seconds_from_date(const Date& d, const Date& time_origin);
 void shift_forward(Axis& a);
 // setup (the dates of the next update and population) and align
