@@ -147,7 +147,8 @@ struct Common {
   bool set = false, cloud_set = false;
   int isolir = 0, n_layer = 0, i_2stream = 0;
   bool rescale = false, quad = false, orog = false, orog_fix = false;
-  int n_type = 0, n_comp = 0, n_subcol = 0, n_subcol_req = 0;
+  int mode = cloud_mcica;
+  int n_type = 0, n_comp = 0, n_subcol = 0, n_subcol_req = 0;  // (the last three: McICA only)
   std::vector<int> type_comp, reorder;
 
   bool same(const Common& o) const {
@@ -155,7 +156,7 @@ struct Common {
            orog == o.orog && orog_fix == o.orog_fix;
   }
   bool same_cloud(const Common& o) const {
-    return n_type == o.n_type && n_comp == o.n_comp && n_subcol == o.n_subcol && n_subcol_req == o.n_subcol_req &&
+    return mode == o.mode && n_type == o.n_type && n_comp == o.n_comp && n_subcol == o.n_subcol && n_subcol_req == o.n_subcol_req &&
            type_comp == o.type_comp && reorder == o.reorder;
   }
 };
@@ -184,8 +185,20 @@ std::string check_segment(const RadianceCalcDev& r, Common& c, bool& cloudy) {
   c.orog_fix = ctl.l_orog_fix;
   cloudy = false;
   if (ctl.i_cloud == ip_cloud_clear) return ctl.l_cloud ? "l_cloud with ip_cloud_clear" : "";
-  if (ctl.i_cloud != ip_cloud_mcica) return "i_cloud";
   if (!ctl.l_cloud) return "l_cloud";
+  if (ctl.i_cloud == ip_cloud_mix_max || ctl.i_cloud == ip_cloud_mix_random || (ctl.i_cloud == ip_cloud_part_corr && r.n_region == 2)) {
+    // mix_column: the host has the optical properties of each cloud type and the overlap of the layers
+    if (ctl.i_solver == ip_solver_mix_direct_hogan) c.mode = cloud_mix_hogan;
+    else if (ctl.i_solver == ip_solver_mix_app_scat && ctl.isolir == ip_infra_red) c.mode = cloud_mix_app;
+    else return "i_solver";
+    if (r.k_clr != 1) return "k_clr";
+    if (r.cld.n_cloud_type < 1 || r.dimen.nd_overlap_coeff < n_overlap) return "cloud sizes";
+    cloudy = true;
+    c.cloud_set = true;
+    c.n_type = r.cld.n_cloud_type;
+    return "";
+  }
+  if (ctl.i_cloud != ip_cloud_mcica) return "i_cloud";
   if (ctl.i_cloud_representation != ip_cloud_ice_water && ctl.i_cloud_representation != ip_cloud_combine_ice_water)
     return "i_cloud_representation";
   if (ctl.l_avg_phase_fnc) return "l_avg_phase_fnc";
@@ -375,7 +388,9 @@ std::string make_terms(const RadianceCalcDev& r, Terms& t) {
     if (m <= 0) m = ip_scatter_full;
     if (m != ip_scatter_full && m != ip_scatter_approx && m != ip_no_scatter_abs && m != ip_no_scatter_ext) return "scattering method";
     if (scatters(m)) {
-      if (r.control.i_solver != ip_solver_homogen_direct) return "i_solver";
+      // the solver of a column without cloud, and of the clear-sky fluxes (check_segment has looked at mix_column's)
+      const bool mix = r.control.l_cloud && r.control.i_cloud != ip_cloud_mcica;
+      if ((mix ? r.control.i_solver_clear : r.control.i_solver) != ip_solver_homogen_direct) return "i_solver";
     } else if (r.control.isolir == ip_solar) {
       return "no scattering in the shortwave";
     }
@@ -396,10 +411,19 @@ std::string make_terms(const RadianceCalcDev& r, Terms& t) {
   return "";
 }
 
-// The sub-columns of the band's k-terms (mcica_sample), from the tables of a cloudy segment.
+// The sub-columns of the band's k-terms (mcica_sample), from the tables of a cloudy segment. mix_column has one solution for each.
 std::string add_subcolumns(const strcld& cld, const Common& c, const int i_band, Terms& t) {
   const int n_term = int(t.scatter.size());
   t.first_sub.assign(1, 0);
+  if (c.mode != cloud_mcica) {
+    for (int iex = 1; iex <= n_term; ++iex) {
+      t.sub_term.push_back(iex - 1);
+      t.sub_index.push_back(0);
+      t.sub_inv.push_back(1.0);
+      t.first_sub.push_back(iex);
+    }
+    return "";
+  }
   for (int iex = 1; iex <= n_term; ++iex) {
     const int first = cld.first_subcol_k(i_band, iex), last = cld.first_subcol_k(i_band, iex + 1) - 1;
     if (first < 1 || last < first || last - first >= c.n_subcol_req) return "sub-columns of a k-term";
@@ -486,7 +510,9 @@ class Engine {
     base_.temp_max = std::log((1.0 / std::numeric_limits<double>::epsilon()));
     base_.n_type = any_cloud ? common_.n_type : 0;
     base_.n_subcol = common_.n_subcol;
-    Pair mass, sec_0, orog_corr, c_sub, frac_cloud, frac_cloudy;
+    base_.mode = common_.mode;
+    const bool mix = any_cloud && common_.mode != cloud_mcica;
+    Pair mass, sec_0, orog_corr, c_sub, frac_cloud, frac_cloudy, w_cloud, w_free, overlap;
     const long nc = nc_, n_type = base_.n_type;
     carve(fixed_, [&](auto& a) {
       mass = a.get(nc, nl, 1);
@@ -494,7 +520,10 @@ class Engine {
       orog_corr = a.get(nc, 1, common_.orog ? 1 : 0);
       c_sub = a.get(nc, nl, n_type * common_.n_subcol);
       frac_cloud = a.get(nc, nl, n_type);
-      frac_cloudy = a.get(nc, 1, any_cloud ? 1 : 0);
+      frac_cloudy = a.get(nc, 1, any_cloud && !mix ? 1 : 0);
+      w_cloud = a.get(nc, nl, mix ? 1 : 0);
+      w_free = a.get(nc, nl, mix ? 1 : 0);
+      overlap = a.get(nc, nl + 1, mix ? n_overlap : 0);
     });
     icol_.start(std::size_t(2 * nc));
     const std::size_t at_top = icol_.take(std::size_t(nc)), at_cloudy = icol_.take(std::size_t(nc));
@@ -510,7 +539,7 @@ class Engine {
         cloudy[c0 + l] = t.cloudy;
         if (solar) sec_0.h(c0 + l) = r.bound.zen_0(l);
         if (common_.orog) orog_corr.h(c0 + l) = r.bound.orog_corr(l);
-        if (any_cloud) frac_cloudy.h(c0 + l) = t.cloudy ? r.cld.frac_cloudy(l) : 0.0;
+        if (any_cloud && !mix) frac_cloudy.h(c0 + l) = t.cloudy ? r.cld.frac_cloudy(l) : 0.0;
       }
       for (int i = 1; i <= nl; ++i)
         for (int l = 1; l <= t.n; ++l) mass.h(c0 + l, i - 1) = r.atm.mass(l, i);
@@ -518,10 +547,20 @@ class Engine {
       for (int k = 1; k <= common_.n_type; ++k) {
         for (int i = r.n_cloud_top; i <= nl; ++i)
           for (int l = 1; l <= t.n; ++l) frac_cloud.h(c0 + l, i - 1, k - 1) = r.cld.frac_cloud(l, i, k);
+        // (McICA only: n_subcol is 0 otherwise)
         for (int s = 1; s <= common_.n_subcol; ++s)
           for (int i = r.n_cloud_top; i <= nl; ++i)
             for (int l = 1; l <= t.n; ++l) c_sub.h(c0 + l, i - 1, (s - 1) + common_.n_subcol * (k - 1)) = r.cld.c_sub(l, i, s, k);
       }
+      if (!mix) return;
+      for (int i = r.n_cloud_top; i <= nl; ++i)
+        for (int l = 1; l <= t.n; ++l) {
+          w_cloud.h(c0 + l, i - 1) = r.cld.w_cloud(l, i);
+          w_free.h(c0 + l, i - 1) = r.w_free(l, i);
+        }
+      for (int m = 0; m < n_overlap; ++m)
+        for (int i = r.n_cloud_top - 1; i <= nl; ++i)
+          for (int l = 1; l <= t.n; ++l) overlap.h(c0 + l, i, m) = r.cloud_overlap(l, i, m + 1);
     });
     fixed_.upload();
     icol_.upload();
@@ -532,6 +571,9 @@ class Engine {
     base_.c_sub = c_sub.d;
     base_.frac_cloud = frac_cloud.d;
     base_.frac_cloudy = frac_cloudy.d;
+    base_.w_cloud = w_cloud.d;
+    base_.w_free = w_free.d;
+    base_.overlap = overlap.d;
     base_.cloud_top = icol_.dev(at_top);
     base_.cloudy = icol_.dev(at_cloudy);
   }
@@ -609,6 +651,8 @@ class Engine {
     const long n_term = long(terms.scatter.size()), n_minor = long(terms.minor.size()), n_mt = long(terms.minor_weight.size());
     const long n_sub = cloud ? long(terms.sub_term.size()) : 0, n_comp = cloud ? common_.n_comp : 0;
     const long n_level = 2 * nl + 2;
+    const bool mix = cloud && b.mode != cloud_mcica;
+    const long n_mix_type = mix ? b.n_type : 0;
     b.n_term = int(n_term);
     b.n_minor = int(n_minor);
     b.n_minor_term = int(n_mt);
@@ -625,8 +669,8 @@ class Engine {
     b.type_comp = put(itab_, common_.type_comp);
 
     Pair sub_inv, minor_weight, k_major, k_minor, k_grey_tot, k_ext_scat, asym, forward, asym_no_cloud, forward_no_cloud, ext_cmp, scat_cmp,
-        asym_cmp, forward_cmp, diff_planck, diff_planck_2, inc_down, d_planck_surf, alb_diff, alb_dir;
-    const long ir = solar ? 0 : 1, sw = solar ? 1 : 0, cl = cloud ? 1 : 0;
+        asym_cmp, forward_cmp, t_grey_tot, t_ext_scat, t_asym, t_forward, diff_planck, diff_planck_2, inc_down, d_planck_surf, alb_diff, alb_dir;
+    const long ir = solar ? 0 : 1, sw = solar ? 1 : 0, cl = cloud && !mix ? 1 : 0;
     carve(in_, [&](auto& a) {
       sub_inv = a.get(n_term, 1, 1);
       minor_weight = a.get(n_mt, 1, 1);
@@ -646,6 +690,10 @@ class Engine {
       scat_cmp = a.get(nc, nl, n_comp);
       asym_cmp = a.get(nc, nl, n_comp);
       forward_cmp = a.get(nc, nl, n_comp);
+      t_grey_tot = a.get(nc, nl, n_mix_type);
+      t_ext_scat = a.get(nc, nl, n_mix_type);
+      t_asym = a.get(nc, nl, n_mix_type);
+      t_forward = a.get(nc, nl, n_mix_type);
       k_major = a.get(nc, nl, n_term);
       k_minor = a.get(nc, nl, n_mt);
     });
@@ -676,6 +724,7 @@ class Engine {
         zero(asym_no_cloud.h, cl);
         zero(forward_no_cloud.h, cl);
         for (const D& x : {ext_cmp.h, scat_cmp.h, asym_cmp.h, forward_cmp.h}) zero(x, n_comp);
+        for (const D& x : {t_grey_tot.h, t_ext_scat.h, t_asym.h, t_forward.h}) zero(x, n_mix_type);
         zero(k_major.h, n_term);
         zero(k_minor.h, n_mt);
         return;
@@ -716,7 +765,16 @@ class Engine {
             for (int l = 1; l <= t.n; ++l) diff_planck_2.h(c0 + l, i0) = r.planck.diff_2(l, i);
         }
       }
-      if (t.cloudy) {
+      if (t.cloudy && mix) {
+        for (int k = 1; k <= n_mix_type; ++k)
+          for (int i = r.n_cloud_top; i <= nl; ++i)
+            for (int l = 1; l <= t.n; ++l) {
+              t_grey_tot.h(c0 + l, i - 1, k - 1) = ss.k_grey_tot(l, i, k);
+              t_ext_scat.h(c0 + l, i - 1, k - 1) = ss.k_ext_scat(l, i, k);
+              t_asym.h(c0 + l, i - 1, k - 1) = ss.phase_fnc(l, i, 1, k);
+              t_forward.h(c0 + l, i - 1, k - 1) = ss.forward_scatter(l, i, k);
+            }
+      } else if (t.cloudy) {
         for (int i = r.n_cloud_top; i <= nl; ++i)
           for (int l = 1; l <= t.n; ++l) {
             asym_no_cloud.h(c0 + l, i - 1) = ss.phase_fnc_no_cloud(l, i, 1);
@@ -757,6 +815,10 @@ class Engine {
     b.scat_cmp = scat_cmp.d;
     b.asym_cmp = asym_cmp.d;
     b.forward_cmp = forward_cmp.d;
+    b.t_grey_tot = t_grey_tot.d;
+    b.t_ext_scat = t_ext_scat.d;
+    b.t_asym = t_asym.d;
+    b.t_forward = t_forward.d;
     b.diff_planck = diff_planck.d;
     b.diff_planck_2 = diff_planck_2.d;
     b.inc_down = inc_down.d;
@@ -765,6 +827,7 @@ class Engine {
     b.alb_dir = alb_dir.d;
 
     const long n_solve = std::max(n_term, n_sub);
+    const long n_mix = mix ? n_term : 0;
     carve(work_, [&](auto& a) {
       b.m_trans = a.get(nc, nl, n_mt).d;
       b.m_source = a.get(nc, nl, ir * n_mt).d;
@@ -785,8 +848,13 @@ class Engine {
       b.w_beta = a.get(nc, nl, n_solve).d;
       b.w_gamma = a.get(nc, nl, n_solve).d;
       b.w_h = a.get(nc, nl, n_solve).d;
-      b.w_s_up = a.get(nc, nl, sw * n_solve).d;
-      b.w_s_down = a.get(nc, nl, sw * n_solve).d;
+      b.w_s_up = a.get(nc, nl, solar || mix ? n_solve : 0).d;
+      b.w_s_down = a.get(nc, nl, solar || mix ? n_solve : 0).d;
+      b.x_beta = a.get(nc, nl, n_mix).d;
+      b.x_gamma = a.get(nc, nl, n_mix).d;
+      b.x_h = a.get(nc, nl, n_mix).d;
+      b.x_s_up = a.get(nc, nl, n_mix).d;
+      b.x_s_down = a.get(nc, nl, n_mix).d;
       b.sub_total = a.get(nc, n_level, n_sub).d;
       b.sub_direct = a.get(nc, nl + 1, sw * n_sub).d;
     });
@@ -817,8 +885,13 @@ class Engine {
     launch<Exec>("rad_grey_layer", GreyLayer{b}, nc * nl);
     launch<Exec>("rad_clear_layer", ClearLayer{b}, nc * nl * n_term);
     launch<Exec>("rad_clear_solve", ClearSolve{b}, nc * n_term);
-    launch<Exec>("rad_cloud_layer", CloudLayer{b}, nc * nl * n_sub);
-    launch<Exec>("rad_cloud_solve", CloudSolve{b}, nc * n_sub);
+    if (mix) {
+      launch<Exec>("rad_mix_layer", MixLayer{b}, nc * nl * n_sub);
+      launch<Exec>("rad_mix_solve", MixSolve{b}, nc * n_sub);
+    } else {
+      launch<Exec>("rad_cloud_layer", CloudLayer{b}, nc * nl * n_sub);
+      launch<Exec>("rad_cloud_solve", CloudSolve{b}, nc * n_sub);
+    }
     launch<Exec>("rad_combine", Combine{b}, nc * n_level * n_term);
     Kokkos::fence();
     tm.kernels += clock.seconds();
@@ -1025,8 +1098,11 @@ bool enabled(const int i_cloud_representation, const int i_inhom) {
   static const bool on = env_on("LFRIC_RAD_DEVICE");
   if (!on) return false;
   using namespace rad_pcf;
-  const bool ok = i_cloud_representation == ip_cloud_off ||
-                  (i_inhom == ip_mcica && (i_cloud_representation == ip_cloud_ice_water || i_cloud_representation == ip_cloud_combine_ice_water));
+  // McICA (gal10, aqua), or a clear and a cloudy region in each layer (ral4 and the lw_inc, sw_inc kernels)
+  const bool ok = i_cloud_representation == ip_cloud_off || i_cloud_representation == ip_cloud_ice_water ||
+                  i_cloud_representation == ip_cloud_combine_ice_water ||
+                  (i_inhom != ip_mcica &&
+                   (i_cloud_representation == ip_cloud_homogen || i_cloud_representation == ip_cloud_combine_homogen));
   if (!ok && env_on("LFRIC_RAD_DEVICE_REQUIRE"))
     throw std::runtime_error("rad_device: the cloud options need the host code and LFRIC_RAD_DEVICE_REQUIRE is set");
   return ok;

@@ -6932,3 +6932,17 @@ NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
 - `LFRIC_RAD_DEVICE_SUMS=host` is the first stage's way: the fluxes of every k-term come back and `augment_radiance` adds them. Refused by name, and then summed so:
   `l_map_sub_bands`, a tile list that is not the segment's columns, and a direct flux of a band in lw (which the host adds up from an array it never sets).
 - The generator's option table now covers the three `augment_*` routines as well.
+
+### ral4: a clear and a cloudy region in each layer, and lw_inc / sw_inc
+
+- `scaling` inhomogeneity with `maximum_random` overlap is `mix_column` with `solver_mix_direct_hogan`; the incremental longwave (`scatter_method_lwinc = approx`) is
+  `mix_column` with `mix_app_scat`. Both are in `MixLayer` (coefficients of the cloudy part, column x layer x k-term) and `MixSolve` (column x k-term, with
+  `mixed_solar_source` in the shortwave). The scaling itself, the properties of each cloud type and the overlap coefficients (`overlap_coupled`) come from the host. The
+  other overlap choices that end in two regions (`ip_cloud_mix_random`, `ip_cloud_part_corr`) only change those coefficients, so they are accepted too.
+- One difference that is easy to miss: `mix_column` calls `two_coeff` for the k-terms without scattering too, where `mcica_column` and `two_stream` call
+  `two_coeff_fast_lw`; the formulas round differently. `layer_coef` takes that as an argument, and cloud-free columns of the same batch use the fast one.
+- Refused by name: `solver_mix_direct` (`cloud_entrapment = max`, one configuration), `k_clr` other than 1, the three-region solvers.
+- `lw_inc` and `sw_inc` dispatch as `lw` and `sw` do. Their spectral files have one and two bands with one gas each, so there is little to gain there: they are on the
+  path so that a radiation step is computed in one place.
+- Tests: `lw`, `sw`, `lw_inc` and `sw_inc` on scm-ral4_constrain, scm-ral4_moruses and scm-ral4_urban2t, single columns; there is no capture of a ral4 case with many
+  columns, so `regression_atm_lam_ral4_seuk` is the test of the batches.

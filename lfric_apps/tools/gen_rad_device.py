@@ -20,7 +20,7 @@ be right on the device is an error here. The kernels hold no trap: what they do 
 host (check_refusals), which then solves the band itself.
 
 usage: gen_rad_device.py           writes socrates/socrates/rad_device_gen.{hpp,cpp} and
-                                   lfric_apps/interfaces/socrates_interface/kernel/{lw,sw}_device_gen.hpp
+                                   lfric_apps/interfaces/socrates_interface/kernel/{lw,sw,lw_inc,sw_inc}_device_gen.hpp
        gen_rad_device.py --check   fails when a committed file differs from what would be written
 """
 import os
@@ -372,7 +372,8 @@ CONSTANTS = {"rad_pcf": "modules/rad_pcf.hpp", "diffusivity_factor": "modules/di
 REFUSED = ["isolir", "i_angular_integration", "i_2stream", "l_spherical_solar", "i_direct_tau", "l_actinic", "l_contrib_func",
            "n_order_phase", "i_cloud", "i_cloud_representation", "l_avg_phase_fnc", "i_solver", "scattering method", "l_photol_only",
            "a cloud type without component", "sub-column cloud outside the cloud list", "no scattering in the shortwave",
-           "sub-columns of a k-term", "l_cloud", "l_map_sub_bands", "direct flux in the longwave", "n_point_tile", "list_tile"]
+           "sub-columns of a k-term", "l_cloud", "l_map_sub_bands", "direct flux in the longwave", "n_point_tile", "list_tile",
+           "k_clr"]
 
 # The host routines the kernels replace. check_options() reads their conditions: every option tested in one must be in
 # OPTIONS, and every routine they call must be here or in NOT_REACHED.
@@ -385,6 +386,8 @@ REPLACED = {
     "ir_source": "ir_source", "solar_source": "solar_source", "column_solver": "column_solver",
     "solver_homogen_direct": "solver_homogen_direct", "solver_no_scat": "solver_no_scat", "monochromatic_gas_flux": "monochromatic_gas_flux",
     "set_n_source_coeff": "set_n_source_coeff",
+    "mix_column": "mix_column", "two_coeff_cloud": "two_coeff_cloud", "mixed_solar_source": "mixed_solar_source",
+    "solver_mix_direct_hogan": "solver_mix_direct_hogan", "mix_app_scat": "mix_app_scat",
     "augment_radiance": "augment_radiance", "augment_channel": "augment_channel_mod", "augment_tiled_radiance": "augment_tiled_radiance",
     "exp_v": "vectlib_mod", "sqrt_v": "vectlib_mod",
 }
@@ -392,7 +395,7 @@ REPLACED = {
 NOT_REACHED = {
     "circumsolar_fraction": "i_direct_tau", "rescale_tau_csr": "i_direct_tau", "spherical_trans_coeff": "l_spherical_solar",
     "spherical_solar_source": "l_spherical_solar", "monochromatic_radiance_sph": "i_angular_integration", "gauss_angle": "i_angular_integration",
-    "calc_contrib_func": "l_contrib_func", "mix_column": "i_cloud", "triple_column": "i_cloud", "calc_flux_ipa": "i_cloud",
+    "calc_contrib_func": "l_contrib_func", "solver_mix_direct": "i_solver", "triple_column": "i_cloud", "calc_flux_ipa": "i_cloud",
     "calc_actinic_flux": "l_actinic", "set_matrix_pentadiagonal": "i_solver", "band_solver": "i_solver",
     "calc_photolysis_incr": "l_actinic", "finalise_photol_incr": "l_actinic",  # (they do nothing without a photolysis pathway)
 }
@@ -402,7 +405,7 @@ OPTIONS = {
     "isolir": "isolir", "i_angular_integration": "i_angular_integration", "i_2stream": "i_2stream", "l_spherical_solar": "l_spherical_solar",
     "i_direct_tau": "i_direct_tau", "l_actinic": "l_actinic", "l_contrib_func": "l_contrib_func", "l_contrib_func_band": "l_contrib_func",
     "i_cloud": "i_cloud", "n_region": "i_cloud", "i_cloud_representation": "i_cloud_representation", "l_avg_phase_fnc": "l_avg_phase_fnc",
-    "i_solver_clear": "i_solver", "l_photol_only": "l_photol_only", "l_cloud": "l_cloud", "l_cloud_cmp": "a cloud type without component",
+    "i_solver": "i_solver", "i_solver_clear": "i_solver", "k_clr": "k_clr", "n_cloud_top": "kernels", "l_photol_only": "l_photol_only", "l_cloud": "l_cloud", "l_cloud_cmp": "a cloud type without component",
     "i_scatter_method": "scattering method", "i_scatter_method_band": "scattering method",
     "l_rescale": "kernels", "l_ir_source_quad": "kernels", "l_orog": "kernels", "l_orog_fix": "kernels", "l_grey_single": "kernels",
     "l_scale_solar": "kernels",  # (always true in the calls: checked below)
@@ -559,8 +562,7 @@ def generate():
     return {
         os.path.join(SOC, "rad_device_gen.hpp"): h,
         os.path.join(SOC, "rad_device_gen.cpp"): c,
-        os.path.join(KERNEL, "lw_device_gen.hpp"): gen_kernel("lw"),
-        os.path.join(KERNEL, "sw_device_gen.hpp"): gen_kernel("sw"),
+        **{os.path.join(KERNEL, w + "_device_gen.hpp"): gen_kernel(w) for w in ("lw", "sw", "lw_inc", "sw_inc")},
     }
 
 
