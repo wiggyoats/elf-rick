@@ -288,9 +288,17 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   const bool snow_surf = snow_source == "surf";
   if (snow_source != "start_dump" && !(snow_surf && from_checkpoint))
     throw std::runtime_error("ancillaries: snow_source '" + snow_source + "' is not ported with this start");
-  for (const std::string& source : {sst_source, sea_ice_source})
-    if (source != "ancillary" && source != "surf")
-      throw std::runtime_error("ancillaries: sst_source and sea_ice_source '" + source + "' are not ported");
+  if (sst_source != "ancillary" && sst_source != "surf" && sst_source != "start_dump")
+    throw std::runtime_error("ancillaries: sst_source '" + sst_source + "' is not ported");
+  // create_fd_prognostics makes the dump's sea ice only when the sea ice is coupled (a build with OASIS, and NEMO and SI3 beside it), which
+  // the port does not have. Without the coupling the Fortran stops too: process_inputs_alg finds no sea_ice_fraction.
+  if (sea_ice_source != "ancillary" && sea_ice_source != "surf")
+    throw std::runtime_error("ancillaries: sea_ice_source '" + sea_ice_source + "' needs the coupling to a sea ice model, which is not ported");
+  // the dump's sea surface temperature: read with the other fields of the dump, once. (The Fortran's update_ancils_alg wants the ancillary's
+  // with 'updating', and a checkpoint dump has none: it stops.)
+  const bool sst_from_dump = sst_source == "start_dump";
+  if (sst_from_dump && s.ancil.updating) throw std::runtime_error("ancillaries: sst_source 'start_dump' with ancil_option 'updating': the Fortran stops too");
+  if (sst_from_dump && from_checkpoint) throw std::runtime_error("ancillaries: sst_source 'start_dump' with a checkpoint dump: the Fortran stops too");
   if (s.ancil.updating && (snow_surf || sst_source == "surf" || sea_ice_source == "surf"))
     throw std::runtime_error("ancillaries: the sources 'surf' with ancil_option 'updating' are not ported");
   if (nml.get_logical("initialization", "coarse_orography_ancil", false)) throw std::runtime_error("ancillaries: coarse_orography_ancil is not ported");
@@ -357,6 +365,7 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
         {"tile_snow_rgrain", "tile_snow_rgrain_in", 0}, {"tile_snow_under_canopy", "snow_under_canopy_in", 0},
         {"tile_snowpack_density", "snowpack_density_in", 0}};
     for (const auto& e : extra) from_dump(local(e.field, e.ndata ? e.ndata : n_land), e.var);
+    if (sst_from_dump) from_dump(local("tstar_sea", 1), "tstar");
   }
 
   // ----- 2. read_state: the static ancillaries --------------------------------------------------------------------
@@ -424,7 +433,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   const Date model_date = restart ? date_from_seconds(start_date.seconds() + static_cast<double>(model.timestep) * s.dt) : start_date;
   const Date time_origin = parse_date(nml.get_string("time", "calendar_origin"));
   const bool updating = s.ancil.updating;
-  Fld& tstar_sea = local("tstar_sea", 1);
+  if (!sst_from_dump) local("tstar_sea", 1);
+  Fld& tstar_sea = store["tstar_sea"];
   Fld& sea_ice_fraction = local("sea_ice_fraction", n_sea_ice);
   std::vector<Axis> axes;
   std::vector<std::string> axis_file;  // the file definition (XIOS id) of each axis: its output_freq is the update frequency
@@ -455,8 +465,9 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   // (time_axis_type's initialise: an axis is yearly when its time field is on the monthly_climatology axis. The files of these two
   // differ between configurations: a climatology, a series of real dates (reynolds_timeseries) or an analysis (one_time_axis))
   const auto climatology = [&](const char* time_field) { return model.output->field_axis_ref(time_field) == "monthly_climatology"; };
-  add_axis("sst_time", "sst_ancil", "sst_ancil_path", "daily", {{"tstar_sea", "surface_temperature", false}}, climatology("sst_time"),
-           sst_source == "surf");
+  if (!sst_from_dump)
+    add_axis("sst_time", "sst_ancil", "sst_ancil_path", "daily", {{"tstar_sea", "surface_temperature", false}}, climatology("sst_time"),
+             sst_source == "surf");
   {
     std::vector<AxisField> f;
     if (!amip_ice_thick && has("sea_ice_thickness")) f.push_back({"sea_ice_thickness", "sea_ice_thickness", false});

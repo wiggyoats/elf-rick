@@ -7,9 +7,12 @@
 
 #include "applications/gungho_model/chemistry_fields.hpp"
 #include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/ffsl.hpp"
 #include "applications/gungho_model/gungho_model_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
 #include "applications/gungho_model/semi_implicit_kernels.hpp"
 #include "applications/gungho_model/si_operators_kernels.hpp"
+#include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "applications/gungho_model/start_dump_kernels.hpp"
 #include "infrastructure/log.hpp"
 #include "components/lfric-xios/output.hpp"
@@ -121,10 +124,18 @@ void start_dump_prognostics(Model& model) {
   const auto w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
   log_event("Physics: Creating Finite Difference prognostics...");
   log_event("Physics: Finite diff prognostics created");
-  const Field ew_wind = read_start_dump_field(model, "read_ew_wind_in_w3", "ew_wind", w3);
-  const Field ns_wind = read_start_dump_field(model, "read_ns_wind_in_w3", "ns_wind", w3);
+  const bool w2h_wind = s.start_dump.w2h_wind, dump_exner = s.start_dump.exner_method == "dump";
+  Field ew_wind, ns_wind, h_wind, exner_in;
+  if (w2h_wind) {
+    h_wind = read_start_dump_field(model, "read_h_wind", "h_wind", model.fs(FsKind::W2H));
+  } else {
+    ew_wind = read_start_dump_field(model, "read_ew_wind_in_w3", "ew_wind", w3);
+    ns_wind = read_start_dump_field(model, "read_ns_wind_in_w3", "ns_wind", w3);
+  }
   const Field dry_rho = read_start_dump_field(model, "read_dry_rho_in_w3", "rho", w3);
-  const Field upward_wind = zero_field(model, FsKind::Wtheta, "upward_wind_in_wtheta");
+  if (dump_exner) exner_in = read_start_dump_field(model, "read_exner_in_w3", "exner", w3);
+  // (combine_w2_field takes the vertical wind on W2V, whose two dofs a cell are Wtheta's)
+  const Field upward_wind = zero_field(model, w2h_wind ? FsKind::W2V : FsKind::Wtheta, "upward_wind_in_wtheta");
   (void)read_start_dump_field(model, "read_upward_wind_in_wtheta", "upward_wind", wt);  // read, then set to zero below
   const Field theta_in = read_start_dump_field(model, "read_theta_in_wtheta", "theta", wt);
   const Field mv = read_start_dump_field(model, "read_mv_in_wtheta", "m_v", wt);
@@ -143,13 +154,22 @@ void start_dump_prognostics(Model& model) {
   builtins::setval_c(model.mr[imr_ci], 0.0);
   builtins::setval_c(model.mr[imr_g], 0.0);
   builtins::setval_c(upward_wind, 0.0);
-  set_wind(model, model.u, ew_wind, ns_wind, upward_wind);
+  if (w2h_wind) {
+    // the wind on the cell faces, times their areas (no boundary condition is applied here, as in the Fortran)
+    const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+    psy::invoke(sci_k::combine_w2_field_kernel<r_def>{}, model.u, h_wind, upward_wind, psy::read_only(c.face_selector_ew, *c.w3_2d),
+                psy::read_only(c.face_selector_ns, *c.w3_2d));
+    builtins::inc_X_times_Y(model.u, compute_da_at_w2(model));
+  } else {
+    set_wind(model, model.u, ew_wind, ns_wind, upward_wind);
+  }
   moist_dyn_factors(model);
   if (s.start_dump.sort_theta) psy::invoke(siop::sort_ref_kernel<r_def>{}, model.theta);
-  if (s.start_dump.exner_method != "hydrostatic")
-    throw std::runtime_error("gungho_model port: init_exner_method '" + s.start_dump.exner_method + "' is not ported");
-  hydrostatic_balance(model, model.exner, model.rho, model.theta, model.u, model.moist_dyn, s.start_dump.eos_height, false, true,
-                      nullptr);
+  if (dump_exner)
+    builtins::setval_X(model.exner, exner_in);  // (as read: neither balanced nor consistent with the equation of state)
+  else
+    hydrostatic_balance(model, model.exner, model.rho, model.theta, model.u, model.moist_dyn, s.start_dump.eos_height, false, true,
+                        nullptr);
   log_event("Gungho: Set prognostic fields from FD fields");
 }
 

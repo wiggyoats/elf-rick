@@ -156,10 +156,13 @@ struct Settings {
   // orography: 'none' or 'analytic' (the DCMIP 2.0.0 mountain on the sphere)
   std::string orog_init_option = "none", orog_profile;
   int orography_order = 2;  // &orography: the order of the surface altitude's W0 nodes + 1
-  // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump
-  // (start_dump.cpp); only ancil_option 'none' is ported, so the dump's soil, snow and tile fields are not read
+  // (the surface altitude read from a file: its own ancillary, or the start dump's field)
+  bool orography_from_file() const { return (orog_init_option == "ancil" && ancil.on) || orog_init_option == "start_dump"; }
+  // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump (start_dump.cpp). `path` is also
+  // set for orog_init_option 'start_dump' without it: the file is then read for the surface altitude alone (a restart does that too).
   struct StartDump {
     bool on = false;
+    bool w2h_wind = false;  // read_w2h_wind: the wind normal to the cell faces, on the W2H dofs, instead of the zonal and meridional winds
     std::string path, exner_method = "hydrostatic";
     int eos_height = 0;
     bool sort_theta = false;
