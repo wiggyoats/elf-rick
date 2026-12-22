@@ -15,6 +15,7 @@
 #include <vector>
 #include "glibc_libm.hpp"
 #include "glibc_libm_tanh.hpp"
+#include "glibc_libm_erf.hpp"
 
 namespace g = lfric::glibc_libm;
 static inline std::uint64_t bits(double x) { std::uint64_t u; std::memcpy(&u, &x, 8); return u; }
@@ -55,6 +56,8 @@ static void gen(const std::string& f, Rng& r, long i, double& a, double& b) {
     a = m < 2 ? std::ldexp(r.u01() + 0.5, static_cast<int>(r.next() % 2100) - 1074) : m < 4 ? std::exp((r.u01() - 0.5) * 40) : m == 4 ? r.u01() * 1000 : m == 5 ? std::fabs(fromb(r.next())) : m == 6 ? std::pow(10.0, static_cast<int>(r.next() % 40) - 12) : 1 + (r.u01() - 0.5) * 0.2;
   } else if (f == "tanh" || f == "expm1") {
     a = m < 3 ? (r.u01() - 0.5) * 40 : m == 3 ? (r.u01() - 0.5) * 3 : m == 4 ? (r.u01() - 0.5) * 1600 : m == 5 ? (r.u01() - 0.5) * 1e-2 : m == 6 ? fromb(r.next()) : (r.u01() - 0.5) * 2;
+  } else if (f == "erf") {
+    a = m < 3 ? (r.u01() - 0.5) * 12 : m == 3 ? (r.u01() - 0.5) * 0.25 : m == 4 ? (r.u01() - 0.5) * 3 : m == 5 ? std::ldexp(r.u01() - 0.5, -static_cast<int>(r.next() % 1074)) : m == 6 ? fromb(r.next()) : (r.u01() - 0.5) * 1e-2;
   } else if (f == "acos") {
     a = m < 4 ? (r.u01() - 0.5) * 2 : m < 6 ? (r.u01() < 0.5 ? 1 : -1) * (1 - r.u01() * 1e-3) : m == 6 ? (r.u01() - 0.5) * 1e-2 : fromb(r.next());
   }
@@ -72,6 +75,7 @@ static double ref(const std::string& f, double a, double b) {
   if (f == "log10") return std::log10(a);
   if (f == "tanh") return std::tanh(a);
   if (f == "expm1") return std::expm1(a);
+  if (f == "erf") return std::erf(a);
   return std::acos(a);
 }
 
@@ -88,6 +92,17 @@ static std::vector<double> boundaries(const std::string& f) {
   if (f == "atan" || f == "atan2") for (double v : {1.290e-8, 0.0625, 1.0, 16.0, 5.805361265115136e15, 0x1p-500, 0x1p500, 1e-300, 1e300}) add(v);
   if (f == "log10") for (double v : {1.0, 10.0, 100.0, 1e22, 0x1p-1022, 0x1p-1074, 0.1, 2.0}) c.push_back(v);
   if (f == "tanh" || f == "expm1") for (double v : {0x1p-54, 0x1p-56, 0x1p-1022, 0.34657359027997264, 0.5, 1.0397207708399179, 1.0, 11.0, 22.0, 0.25, 56 * 0.6931471805599453, 709.782712893384}) add(v);
+  if (f == "erf") {
+    for (double v : {0x1p-61, 0x1p-1022, 0x1p-1074, 0x1.7afb48dc96626p+2}) add(v);
+    for (int k = 1; k <= 95; ++k) add(k / 16.0);  // the intervals of the fast path (every second one also of the accurate path)
+#if !defined(__CUDACC__)  // (the exceptional inputs of the accurate path: device tables in a CUDA build, so there only some)
+    for (int k = 0; k < g::detail::erf_exc_tiny_len; ++k) add(g::detail::erf_exc_tiny[3 * k]);
+    for (int k = 0; k < g::detail::erf_exc_len; ++k) add(g::detail::erf_exc[3 * k]);
+#else
+    for (double v : {0x1.8430fefa15ceap-61, 0x1.8ca1724e820acp-60, 0x1.e71184977c017p-4, 0x1.ef3067c6cf276p-4, 0x1.bc466342a2296p-1,
+                     0x1.589bbd3ae5489p+0, 0x1.f9a4a209ca0e4p+0, 0x1.6c196b0b4ae04p+1, 0x1.fd5d9d8c9ef66p-1}) add(v);
+#endif
+  }
   return c;
 }
 static double ulpstep(double v, long n) {
