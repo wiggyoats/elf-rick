@@ -340,10 +340,10 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
       return nml_.get_logical("aerosol", "easyaerosol_sw", false);
     if (n == "easy_absorption_lw" || n == "easy_extinction_lw" || n == "easy_asymmetry_lw")
       return nml_.get_logical("aerosol", "easyaerosol_lw", false);
-    if (n == "o3") return ukca_chem || nml_.get_string("radiation", "o3_rad_opt", "off") == "prognostic";
+    if (n == "o3") return ukca_chem || nml_.get_string("radiative_gases", "o3_rad_opt", "off") == "prognostic";
     if (n == "h2o2" || n == "no3" || n == "oh" || n == "ho2") return ukca_chem;
     if (n == "so2") {
-      const std::string so2 = nml_.get_string("radiation", "so2_rad_opt", "off");
+      const std::string so2 = nml_.get_string("radiative_gases", "so2_rad_opt", "off");
       return glomap_ukca || so2 == "ancil" || so2 == "prognostic";
     }
     static const std::set<std::string> glomap_fields = {

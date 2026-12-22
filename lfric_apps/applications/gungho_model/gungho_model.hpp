@@ -34,7 +34,7 @@ using lfric::r_def;
 // The parts of the &transport namelist the port reads.
 struct NamelistTransport {
   std::string max_vert_cfl_calc;  // 'dep_point' or 'uniform'
-  r_def cfl_mol_3d_stab = 1.0, cfl_mol_2d_stab = 1.0, cfl_mol_1d_stab = 1.0;
+  r_def cfl_mol_3d_stab = 1.0, cfl_mol_2d_stab = lfric::RMDI, cfl_mol_1d_stab = lfric::RMDI;
   std::string dry_field_name = "density";
   std::string si_outer_transport = "none";  // none, advective, horizontal_sl or no_mono
   std::string vertical_sl_order = "cubic";
