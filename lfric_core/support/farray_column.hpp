@@ -156,6 +156,7 @@ class Buf {
   KOKKOS_INLINE_FUNCTION explicit Buf(int n) : v_(n, T()) {}
   KOKKOS_INLINE_FUNCTION eptr<T> data() { return v_.data(); }
   KOKKOS_INLINE_FUNCTION T& operator[](std::ptrdiff_t i) { return v_[i]; }
+  KOKKOS_INLINE_FUNCTION const T& operator[](std::ptrdiff_t i) const { return v_[i]; }
 
  private:
   Store<T> v_;
