@@ -17,7 +17,11 @@
 #include "support/device_libm.hpp"
 #include "support/device_libm_tanh.hpp"
 #include "support/device_mirror_cache.hpp"
+#ifdef LFRIC_BDEV_INTERLEAVED  // (opt-in: gen_bl_device.py --interleaved)
+#include "support/farray_dev_col.hpp"
+#else
 #include "support/farray_dev.hpp"
+#endif
 #include "support/fortran.hpp"
 #include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 #include "science/physics_schemes/um/qsat_inline.hpp"
