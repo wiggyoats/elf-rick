@@ -101,9 +101,10 @@ Tracers collections(Model& model) {
   } else if (chem != "none") {
     throw std::runtime_error("gungho_model port: transport of the chemistry tracers of chem_scheme " + chem + " is not ported");
   }
-  for (const char* k : {"ch4_rad_opt", "co_rad_opt", "n2o_rad_opt", "o3_rad_opt"})
-    if (lower(nml.get_string("radiation", k, "off")) == "prognostic")
-      throw std::runtime_error(std::string("gungho_model port: transport of the prognostic gas of ") + k + " is not ported");
+  // (create_physics_prognostics: a prognostic gas is advected. h2o is the vapour itself in a moist model)
+  for (const char* gas : {"ch4", "co", "co2", "n2o", "h2", "nh3", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo", "so2", "o3"})
+    if (lower(nml.get_string("radiative_gases", std::string(gas) + "_rad_opt", "off")) == "prognostic")
+      throw std::runtime_error(std::string("gungho_model port: transport of the prognostic gas ") + gas + " is not ported");
   if (um_aerosol) {
     // (create_physics_prognostics: the GLOMAP-mode dust with dust_and_clim; with ukca every mode's tracers)
     const std::string& gm = glomap;

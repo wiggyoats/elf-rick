@@ -32,10 +32,14 @@ constants of the planet and the orbit of camembert_case3_gj1214b "reading" means
 
 What the reading found, beside the options below:
 
-- **Logicals left out of the namelist.** They are `.false.` in the Fortran. The port took `fail_on_non_converged` (three solvers) and
-  `adv_turb_field` as `.true.`: a solver that reaches its iteration limit would have stopped the run (every task leaves the mass matrix
-  solver's out), and with the HoC scheme the turbulence fields would have been advected. The other logicals with a default of true are
-  in every configuration that uses them.
+- **Options left out of the namelist.** The Fortran's configuration modules give a logical `.false.` and everything else a missing-data value.
+  The port had other fallbacks for 101 of the 532 options it reads with one, besides 17 logicals it took as `.true.` (`monitor_convergence` and
+  `fail_on_non_converged` of three solvers, `split_w`, `use_wavedynamics`, `sample_physics_scalars` and `_winds`, `normal_only`,
+  `panel_edge_high_order`, `share_stencil_extent`, `shallow`, `init_exner_bt`, `rehabilitate`, `adv_turb_field`). The logicals are now
+  `.false.`; 73 of the others stop the run by name when they are used and left out (`required_options` in `gungho_model.cpp`); with the
+  other 28 the Fortran does with a missing value what the port does (`SAME` in `tools/option_defaults.py` has the reason for each).
+- **`o3_rad_opt` and the other gases' options** were asked for in `&radiation` in three places; they are in `&radiative_gases`. A prognostic gas
+  is now refused as was meant (no configuration has one, but for the water vapour).
 - **The time axes of the sea surface temperature and sea ice** were always yearly climatologies. The 14 climate tasks with the reynolds opt read
   daily series of real dates, which the port would have shifted by years. (They stopped before that on `amip_ice_thick`, now ported.)
 - **A date before the calendar origin's year** stopped the run (clim_gc6 starts on 1 January, so its first climatology record is in December).
@@ -86,6 +90,8 @@ An option in that list without a row here that explains it is a new silent ignor
 `reference/scripts/make_rose_stem_atm_case.py`. The traps of the device boundary layer, the same question for the GPU, are checked by
 `tools/bl_device_traps.py`, which `tools/gen_bl_device.py` runs. The "compared" column comes from
 `python3 tools/option_coverage.py <suite configurations>`, which lists the values no reference case has.
+`python3 tools/option_defaults.py [--against <revision>] <working dirs> <namelists>` compares the fallbacks with the Fortran's and shows
+which namelists leave out an option where they differ, or whose fallback changed.
 
 ## All options
 

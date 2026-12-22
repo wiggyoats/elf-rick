@@ -1645,6 +1645,8 @@ void mol_split_step(FfslTransport& ftc, const int i, const int splitting, const 
   const r_def eps_r_tran = 2.220446049250313e-16;
   const r_def frac_real = static_cast<r_def>(get_splitting_fraction(splitting, split_step));
   const r_def max_courant = (do_h ? ftc.mol.max_hori : ftc.mol.max_vert) / frac_real;
+  if ((do_h ? t.cfl_mol_2d_stab : t.cfl_mol_1d_stab) == lfric::RMDI)
+    throw std::runtime_error(std::string("gungho_model: the namelist does not set ") + (do_h ? "cfl_mol_2d_stab" : "cfl_mol_1d_stab") + " in &transport");
   const r_def cfl_limit = (do_h ? t.cfl_mol_2d_stab : t.cfl_mol_1d_stab) + eps_r_tran;
   const int number_substeps = 1 + static_cast<int>(max_courant / cfl_limit);
   const r_def step_factor = get_splitting_factor(splitting, split_step);
