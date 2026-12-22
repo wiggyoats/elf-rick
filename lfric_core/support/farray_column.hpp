@@ -42,8 +42,8 @@ class eptr {
   KOKKOS_INLINE_FUNCTION explicit eptr(T* p) : p_(p) {}
   template <class U, class = std::enable_if_t<std::is_same_v<const U, T>>>
   KOKKOS_INLINE_FUNCTION eptr(const eptr<U>& o) : p_(o.get()) {}  // to pointer to const
-  KOKKOS_INLINE_FUNCTION T& operator[](std::ptrdiff_t i) const { return p_[i * std::ptrdiff_t(devarena::column_lanes)]; }
-  KOKKOS_INLINE_FUNCTION eptr operator+(std::ptrdiff_t i) const { return eptr(p_ + i * std::ptrdiff_t(devarena::column_lanes)); }
+  KOKKOS_INLINE_FUNCTION T& operator[](std::ptrdiff_t i) const { return p_[i * std::ptrdiff_t(devarena::element_stride<T>)]; }
+  KOKKOS_INLINE_FUNCTION eptr operator+(std::ptrdiff_t i) const { return eptr(p_ + i * std::ptrdiff_t(devarena::element_stride<T>)); }
   KOKKOS_INLINE_FUNCTION explicit operator bool() const { return p_ != nullptr; }
   KOKKOS_INLINE_FUNCTION bool operator==(std::nullptr_t) const { return p_ == nullptr; }
   KOKKOS_INLINE_FUNCTION T* get() const { return p_; }
@@ -137,7 +137,7 @@ class Store {
       one_ = init;
     } else if (n > 1) {
       p_ = devarena::col_array<T>(std::size_t(n));
-      for (int i = 0; i < n; ++i) p_[i * std::ptrdiff_t(devarena::column_lanes)] = init;
+      for (int i = 0; i < n; ++i) p_[i * std::ptrdiff_t(devarena::element_stride<T>)] = init;
     }
   }
   Store(const Store&) = delete;
@@ -145,9 +145,9 @@ class Store {
   Store(Store&&) = default;  // (a union's: its bytes)
   Store& operator=(Store&&) = default;
   KOKKOS_INLINE_FUNCTION eptr<T> data(int n) { return eptr<T>(n == 1 ? &one_ : p_); }
-  KOKKOS_INLINE_FUNCTION T& ref(int n, std::ptrdiff_t i) { return n == 1 ? one_ : p_[i * std::ptrdiff_t(devarena::column_lanes)]; }
+  KOKKOS_INLINE_FUNCTION T& ref(int n, std::ptrdiff_t i) { return n == 1 ? one_ : p_[i * std::ptrdiff_t(devarena::element_stride<T>)]; }
   KOKKOS_INLINE_FUNCTION const T& ref(int n, std::ptrdiff_t i) const {
-    return n == 1 ? one_ : p_[i * std::ptrdiff_t(devarena::column_lanes)];
+    return n == 1 ? one_ : p_[i * std::ptrdiff_t(devarena::element_stride<T>)];
   }
 
  private:

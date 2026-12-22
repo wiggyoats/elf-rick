@@ -145,7 +145,7 @@ __constant__ bool ussp_heating;
 }
 
 // The 8-byte words per column of the interleaved arena: the kernel's arrays over the levels and those of the routine that has most.
-constexpr std::size_t column_words(int nlayers) { return std::size_t(44) * (nlayers + 1) + 64 + devarena::detail::col_header; }
+constexpr std::size_t column_words(int nlayers) { return std::size_t(46) * (nlayers + 1) + 64 + devarena::detail::col_header; }
 
 // ---- forward declarations
 

@@ -6950,3 +6950,23 @@ To verify (from `lfric_apps`, after the libm and mphys steps of the entry before
   `cudaFuncGetAttributes`). If it is still too much, the next step is to pass views by reference in `physiol`.
 
 To verify: the list of the entry above, and `compare.py`/`kcap` results on a case with land and land ice (glob-gal10) for the first point.
+
+### Review of device-surface: columns of a warp that allocate differently. NOT BUILT, NOT TESTED
+
+- **Arena bug, found by review, fixed.** `col_array` packed types narrower than 8 bytes, 32 ints to half a row, so a thread's int lay in
+  another thread's word. That is right only while all 32 threads have allocated the same. In `jules_exp` a land column takes five words for
+  `surft_index` and a sea column none, so the sea threads' `l_lice_surft` overwrote the land threads' tile indices. Every element now has a word of its
+  own (`element_stride` in `dev_column.hpp`), and a thread's arrays lie only in its own lane. `lvec`, and so `mphys`, takes 8-byte elements only and
+  never had the fault.
+- **Test.** `tests/dev_column_lanes.cpp` (ctest `dev_column_lanes`, host builds, no data): 64 threads stand for two warps, allocate and release random
+  sequences of int, bool, char, float and double arrays, and check after each step that no element changed and that each lies in its lane.
+- **Arena sizes with a word per element.** `orographic_drag`: 47 arrays over the levels, the generator's count, exact, with 64 words spare. `spectral_gwd`: 42 a
+  level and 56 words of short arrays, so 46 a level and 64 are given (44 before). `jules_exp`: about 1300 words along the deepest chain by a count of the
+  declarations, 6200 given. `mphys`: unchanged.
+- **Also.** `LFRIC_MDEV_PEAK` reports the most over all launches, not the last one. `orographic_drag` hands a record of several calls with
+  the stress diagnostics to the host, which refuses it. The three launches here share `devrun::launch_columns` and one arena.
+- **Which regression shows what.** `glob_aqua` has no land and `glob_gal10` has the same half-land surface in every column, so neither has land beside sea in a warp
+  nor uses the coastal average of `buddy_sea`. `regression_atm_glob_gal10_dump_ancil_murk` has real coasts: the lists above are not enough without it.
+
+To verify, first of all: `ctest -R dev_column_lanes` (host build); then, in the CUDA build with `LFRIC_SURFACE_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1
+LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`.

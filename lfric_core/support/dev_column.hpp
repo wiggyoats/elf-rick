@@ -29,13 +29,23 @@
 #include <type_traits>
 #include <vector>
 
+// LFRIC_DEV_COLUMN_EMULATE: tests/dev_column_lanes.cpp compiles the arena for the host, with stand-ins for the CUDA names (and for
+// dev_arena.hpp's fail()), and leaves out what launches kernels.
+#ifndef LFRIC_DEV_COLUMN_EMULATE
 #include "support/dev_arena.hpp"
+#endif
 
 #ifdef KOKKOS_ENABLE_CUDA
 
 namespace lfric::physics::devarena {
 
 constexpr std::size_t column_lanes = 32;  // threads interleaved together: a warp
+
+// Every element has an 8-byte word of its own, in its thread's lane, whatever its type. The threads of a warp may allocate differently
+// (land beside sea), so a thread's row n and its neighbour's are different arrays: 32 ints packed into half a row would lie in other
+// threads' words. element_stride: the elements of T from one element of an array to the next, a row of 32 words.
+template <class T>
+constexpr std::size_t element_stride = column_lanes * (8 / sizeof(T));
 
 // Marks an lvec whose elements are not set on creation (the code writes each one before it reads it).
 enum NoFill { no_fill };  // (an enumerator: device code may not refer to a constexpr object of class type)
@@ -94,15 +104,13 @@ inline void col_reset() {}
 #endif
 }  // namespace detail
 
-// n elements of any type in whole words, interleaved like the rest: element i of this thread is p[i * column_lanes].
+// n elements of any type, a word each: element i of this thread is p[i * element_stride<T>].
 template <class T>
 KOKKOS_INLINE_FUNCTION T* col_array(std::size_t n) {
   static_assert(8 % sizeof(T) == 0, "col_array: an element must divide a word");
 #ifdef __CUDA_ARCH__
   std::uint64_t start;
-  const std::uint64_t* o = detail::col_alloc((n * sizeof(T) + 7) / 8, start);
-  const std::size_t lane = (std::size_t(blockIdx.x) * blockDim.x + threadIdx.x) % column_lanes;
-  return reinterpret_cast<T*>(const_cast<std::uint64_t*>(o - lane)) + lane;
+  return reinterpret_cast<T*>(detail::col_alloc(n, start));
 #else
   (void)n;
   Kokkos::abort("dev_column: device code only");
@@ -177,6 +185,7 @@ class pvec {
 };
 
 // ---- host side
+#ifndef LFRIC_DEV_COLUMN_EMULATE
 
 inline void cuda_check(const cudaError_t err, const char* what) {
   if (err != cudaSuccess) throw std::runtime_error(std::string("dev_column: ") + what + ": " + cudaGetErrorString(err));
@@ -267,6 +276,8 @@ inline std::size_t interleaved_peak(const void* arena, const int n, const std::s
   for (int i = 0; i < n; ++i) peak = peaks[i] > peak ? peaks[i] : peak;
   return peak;
 }
+
+#endif  // LFRIC_DEV_COLUMN_EMULATE
 
 }  // namespace lfric::physics::devarena
 
