@@ -9,9 +9,11 @@
 #include <chrono>
 #include <cctype>
 #include <cstring>
+#include <initializer_list>
 #include <stdexcept>
 #include <utility>
 
+#include "support/device_nan.hpp"
 #include "support/device_physics.hpp"
 
 namespace gungho_model::atm {
@@ -364,6 +366,16 @@ Fld& Store::operator[](const std::string& name) {
 }
 
 namespace {
+// Where a loop over whole fields runs (LFRIC_RESIDENT; else always on the host): on the device when a kernel there uses the field it
+// writes, or when one of its fields has its current values there.
+bool on_device(const Fld& written, std::initializer_list<const Fld*> read) {
+  if (!resident::active()) return false;
+  if (written.r.used_by_device() || written.r.latest_on_device()) return true;
+  for (const Fld* f : read)
+    if (f->r.latest_on_device()) return true;
+  return false;
+}
+
 // Names what runs, for the check's messages and the count of bytes.
 struct Running {
   explicit Running(const std::string& what) { resident::running(what); }
@@ -372,11 +384,26 @@ struct Running {
   Running& operator=(const Running&) = delete;
 };
 
+// f(k) for k = 0 .. n - 1 on the device, finished on return. (With LFRIC_RESIDENT=check in a CPU build: on the host's threads.)
+template <class F>
+void device_values(const char* what, const std::size_t n, const F& f) {
+  Kokkos::parallel_for(what, Kokkos::RangePolicy<>(0, n), f);
+  Kokkos::fence();
+}
+namespace hn = lfric::physics::hostnan;
 }  // namespace
 
 void Store::setval(Fld& f, double v) {
   if (f.is_int) throw std::runtime_error("atm physics: setval of a real into integer field " + f.name);
-  std::fill(f.r.begin(), f.r.end(), v);
+  const std::size_t n = f.r.size();
+  if (on_device(f, {})) {
+    const Running run("setval_c");
+    double* p = f.r.device_overwrite();
+    device_values("setval_c", n, KOKKOS_LAMBDA(const std::size_t k) { p[k] = v; });
+    return;
+  }
+  double* p = f.r.host_overwrite();
+  std::fill(p, p + n, v);
 }
 void Store::setval(Fld& f, std::int32_t v) {
   if (!f.is_int) throw std::runtime_error("atm physics: setval of an integer into real field " + f.name);
@@ -390,40 +417,134 @@ void check_like(const Fld& a, const Fld& b, const char* op) {
 }
 }  // namespace
 
+// (The reads are announced before the write: a field may be both, x = y + x.)
 void setval_X(Fld& x, const Fld& y) {
   check_like(x, y, "setval_X");
+  if (!x.is_int && &x != &y && on_device(x, {&y})) {
+    const Running run("setval_X");
+    const double* yv = y.r.device_read();
+    double* xv = x.r.device_overwrite();
+    device_values("setval_X", x.r.size(), KOKKOS_LAMBDA(const std::size_t k) { xv[k] = yv[k]; });
+    return;
+  }
   if (x.is_int) x.i = y.i; else x.r = y.r;
 }
 void inc_X_plus_Y(Fld& x, const Fld& y) {
   check_like(x, y, "inc_X_plus_Y");
-  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] + y.r[k];
+  const std::size_t n = x.r.size();
+  if (on_device(x, {&y})) {
+    const Running run("inc_X_plus_Y");
+    const double* yv = y.r.device_read();
+    double* xv = x.r.device_write();
+    device_values("inc_X_plus_Y", n, KOKKOS_LAMBDA(const std::size_t k) { xv[k] = hn::add(xv[k], yv[k]); });
+    return;
+  }
+  const double* yv = y.r.data();
+  double* xv = x.r.data();
+  for (std::size_t k = 0; k < n; ++k) xv[k] = xv[k] + yv[k];
 }
 void X_plus_Y(Fld& z, const Fld& x, const Fld& y) {
   check_like(z, x, "X_plus_Y"); check_like(x, y, "X_plus_Y");
-  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] + y.r[k];
+  const std::size_t n = z.r.size();
+  if (on_device(z, {&x, &y})) {
+    const Running run("X_plus_Y");
+    const double* xv = x.r.device_read();
+    const double* yv = y.r.device_read();
+    double* zv = &z == &x || &z == &y ? z.r.device_write() : z.r.device_overwrite();
+    device_values("X_plus_Y", n, KOKKOS_LAMBDA(const std::size_t k) { zv[k] = hn::add(xv[k], yv[k]); });
+    return;
+  }
+  const double* xv = x.r.data();
+  const double* yv = y.r.data();
+  double* zv = &z == &x || &z == &y ? z.r.data() : z.r.host_overwrite();
+  for (std::size_t k = 0; k < n; ++k) zv[k] = xv[k] + yv[k];
 }
 void X_minus_Y(Fld& z, const Fld& x, const Fld& y) {
   check_like(z, x, "X_minus_Y"); check_like(x, y, "X_minus_Y");
-  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] - y.r[k];
+  const std::size_t n = z.r.size();
+  if (on_device(z, {&x, &y})) {
+    const Running run("X_minus_Y");
+    const double* xv = x.r.device_read();
+    const double* yv = y.r.device_read();
+    double* zv = &z == &x || &z == &y ? z.r.device_write() : z.r.device_overwrite();
+    device_values("X_minus_Y", n, KOKKOS_LAMBDA(const std::size_t k) { zv[k] = hn::subtract(xv[k], yv[k]); });
+    return;
+  }
+  const double* xv = x.r.data();
+  const double* yv = y.r.data();
+  double* zv = &z == &x || &z == &y ? z.r.data() : z.r.host_overwrite();
+  for (std::size_t k = 0; k < n; ++k) zv[k] = xv[k] - yv[k];
 }
 void X_times_Y(Fld& z, const Fld& x, const Fld& y) {
   check_like(z, x, "X_times_Y"); check_like(x, y, "X_times_Y");
-  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] * y.r[k];
+  const std::size_t n = z.r.size();
+  if (on_device(z, {&x, &y})) {
+    const Running run("X_times_Y");
+    const double* xv = x.r.device_read();
+    const double* yv = y.r.device_read();
+    double* zv = &z == &x || &z == &y ? z.r.device_write() : z.r.device_overwrite();
+    device_values("X_times_Y", n, KOKKOS_LAMBDA(const std::size_t k) { zv[k] = hn::multiply(xv[k], yv[k]); });
+    return;
+  }
+  const double* xv = x.r.data();
+  const double* yv = y.r.data();
+  double* zv = &z == &x || &z == &y ? z.r.data() : z.r.host_overwrite();
+  for (std::size_t k = 0; k < n; ++k) zv[k] = xv[k] * yv[k];
 }
 void X_divideby_Y(Fld& z, const Fld& x, const Fld& y) {
   check_like(z, x, "X_divideby_Y"); check_like(x, y, "X_divideby_Y");
-  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] / y.r[k];
+  const std::size_t n = z.r.size();
+  if (on_device(z, {&x, &y})) {
+    const Running run("X_divideby_Y");
+    const double* xv = x.r.device_read();
+    const double* yv = y.r.device_read();
+    double* zv = &z == &x || &z == &y ? z.r.device_write() : z.r.device_overwrite();
+    device_values("X_divideby_Y", n, KOKKOS_LAMBDA(const std::size_t k) { zv[k] = hn::divide(xv[k], yv[k]); });
+    return;
+  }
+  const double* xv = x.r.data();
+  const double* yv = y.r.data();
+  double* zv = &z == &x || &z == &y ? z.r.data() : z.r.host_overwrite();
+  for (std::size_t k = 0; k < n; ++k) zv[k] = xv[k] / yv[k];
 }
 void inc_X_minus_bY(Fld& x, double b, const Fld& y) {
   check_like(x, y, "inc_X_minus_bY");
-  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] - b * y.r[k];
+  const std::size_t n = x.r.size();
+  if (on_device(x, {&y})) {
+    const Running run("inc_X_minus_bY");
+    const double* yv = y.r.device_read();
+    double* xv = x.r.device_write();
+    device_values("inc_X_minus_bY", n, KOKKOS_LAMBDA(const std::size_t k) { xv[k] = hn::subtract(xv[k], hn::multiply(b, yv[k])); });
+    return;
+  }
+  const double* yv = y.r.data();
+  double* xv = x.r.data();
+  for (std::size_t k = 0; k < n; ++k) xv[k] = xv[k] - b * yv[k];
 }
 void inc_a_times_X(double a, Fld& x) {
-  for (double& v : x.r) v = a * v;
+  const std::size_t n = x.r.size();
+  if (on_device(x, {})) {
+    const Running run("inc_a_times_X");
+    double* xv = x.r.device_write();
+    device_values("inc_a_times_X", n, KOKKOS_LAMBDA(const std::size_t k) { xv[k] = hn::multiply(a, xv[k]); });
+    return;
+  }
+  double* xv = x.r.data();
+  for (std::size_t k = 0; k < n; ++k) xv[k] = a * xv[k];
 }
 void inc_X_divideby_Y(Fld& x, const Fld& y) {
   check_like(x, y, "inc_X_divideby_Y");
-  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] / y.r[k];
+  const std::size_t n = x.r.size();
+  if (on_device(x, {&y})) {
+    const Running run("inc_X_divideby_Y");
+    const double* yv = y.r.device_read();
+    double* xv = x.r.device_write();
+    device_values("inc_X_divideby_Y", n, KOKKOS_LAMBDA(const std::size_t k) { xv[k] = hn::divide(xv[k], yv[k]); });
+    return;
+  }
+  const double* yv = y.r.data();
+  double* xv = x.r.data();
+  for (std::size_t k = 0; k < n; ++k) xv[k] = xv[k] / yv[k];
 }
 
 void clip_negative(Fld& f, const int nowned) {
@@ -440,13 +561,30 @@ void import_field(Fld& f, const lfric::Field& p, int /*ncells*/) {
   const auto d = p.data();
   if (f.fs.get() != &p.fs() && f.fs->undf() != p.fs().undf())
     throw std::runtime_error("atm physics: field " + f.name + " is in another space than the model's");
-  for (std::size_t k = 0; k < f.r.size(); ++k) f.r[k] = d(k);
+  const std::size_t n = f.r.size();
+  if (on_device(f, {})) {
+    const Running run("import_field");
+    double* v = f.r.device_overwrite();
+    device_values("import_field", n, KOKKOS_LAMBDA(const std::size_t k) { v[k] = d(k); });
+    return;
+  }
+  double* v = f.r.host_overwrite();
+  for (std::size_t k = 0; k < n; ++k) v[k] = d(k);
 }
 
 void export_field(const Fld& f, const lfric::Field& p, int /*ncells*/) {
   const auto d = p.data();
   if (f.fs->undf() != p.fs().undf()) throw std::runtime_error("atm physics: field " + f.name + " is in another space than the model's");
-  for (std::size_t k = 0; k < f.r.size(); ++k) d(k) = f.r[k];
+  const std::size_t n = f.r.size();
+  if (on_device(f, {})) {
+    const Running run("export_field");
+    const double* v = f.r.device_read();
+    device_values("export_field", n, KOKKOS_LAMBDA(const std::size_t k) { d(k) = v[k]; });
+    p.set_dirty();
+    return;
+  }
+  const double* v = f.r.data();
+  for (std::size_t k = 0; k < n; ++k) d(k) = v[k];
   p.set_dirty();
 }
 
