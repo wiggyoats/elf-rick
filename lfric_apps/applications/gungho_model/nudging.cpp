@@ -52,6 +52,7 @@ struct NudgingState {
   WindowData win_lnsp, win_t, win_u, win_v;
   Field theta_ref, u_ref, v_ref;              // the reference fields on the model's levels
   std::vector<double> weights_w3, weights_wt;  // get_nudging_weights
+  psy::ScalarArray<double> ak, bk;            // the file's A and B at the half levels 0 to nlev (ecmwf_levels.hpp), where the kernels run
   Field conv_weights;                         // get_convolution_weights: a multidata W3 field on the 2D mesh, (2 depth + 1)^2 values a cell, the cell's stencil weights first
   // The nudging mesh: the prime mesh, or with coarse_nudging a coarser mesh of the file (its own meshes, coordinates and
   // the map from its cells to the prime mesh's), and its W3 and Wtheta spaces
@@ -198,9 +199,7 @@ void set_reference_fields(Model& model, NudgingState& st, const Field& exner_in_
   const Field& exner_in_wth = st.coarse ? exner_wth_c : exner_in_wth_fine;
   const Field& exner_in_w3 = st.coarse ? exner_w3_c : model.exner;
   // invoke_5/6 of nudging_alg_mod_psy: nudging_ecmwf_vert_interp_kernel_type over the owned cells
-  const double* ak = st.nlev == 137 ? ecmwf::ak_ec_137 : ecmwf::ak_ec_137_50;
-  const double* bk = st.nlev == 137 ? ecmwf::bk_ec_137 : ecmwf::bk_ec_137_50;
-  psy::invoke(nk::nudging_ecmwf_vert_interp_kernel{ak, bk}, st.theta_ref, st.u_ref, st.v_ref, st.t, st.u, st.v, exner_in_wth,
+  psy::invoke(nk::nudging_ecmwf_vert_interp_kernel{st.ak, st.bk}, st.theta_ref, st.u_ref, st.v_ref, st.t, st.u, st.v, exner_in_wth,
               exner_in_w3, st.lnsp, s.p_zero, s.kappa, nlev);
   st.theta_ref.set_dirty();
   st.u_ref.set_dirty();
@@ -351,6 +350,11 @@ void nudging_initialise(Model& model) {
     st->wth = model.fs(FsKind::Wtheta);
   }
   const auto wth = st->wth, w3 = st->w3;
+  if (w3->nlayers() > max_column_layers) throw std::runtime_error("nudging: too many layers for the kernel");
+  const double* ak = st->nlev == 137 ? ecmwf::ak_ec_137 : ecmwf::ak_ec_137_50;
+  const double* bk = st->nlev == 137 ? ecmwf::bk_ec_137 : ecmwf::bk_ec_137_50;
+  st->ak = psy::scalar_array(std::vector<double>(ak, ak + st->nlev + 1), "nudging_ak");
+  st->bk = psy::scalar_array(std::vector<double>(bk, bk + st->nlev + 1), "nudging_bk");
   st->theta_ref = Field(wth, "theta_nudging_ref");
   st->u_ref = Field(w3, "u_in_w3_nudging_ref");
   st->v_ref = Field(w3, "v_in_w3_nudging_ref");
