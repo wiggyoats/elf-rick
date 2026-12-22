@@ -1438,6 +1438,11 @@ class Gen:
 
     def ctor_values(self, e):
         if e[0] == 'call' and e[1] == ('name', 'reshape'):
+            order = [a[2] for a in e[2] if a[0] == 'kw' and a[1] == 'order']
+            if order:
+                return self.reorder(self.ctor_values(e[2][0]), e[2][1], order[0])
+            if len(e[2]) != 2:
+                raise Unsupported('reshape with pad')
             e = e[2][0]
         if e[0] != 'ctor':
             raise Unsupported('array parameter initialiser')
@@ -1447,6 +1452,27 @@ class Gen:
                 out += self.array_init_values(self.sym(x[1]))
             else:
                 out.append(self.ex(x)[0])
+        return out
+
+    def reorder(self, vals, shape, order):
+        """RESHAPE(vals, shape, ORDER=order): the values in the array's memory order (first subscript fastest)"""
+        try:
+            n = [int(v) for v in self.ctor_values(shape)]
+            o = [int(v) - 1 for v in self.ctor_values(order)]
+        except ValueError:
+            raise Unsupported('reshape with a non-literal shape or order')
+        stride = [1] * len(n)
+        for d in range(1, len(n)):
+            stride[d] = stride[d - 1] * n[d - 1]
+        if len(vals) != stride[-1] * n[-1] or sorted(o) != list(range(len(n))):
+            raise Unsupported('reshape: sizes do not match')
+        out = [None] * len(vals)
+        for i, v in enumerate(vals):
+            p = 0
+            for d in o:  # subscript o[0] varies fastest in the source
+                i, r = divmod(i, n[d])
+                p += r * stride[d]
+            out[p] = v
         return out
 
     def emit(self, as_lambda=False):
