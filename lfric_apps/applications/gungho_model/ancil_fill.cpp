@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/coarse_aerosol.hpp"
 #include "applications/gungho_model/time_axis.hpp"
 #include "infrastructure/log.hpp"
 #include "components/lfric-xios/output.hpp"
@@ -137,12 +138,15 @@ void process_ssi(Fld& tile_fraction, const Fld& sea_ice_fraction, const int nown
 
 // read_field_time_var: each field's <field>_data, the whole of the file's series for the owned cells (domain face,
 // the vertical axis of the field's space on a 3D mesh, the time axis, the ndata axis; slowest last), -huge to RMDI,
-// and the records of the window (index_data(1:window_size)) kept for populate_axis.
-void receive_window(atm::Store& store, Axis& a, lfric::io::Output& out) {
+// and the records of the window (index_data(1:window_size)) kept for populate_axis. A field read on the aerosol mesh has that mesh's
+// domain, <mesh name>_face.
+void receive_window(atm::Store& store, Axis& a, lfric::io::Output& out, const CoarseAerosol* aerosol) {
   const int ntime = static_cast<int>(a.time_data.size());
-  const int ni = out.domain_ni("face");
-  if (ni != store.nowned) throw std::runtime_error("ancillary: the XIOS domain face has " + std::to_string(ni) + " cells, the mesh owns " + std::to_string(store.nowned));
   for (AxisField& af : a.fields) {
+    const std::string domain = af.aerosol_mesh ? aerosol->mesh_name() + "_face" : std::string("face");
+    const int mesh_cells = af.aerosol_mesh ? aerosol->store.nowned : store.nowned;
+    const int ni = out.domain_ni(domain);
+    if (ni != mesh_cells) throw std::runtime_error("ancillary: the XIOS domain " + domain + " has " + std::to_string(ni) + " cells, the mesh owns " + std::to_string(mesh_cells));
     const Fld& f = store[af.field];
     const lfric::FsKind kind = f.fs->kind();
     if (kind != lfric::FsKind::W3 && kind != lfric::FsKind::Wtheta)
@@ -172,12 +176,27 @@ void receive_window(atm::Store& store, Axis& a, lfric::io::Output& out) {
 }
 
 // populate_model_fields: each field of the axis from the interpolation of its two records at the model date (through
-// XIOS, of the owned cells, from the window read)
-void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Date& time_origin, const bool log) {
+// XIOS, of the owned cells, from the window read). When the data and the model field are on different meshes (the aerosol mesh and the
+// prime mesh) the interpolated values are mapped by map_scalar_intermesh, with lowest_order its lowest_order_flag.
+void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Date& time_origin, const bool log, CoarseAerosol* aerosol,
+                   const bool lowest_order) {
   const Window w = window_of(a, date, time_origin);
   for (const AxisField& f : a.fields) {
     if (log) log_event("Updating " + f.field);
-    Fld& fld = store[f.field];
+    const bool model_on_aerosol_mesh = aerosol && aerosol->holds(f.field);
+    Fld& model_field = model_on_aerosol_mesh ? aerosol->store[f.field] : store[f.field];
+    const bool regrid = model_on_aerosol_mesh != f.aerosol_mesh;
+    Fld data;  // interpolating_field, on the data's mesh
+    if (regrid) {
+      if (model_field.fs->kind() != lfric::FsKind::Wtheta || model_field.nlay == 1 || model_field.ndata != 1)
+        throw std::runtime_error("ancillary: mapping " + f.field + " between meshes is ported for single-valued Wtheta fields only");
+      if (f.aerosol_mesh) {
+        data = aerosol->wtheta_field(f.field);
+      } else {
+        data = store[f.field];
+      }
+    }
+    Fld& fld = regrid ? data : model_field;
     const std::size_t s1 = static_cast<std::size_t>(a.current_window - 1), s2 = static_cast<std::size_t>(a.current_window);
     for (int c = 0; c < f.ncells; ++c)
       for (int k = 0; k < f.nk; ++k) {
@@ -185,13 +204,15 @@ void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Dat
         const std::size_t i = f.ndata_first ? static_cast<std::size_t>(fld.fs->dofmap_host(c, 0)) * fld.ndata + k : index_of(fld, c, k);
         fld.r[i] = interpolate(w, v1, v2);
       }
+    if (regrid && f.aerosol_mesh) aerosol->to_fine(model_field, data, lowest_order);
+    else if (regrid) aerosol->to_coarse(model_field, data);
   }
 }
 
 // update_fields: the window's records (read_window), through XIOS received here
-void update_window(atm::Store& store, Axis& a, lfric::io::Output* out) {
+void update_window(atm::Store& store, Axis& a, lfric::io::Output* out, const CoarseAerosol* aerosol) {
   read_window(a);
-  receive_window(store, a, *out);
+  receive_window(store, a, *out, aerosol);
 }
 
 }  // namespace
@@ -205,6 +226,8 @@ struct Updater::Impl {
   int nowned = 0;
   bool surface_jules = true;
   lfric::io::Output* output = nullptr;  // (through XIOS: the model's)
+  CoarseAerosol* aerosol = nullptr;     // the aerosol mesh, or null
+  bool lowest_order = false;            // lowest_order_aero_flag (gungho_driver's regrid_lowest_order, used by the updates only)
 };
 
 Updater::Updater(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
@@ -221,13 +244,13 @@ void Updater::update(atm::Store& store, const int timestep) {
     // step
     while (!(now <= a.next_population.seconds())) a.next_population = add(a.next_population, a.population);
     if (a.next_update.seconds() <= now) {
-      update_window(store, a, m.output);
+      update_window(store, a, m.output, m.aerosol);
       a.next_update = add(model_date, a.update);
     }
     if (!(a.time_data[0].seconds() <= now && now < a.time_data[1].seconds())) shift_forward(a);
     // populate_fields
     a.populate_now = a.next_population.seconds() <= now;
-    if (a.populate_now) populate_axis(store, a, model_date, m.origin, true);
+    if (a.populate_now) populate_axis(store, a, model_date, m.origin, true, m.aerosol, m.lowest_order);
   }
   if (!m.surface_jules) return;
   for (const Axis& a : m.axes) {
@@ -239,7 +262,7 @@ void Updater::update(atm::Store& store, const int timestep) {
 }
 
 std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
-                                             const std::function<void()>& process_soil) {
+                                             const std::function<void()>& process_soil, CoarseAerosol* const aerosol_mesh) {
   const Settings& s = model.settings;
   using lfric::physics::jules_snow_mod::nsmax;
 
@@ -250,8 +273,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   if (nml.get_string("initialization", "sst_source", "ancillary") != "ancillary" ||
       nml.get_string("initialization", "sea_ice_source", "ancillary") != "ancillary")
     throw std::runtime_error("ancillaries: sst_source and sea_ice_source other than ancillary are not ported");
-  for (const char* k : {"coarse_aerosol_ancil", "coarse_ozone_ancil", "coarse_orography_ancil"})
-    if (nml.get_logical("initialization", k, false)) throw std::runtime_error(std::string("ancillaries: ") + k + " is not ported");
+  if (nml.get_logical("initialization", "coarse_orography_ancil", false)) throw std::runtime_error("ancillaries: coarse_orography_ancil is not ported");
+  if (s.aerosol_mesh.ancil && !aerosol_mesh) throw std::runtime_error("ancillaries: coarse ancillaries without the aerosol mesh");
   const std::string glomap = nml.get_string("aerosol", "glomap_mode", "off");
   if (glomap != "dust_and_clim" && glomap != "climatology" && glomap != "off" && glomap != "ukca")
     throw std::runtime_error("ancillaries: glomap_mode '" + glomap + "' is not ported");
@@ -509,8 +532,12 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     Axis& a = axes[i];
     const Dur update = updating ? file_update_frequency(nml.path(), axis_file[i], s.dt) : Dur{};
     setup_axis(a, model_date, time_origin, update);
-    update_window(store, a, model.output.get());
-    if (!restart) populate_axis(store, a, model_date, time_origin, updating);  // (a restart does not populate: init_variable_fields does so only on the clock's initialisation)
+    // (setup_ancil_field's alt_mesh: the ozone and the aerosols are on the aerosol mesh when their files are)
+    if (s.aerosol_mesh.ancil && (axis_file[i] == "ozone_ancil" || axis_file[i] == "aerosols_ancil"))
+      for (AxisField& f : a.fields) f.aerosol_mesh = true;
+    update_window(store, a, model.output.get(), aerosol_mesh);
+    // (init_variable_fields is not given the lowest order flag: the start-up mapping has the namelist's recovery order)
+    if (!restart) populate_axis(store, a, model_date, time_origin, updating, aerosol_mesh, false);  // (a restart does not populate: init_variable_fields does so only on the clock's initialisation)
   }
 
   // ----- 4. process_inputs_alg ------------------------------------------------------------------------------------
@@ -680,6 +707,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   impl->dt = s.dt;
   impl->nowned = nowned;
   impl->output = model.output.get();
+  impl->aerosol = aerosol_mesh;
+  impl->lowest_order = s.aerosol_mesh.on() && s.aerosol_mesh.lowest_order;
   impl->surface_jules = nml.get_string("section_choice", "surface", "") == "jules";
   return std::make_shared<Updater>(std::move(impl));
 }

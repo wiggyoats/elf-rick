@@ -67,6 +67,7 @@ add_executable(gungho_model
   applications/gungho_model/momentum.cpp
   applications/gungho_model/atm_fields.cpp
   applications/gungho_model/atm_physics.cpp
+  applications/gungho_model/coarse_aerosol.cpp
   applications/gungho_model/stochastic_physics.cpp
   applications/gungho_model/start_dump.cpp
   applications/gungho_model/ancil.cpp

@@ -153,7 +153,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
                         sec("stochastic_physics") != "none" || sec("boundary_layer") != "none";
   if (!any_phys) return n;
   if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
-  if (cfg.b("multires_coupling", "coarse_rad_aerosol")) not_ported("coarse_rad_aerosol");
   if (cfg.s("specified_surface", "surf_temp_forcing", "off") == "int_flux") not_ported("internal_flux");
   if (cfg.b("jules_surface", "l_urban2t")) not_ported("the two-tile urban fields");
   const std::string chem = cfg.s("chemistry", "chem_scheme", "none");
@@ -392,8 +391,8 @@ void write_checkpoint(Model& model, const int timestep) {
         continue;
       }
       if (!model.atm || !model.atm->store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
-      const atm::Fld& f = model.atm->store[name];
-      const atm::Store& store = model.atm->store;
+      atm::Store& store = model.atm->store_holding(name);  // (coarse_rad_aerosol: the climatology fields are on the aerosol mesh)
+      const atm::Fld& f = store[name];
       if (f.empty) throw std::runtime_error("checkpoint: the field " + name + " is empty");
       const std::size_t ncell = static_cast<std::size_t>(store.ncells);
       const std::size_t count = f.count();
@@ -527,14 +526,15 @@ void read_checkpoint_physics(Model& model) {
       continue;
     }
     if (!store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
-    atm::Fld& f = store[name];
+    atm::Store& holder = model.atm->store_holding(name);  // (coarse_rad_aerosol: the climatology fields are on the aerosol mesh)
+    atm::Fld& f = holder[name];
     if (f.empty) throw std::runtime_error("checkpoint: the field " + name + " is empty");
     // read_checkpoint: read_field_generic of restart_<name> into the owned columns (the halo columns are left as they
     // were: the Fortran's are dirty)
     log_event("Reading UGRID checkpoint for " + name);
-    const std::size_t block = f.count() / static_cast<std::size_t>(store.ncells);
-    std::vector<double> v(block * static_cast<std::size_t>(store.nowned));
-    model.output->read_columns("restart_" + name, v.data(), static_cast<int>(block), store.nowned);
+    const std::size_t block = f.count() / static_cast<std::size_t>(holder.ncells);
+    std::vector<double> v(block * static_cast<std::size_t>(holder.nowned));
+    model.output->read_columns("restart_" + name, v.data(), static_cast<int>(block), holder.nowned);
     for (std::size_t j = 0; j < v.size(); ++j) {
       if (f.is_int) f.i[j] = static_cast<std::int32_t>(v[j]);  // (int())
       else f.r[j] = v[j];
