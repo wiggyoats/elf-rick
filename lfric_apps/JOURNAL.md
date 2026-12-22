@@ -7045,3 +7045,45 @@ NOT BUILT, NOT TESTED (each changed file syntax-checked only). The entry above c
 
 To verify: build, then the whole host suite (every gungho_model case goes through the new check).
 `python3 lfric_apps/tools/option_defaults.py --against origin/review-fixes <lfric_atm working dir>,<gungho_model working dir> lfric_apps/reference <suite>`
+
+## 2026-12-22 The start dump's options, planar output, and what still stops the suite (branch `start-dump-options`, from `aerosol-gaps` and `suite-options-3`; NOT BUILT, NOT TESTED)
+
+- **From the start dump:** `read_w2h_wind`, `init_exner_method='dump'`, `orog_init_option='start_dump'` (read on a restart too) and `sst_source='start_dump'`, which the 13 regional tasks set; orography from a
+  file with `coord_order` 1. **`sea_ice_source='start_dump'` stays refused:** the Fortran reads the dump's sea ice only when coupled to a sea ice model, and stops without. `nwp_gc6` and `clim_gc6` are
+  coupled tasks (`lfric_atm_coupled`, NEMO, SI3, rivers, OASIS), so there is nothing to compare here. The atmosphere part alone was compared before (`glob-gc6`).
+- **SUITE_STATUS.md** and `tools/suite_status.py`: the port's refusals over all 101 configurations. It found eight tasks, beside the coupled two, that nobody had listed; all eight are ported: a deep atmosphere
+  with `regrav_interp`, `ancil_option='start_dump'`, `auto_nonuniform`, orography on a chain of partitioned meshes, and checkpoints of the HoC fields, the radiatively active gases and runs with random parameters.
+- **Two stops found on the way, in every task with diagnostics.** XIOS output on planar meshes was refused (27 tasks; the single-column references have `write_diag` off, so it never showed). And
+  the suite's `diag_active_files` names `lfric_diag`, which its XML does not define: the Fortran makes an empty file, the port stopped. `lfric_initial` is now registered as the Fortran does.
+- **Diagnostics:** 60 of the 171 refused ones written (`made_diags.cpp`, `cld_diags.hpp`); 111 left, grouped by work in DIAGNOSTIC_AUDIT.md. 50 tasks still ask for one.
+- **`row` on the cubed sphere** was taken as `auto` in silence; it is `row` now. No case has it.
+- N55: `cld_diags_kernel` reads past the column.
+- **Decisions.** The C12 dump lacks the four fields, so they are in a stand-in file beside it under the suite's XIOS ids, made from the dump's own wind, density and temperature. The regional case is wholly stand-in. The surface altitudes
+  are low, because neither atmosphere is balanced over them.
+- **Doubts.** (1) The sign of the face wind: LFRic's normals point into a cell on its W and N sides; with that the two cells of every edge agree on all 1728 edges of C12, but the stand-in is ours, and a real dump's convention is the file's.
+  (2) Planar output: the Fortran scales the bounds arrays in place, so the second (`_cf`) domains have them scaled twice; reproduced. The closed file is patched by rank 0. (3) `regrav_preserve_t` and `cld_diags` have no captures.
+  (4) A restart with random parameters makes them from the restart's date, by reading `xios_get_current_date`. (5) A diagnostic that is empty in a configuration stops the run, which the script cannot see.
+
+**To verify**, in this order (needs `glob-gal10-dump`, `-dump-ancil` and their `-mpi6` cases, `scm-gal10_bomex`, `scm-hd209458b`, `lam-3dte-seuk`, `lam-ral4_ens-seuk` and the C12_MG_l2 and seuk_MG meshes):
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500      # nothing existing may change: the XIOS output tests (lfric_initial) and the restarts with SPT first
+python3 tools/suite_status.py <configurations> reference/src/lfric_apps --cases reference --check
+cd reference/scripts
+X=$PWD/../install/lfric_atm.xios-par-notrap
+bash make_glob_cases.sh scm-gal10_bomex-out scm-gal10_bomex-out-mpi4 && bash run_atm.sh scm-gal10_bomex-out "$X" 1 && bash run_atm.sh scm-gal10_bomex-out-mpi4 "$X" 4
+for v in "" -co1 -mg -ckpt-w2 -ckpt-r2; do                                        # (-r2 needs the -w2 run's checkpoint)
+  bash make_glob_cases.sh gal10-dump-fields$v gal10-dump-fields$v-mpi6
+  bash run_atm.sh glob-gal10-dump-fields$v "$X" 1; bash run_atm.sh glob-gal10-dump-fields$v-mpi6 "$X" 6
+done
+bash make_glob_cases.sh ral4-dump-seuk ral4-dump-2T-seuk && bash run_atm.sh lam-ral4-dump-seuk "$X" 1 && OMP_NUM_THREADS=2 bash run_atm.sh lam-ral4-dump-2T-seuk "$X" 8
+for t in dump-regrav-off dump-regrav dump-sd; do bash make_glob_cases.sh gal10-$t && bash run_atm.sh glob-gal10-$t; done
+bash make_glob_cases.sh gal10-nonuniform-np30 && bash run_atm.sh glob-gal10-nonuniform-np30 "" 30
+for t in 3dte-seuk ral4_ens-seuk; do for c in w3 r3; do bash make_glob_cases.sh $t-ckpt-$c && bash run_atm.sh lam-$t-ckpt-$c; done; done
+for c in w3 r3; do bash make_glob_cases.sh scm-hd209458b-ckpt-$c && bash run_atm.sh scm-hd209458b-ckpt-$c; done
+# the diagnostics: the -fields-out cases of aerosol-gaps again (their field lists have grown)
+cd ../.. && cmake --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'dump_fields|dump_seuk|dump_2T|regrav|dump_sd|nonuniform|ckpt|bomex_out|fields_out'
+```

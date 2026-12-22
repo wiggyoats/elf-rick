@@ -112,7 +112,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | easyaerosol_lw | logical | used | cases |  | atm_physics.cpp, aerosol_config_mod_soc.hpp |
 | easyaerosol_sw | logical | used | cases |  | atm_physics.cpp, aerosol_config_mod_soc.hpp |
 | emissions | enumeration | used | cases |  | ancil_fill.cpp, checkpoint.cpp +2 |
-| glomap_mode | enumeration | used | reading | refuses `climatology` as "aerosol='um'" (15 tasks) | ancil_fill.cpp, start_dump.cpp +8 |
+| glomap_mode | enumeration | used | reading | `climatology` is ported now | ancil_fill.cpp, start_dump.cpp +8 |
 | horiz_d | real | used | cases |  | aerosol_config_mod.hpp |
 | l_dust_mp_ageing | logical | used | cases |  | aerosol_config_mod.hpp |
 | l_radaer | logical | used | cases |  | checkpoint.cpp, atm_physics.cpp +2 |
@@ -143,7 +143,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | file_prefix | character | used | reading |  | cderived_mod.hpp, config.cpp |
 | fplane | logical | not used by the Fortran |  |  |  |
 | geometry | enumeration | used | cases |  | gungho_model.cpp, cderived_mod.hpp +1 |
-| prepartitioned | logical | used | cases |  | config.cpp |
+| prepartitioned | logical | used | cases | with a multigrid chain and orography from a file ported now | config.cpp |
 | prime_mesh_name | character | used | cases |  | gungho_model.cpp, config.cpp |
 | topology | enumeration | used | cases |  | gungho_model.cpp, config.cpp |
 
@@ -752,21 +752,21 @@ which namelists leave out an option where they differ, or whose fallback changed
 
 | option | type | port | compared | note | read in |
 |---|---|---|---|---|---|
-| ancil_option | enumeration | ported now | reading | `idealised` is ported now; refuses `fixed`, `updating` and `start_dump` with `init_option` `analytic`, and `start_dump` with a start dump | gungho_model.cpp, atm_physics.cpp |
+| ancil_option | enumeration | ported now | reading | `idealised` is ported now; `start_dump` is ported now with a start dump; refuses it, `fixed` and `updating` with `init_option` `analytic` | gungho_model.cpp, atm_physics.cpp |
 | coarse_aerosol_ancil | logical | used | reading |  | ancil_fill.cpp, ancil.cpp |
 | coarse_orography_ancil | logical | used | cases |  | ancil_fill.cpp, ancil.cpp |
 | coarse_ozone_ancil | logical | used | reading |  | ancil_fill.cpp, ancil.cpp |
 | init_eos_height | integer | used | cases |  | gungho_model.cpp |
-| init_exner_method | enumeration | used | cases | refuses dump | gungho_model.cpp |
+| init_exner_method | enumeration | ported now | reading | `dump` is ported now | gungho_model.cpp |
 | init_option | enumeration | ported now | reading | `checkpoint_dump` is ported now; refuses `fe_start_dump` (the Fortran stops too) | gungho_model.cpp, atm_physics.cpp +1 |
 | init_sort_theta | logical | used | cases |  | gungho_model.cpp |
 | lbc_option | enumeration | used | cases |  | gungho_model.cpp, checkpoint.cpp +1 |
 | ls_option | enumeration | no effect |  | the linearisation state; the nonlinear model only reads it into a file list |  |
-| read_w2h_wind | logical | used | cases |  | gungho_model.cpp |
-| regrav_interp | logical | used | cases |  | gungho_model.cpp |
-| sea_ice_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); refuses `start_dump` | ancil_fill.cpp, ancil.cpp |
+| read_w2h_wind | logical | ported now | reading | was refused | gungho_model.cpp |
+| regrav_interp | logical | ported now | reading | was refused with a start dump; refused with LBCs from a file | gungho_model.cpp |
+| sea_ice_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); refuses `start_dump`, which needs the coupling to a sea ice model | ancil_fill.cpp, ancil.cpp |
 | snow_source | enumeration | ported now | reading | `surf` is ported now, with a checkpoint dump | ancil_fill.cpp, ancil.cpp |
-| sst_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); refuses `start_dump` | ancil_fill.cpp, ancil.cpp |
+| sst_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); `start_dump` is ported now with `ancil_option` `fixed` | ancil_fill.cpp, ancil.cpp |
 | zero_w2v_wind | logical | used | cases |  | gungho_model.cpp |
 
 ### &io
@@ -1274,7 +1274,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | option | type | port | compared | note | read in |
 |---|---|---|---|---|---|
 | n_orog_smooth | integer | refused now |  | > 0 with the ancillary orography (was not smoothed) | gungho_model.cpp |
-| orog_init_option | enumeration | used | reading | refuses start_dump | gungho_model.cpp |
+| orog_init_option | enumeration | ported now | reading | `start_dump` is ported now | gungho_model.cpp |
 | orography_order | integer | used | cases |  | gungho_model.cpp |
 | profile | enumeration | used | cases, no task |  | gungho_model.cpp |
 | w0_multigrid_mapping | logical | refused now |  | `.true.` for the ancillary orography with coarse nudging (was mapped through W3). Elsewhere it has nothing to act on: the ancillary orography is refused with a multigrid chain | gungho_model.cpp |
@@ -1372,7 +1372,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 |---|---|---|---|---|---|
 | generate_inner_halos | logical | used | cases |  | config.cpp |
 | inner_halo_tiles | logical | no effect |  | tiling and partition shape |  |
-| panel_decomposition | enumeration | used | cases | refuses any but auto, row | config.cpp |
+| panel_decomposition | enumeration | used | cases | `auto_nonuniform` is ported now; refuses the others | config.cpp |
 | panel_xproc | integer | no effect |  | tiling and partition shape |  |
 | panel_yproc | integer | no effect |  | tiling and partition shape |  |
 | partitioner | enumeration | used | cases |  | config.cpp |

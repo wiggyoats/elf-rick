@@ -725,6 +725,17 @@ RULES = ["required", "ignored", "aerosol_mesh", "sections", "iau", "limited_area
          "ancillaries", "physics_driver", "stochastic", "checkpoint", "io"]
 
 
+def kernel_stops():
+    """The stop statements of the physics kernels and their set-up, which no rule here covers, by library."""
+    n = collections.Counter()
+    root = os.path.join(HERE, "..", "..")
+    for top in ("jules", "casim", "socrates", "ukca", "lfric_apps/interfaces", "lfric_apps/science"):
+        for ext in ("cpp", "hpp"):
+            for p in glob.glob(os.path.join(root, top) + "/**/*." + ext, recursive=True):
+                n[top] += open(p, errors="replace").read().count("throw std::runtime_error")
+    return n
+
+
 def task_settings(source):
     text = open(os.path.join(source, "rose-stem/site/common/lfric_atm/tasks_lfric_atm.cylc")).read()
     out = {}
@@ -858,10 +869,11 @@ def main():
                 t, "; ".join(o) or "-", len(d), " (" + ", ".join(d) + ")" if d and a.task else "", "; ".join(f) or "-", ", ".join(u) or "-"))
     n = len(rows)
     count = lambda f: sum(1 for r in rows if f(r))  # noqa: E731
-    lines = ["%d tasks; %d statements of the model code can stop a run (%s)" % (n, sum(kinds.values()), ", ".join("%s %d" % k for k in sorted(kinds.items()))),
+    lines = ["%d tasks. %d statements of the model code can stop a run (%s)" % (n, sum(kinds.values()), ", ".join("%s %d" % k for k in sorted(kinds.items()))),
              "options stop %d, diagnostics %d, missing data %d; nothing found for %d" % (
                  count(lambda r: r[1]), count(lambda r: r[2]), count(lambda r: r[3]), count(lambda r: not (r[1] or r[2] or r[3]))),
-             "with write_diag off, options stop %d; data and options both free: %d" % (count(lambda r: r[1]), count(lambda r: not r[1] and not r[3]))]
+             "neither options nor missing data stop %d (they could run here, with write_diag off where a diagnostic is refused)" % count(lambda r: not r[1] and not r[3])]
+    lines.append("not covered: the stop statements of the physics kernels (%s)" % ", ".join("%s %d" % k for k in kernel_stops().items()))
     if a.cases:
         lines.append("compared: %d reference cases with results" % nref)
     if not a.markdown:
