@@ -7,12 +7,16 @@
 
 #include "support/fortran.hpp"
 #include "jules/modules/jules_surface_mod.hpp"
+#include "support/device_mirror_cache.hpp"
 #include "support/kcap.hpp"
 #include "science/physics_schemes/um/ex_flux_uv.hpp"
 #include "support/farray.hpp"
 #include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 #include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 #include "science/physics_schemes/um/modules/sci_face_selector_support_mod.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "science/physics_schemes/um/bl_du_device_gen.hpp"
+#endif
 
 namespace lfric::physics {
 
@@ -102,6 +106,65 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                 ndf_full = r.i4s("ndf_as3_" + rhokm), ndf_rdz = r.i4s("ndf_as4_" + rdz),
                 ndf_surf = r.i4s("ndf_as5_" + surf), ndf_curr = r.i4s("ndf_a6_" + curr),
                 ndf_w3_2d = r.i4s("ndf_a3_fe_sr_ew");
+#ifdef KOKKOS_ENABLE_CUDA
+  // On the device the cells run at the same time. The Fortran (and the host loop below) runs them one after the other,
+  // uncoloured, because the face selectors give every face to exactly one cell (sci_face_selector_support_mod: a face
+  // that a cell has taken is counted and the next cell leaves it out). So the result cannot depend on the order as long
+  // as that holds, and it is tested here on the maps of the call: the cells write tau at map_half + (0..bl_levels-1) and
+  // tau_land and tau_ssi at map_2d, and of these arrays they read only what they write.
+  if (devphys::bl2_enabled()) {
+    static devphys::DisjointMemo memo_3d, memo_2d;
+    const int32_t start = r.i4s("kcap_loop_start"), ncell = r.i4s("kcap_loop_stop") - start + 1;
+    const int bl_levels = nlsizes_namelist_mod::bl_levels;
+    const int32_t *map_half = r.i4("map_as1_" + tau), *map_2d = r.i4("map_as2_" + tau_land), *map_w3_2d = r.i4("map_a3_fe_sr_ew");
+    const int32_t *ew = r.i4("face_selector_ew_data"), *ns = r.i4("face_selector_ns_data");
+    std::vector<std::int64_t> w3d, w2d;
+    for (int32_t c = start - 1; c < start - 1 + ncell; ++c) {
+      const int32_t k = map_w3_2d[std::size_t(c) * ndf_w3_2d] - 1;
+      const int total = nfaces == 1 ? 1 : std::abs(ew[k]) + std::abs(ns[k]);
+      for (int j = 1; j <= total; ++j) {
+        const int df = std::min(face_from_face_selector(j, ew[k], ns[k]), nfaces);
+        w3d.insert(w3d.end(), {map_half[std::size_t(c) * ndf_half + df - 1], bl_levels});
+        w2d.insert(w2d.end(), {map_2d[std::size_t(c) * ndf_2d + df - 1], 1});
+      }
+    }
+    if (devphys::ranges_disjoint(w3d, memo_3d) && devphys::ranges_disjoint(w2d, memo_2d)) {
+      if (ncell < 1) return;
+      devphys::MirrorSet m(r, true);
+      bdev_du::BlExpDuCells f;
+      const std::size_t c0 = std::size_t(start - 1);
+      f.nfaces = nfaces;
+      f.tau = m(tau + "_data");
+      f.tau_land = m(tau_land + "_data");
+      f.tau_ssi = m((w2 ? std::string("tau_ssi_w2") : "tau" + c + "_ssi") + "_data");
+      f.rhokm = m(rhokm + "_data");
+      f.rdz = m(rdz + "_data");
+      f.u_physics = m(nm("u_physics", wx ? "u_in_w3" : "v_in_w3") + "_data");
+      f.surf_interp = m(surf + "_data");
+      f.ngstress = m(nm("ngstress_w2", "ngstress_bl") + "_data");
+      f.fd_tau = m(nm("fd_tau_w2", wx ? "fd_taux" : "fd_tauy") + "_data");
+      f.sea_current = m(nm("sea_current_w2_ptr", wx ? "sea_u_current_ptr" : "sea_v_current_ptr") + "_data");
+      f.face_selector_ew = m("face_selector_ew_data");
+      f.face_selector_ns = m("face_selector_ns_data");
+      const auto map = [&](const std::string& name, const int32_t ndf) {
+        const int32_t* p = m(name);
+        return p + c0 * std::size_t(ndf);
+      };
+      f.map_half = map("map_as1_" + tau, f.ndf_half = ndf_half);
+      f.map_2d = map("map_as2_" + tau_land, f.ndf_2d = ndf_2d);
+      f.map_full = map("map_as3_" + rhokm, f.ndf_full = ndf_full);
+      f.map_rdz = map("map_as4_" + rdz, f.ndf_rdz = ndf_rdz);
+      f.map_surf = map("map_as5_" + surf, f.ndf_surf = ndf_surf);
+      f.map_curr = map("map_a6_" + curr, f.ndf_curr = ndf_curr);
+      f.map_w3_2d = map("map_a3_fe_sr_ew", f.ndf_w3_2d = ndf_w3_2d);
+      bdev_du::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), true, bdev_du::Params{});
+      // (nine work arrays of bl_levels in the call tree; there is no refusal in it, so no option to test)
+      devphys::launch_columns(f, ncell, std::size_t(160) * bl_levels + 4096, true, 0, "bl_exp_du");
+      m.finish();
+      return;
+    }
+  }
+#endif
   for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
     bl_exp_du_code(r.i4s("nlayers_" + tau), nfaces, r.r8(tau + "_data"), r.r8(tau_land + "_data"),
                    r.r8((w2 ? std::string("tau_ssi_w2") : "tau" + c + "_ssi") + "_data"), r.r8(rhokm + "_data"), r.r8(rdz + "_data"),
@@ -121,5 +184,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("bl_exp_du", run);
+static const devphys::Bl2DeviceRegistrar bl_exp_du_device_registrar("bl_exp_du");  // LFRIC_BL2_DEVICE=1
 
 }  // namespace lfric::physics
