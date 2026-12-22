@@ -13,6 +13,7 @@
 #include "interfaces/physics_schemes_interface/ukca/modules/socrates_init_mod.hpp"
 #include "interfaces/physics_schemes_interface/ukca/modules/um_physics_init_mod.hpp"
 #include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"  // hand
 #include "ukca/modules/ukca_mode_setup.hpp"
 #include "interfaces/physics_schemes_interface/ukca/modules/planet_config_mod.hpp"
 #include "ukca/modules/ukca_radaer_precalc.hpp"
@@ -916,7 +917,10 @@ void radaer_code(int nlayers, double* theta_in_wth_p, double* exner_in_wth_p, do
     }
   } }
   if ((((((((((((((!(aod_ukca_ait_sol.p == nullptr))) || ((!(aaod_ukca_ait_sol.p == nullptr)))) || ((!(aod_ukca_acc_sol.p == nullptr)))) || ((!(aaod_ukca_acc_sol.p == nullptr)))) || ((!(aod_ukca_cor_sol.p == nullptr)))) || ((!(aaod_ukca_cor_sol.p == nullptr)))) || ((!(aod_ukca_ait_ins.p == nullptr)))) || ((!(aaod_ukca_ait_ins.p == nullptr)))) || ((!(aod_ukca_acc_ins.p == nullptr)))) || ((!(aaod_ukca_acc_ins.p == nullptr)))) || ((!(aod_ukca_cor_ins.p == nullptr)))) || ((!(aaod_ukca_cor_ins.p == nullptr))))) {
-    throw std::runtime_error("radaer_code: lines 1336-1347 not ported (not run in the BOMEX reference)");
+    // hand: lines 1336-1347, the mass thickness of the levels
+    d_mass_theta_levels(1, 1, 1) = (rho_in_wth(map_wth(2)) * ((dz_in_wth(map_wth(2)) + dz_in_wth(map_wth(1)))));
+    for (k = 2; k <= (nlayers - 1); ++k) d_mass_theta_levels(1, 1, k) = (rho_in_wth((map_wth(1) + k)) * dz_in_wth((map_wth(1) + k)));
+    d_mass_theta_levels(1, 1, nlayers) = ((p_zero * frpow(exner_in_w3(((map_w3(1) + nlayers) - 1)), ((1.0 / kappa)))) / planet_constants_mod::g);
   }
   ukca_radaer_lfric_interface(((row_length * rows)), nlayers, npd_exclude_lw, npd_exclude_sw, npd_ukca_aod_wavel, ncp_max_x_nmodes, n_radaer_mode, n_sw_band, n_lw_band, ptr(sw_n_band_exclude), ptr(lw_n_band_exclude), ptr(sw_index_exclude), ptr(lw_index_exclude), n_ukca_mode, n_ukca_cpnt, nd_prof_ssa, nd_layr_ssa, nd_band_ssa, l_exclude_lw, l_exclude_sw, ptr(ukca_dry_diam), ptr(ukca_wet_diam), ptr(ukca_comp_vol), ptr(ukca_modal_vol), ptr(ukca_modal_rho), ptr(ukca_modal_wtv), l_inverted, l_ukca_radaer_sustrat, i_ukca_radaer_prescribe_ssa, ptr(trindxrad), l_any_lit_points, ptr(ukca_radaer_presc_ssa), ptr(ukca_mix_ratio), ptr(ukca_modal_nbr), ptr(p_theta_levels), ptr(t_theta_levels), l_aod_ukca_ait_sol, l_aaod_ukca_ait_sol, l_aod_ukca_acc_sol, l_aaod_ukca_acc_sol, l_aod_ukca_cor_sol, l_aaod_ukca_cor_sol, l_aod_ukca_ait_ins, l_aaod_ukca_ait_ins, l_aod_ukca_acc_ins, l_aaod_ukca_acc_ins, l_aod_ukca_cor_ins, l_aaod_ukca_cor_ins, ptr(d_mass_theta_levels), ptr(ukca_mode_mix_ratio), ptr(aer_lw_absorption_radaer), ptr(aer_sw_absorption_radaer), ptr(aer_lw_scattering_radaer), ptr(aer_sw_scattering_radaer), ptr(aer_lw_asymmetry_radaer), ptr(aer_sw_asymmetry_radaer), ptr(aod_ukca_all_modes), ptr(aaod_ukca_all_modes));
   { const int _e137 = n_radaer_mode;
@@ -967,40 +971,40 @@ void radaer_code(int nlayers, double* theta_in_wth_p, double* exner_in_wth_p, do
     }
   } }
   if ((!(aod_ukca_ait_sol.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1533-1538 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_ait_sol(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_sol - 1));  // hand: lines 1533-1538
   }
   if ((!(aaod_ukca_ait_sol.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1542-1547 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_ait_sol(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_sol - 1));  // hand: lines 1542-1547
   }
   if ((!(aod_ukca_acc_sol.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1555-1560 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_acc_sol(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_sol - 1));  // hand: lines 1555-1560
   }
   if ((!(aaod_ukca_acc_sol.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1564-1569 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_acc_sol(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_sol - 1));  // hand: lines 1564-1569
   }
   if ((!(aod_ukca_cor_sol.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1577-1582 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_cor_sol(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_sol - 1));  // hand: lines 1577-1582
   }
   if ((!(aaod_ukca_cor_sol.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1586-1591 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_cor_sol(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_sol - 1));  // hand: lines 1586-1591
   }
   if ((!(aod_ukca_ait_ins.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1599-1604 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_ait_ins(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_insol - 1));  // hand: lines 1599-1604
   }
   if ((!(aaod_ukca_ait_ins.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1608-1613 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_ait_ins(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_insol - 1));  // hand: lines 1608-1613
   }
   if ((!(aod_ukca_acc_ins.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1621-1626 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_acc_ins(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_insol - 1));  // hand: lines 1621-1626
   }
   if ((!(aaod_ukca_acc_ins.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1630-1635 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_acc_ins(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_insol - 1));  // hand: lines 1630-1635
   }
   if ((!(aod_ukca_cor_ins.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1643-1648 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_cor_ins(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_insol - 1));  // hand: lines 1643-1648
   }
   if ((!(aaod_ukca_cor_ins.p == nullptr))) {
-    throw std::runtime_error("radaer_code: lines 1652-1657 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_cor_ins(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_insol - 1));  // hand: lines 1652-1657
   }
   ukca_modal_wtv = decltype(ukca_modal_wtv)();
   ukca_modal_vol = decltype(ukca_modal_vol)();

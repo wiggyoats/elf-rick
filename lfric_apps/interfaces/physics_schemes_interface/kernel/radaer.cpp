@@ -1,5 +1,8 @@
 // radaer_kernel_mod: RADAER's modal optical properties (kernel/radaer_kernel_mod.f90, translated by ukca/f2c into
 // physics/ukca/gen; the look-up tables and the mode set-up are ukca/radaer_init.cpp).
+#include <string>
+#include <vector>
+
 #include "support/kcap.hpp"
 #include "interfaces/socrates_interface/socrates_setup.hpp"
 #include "interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.hpp"
@@ -23,8 +26,14 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // um_sizes_init(1) holds here: the kernel works on single columns (row_length * rows = 1)
   nlsizes_namelist_mod::row_length = 1;
   nlsizes_namelist_mod::rows = 1;
-  // the optional diagnostics (aod, aaod) are absent
-  V1<double> none{nullptr, 1};
+  // the optional diagnostics (aod, aaod): an array of one value is the Fortran's empty field, a diagnostic that was not requested
+  std::vector<V1<double>> depth;
+  for (const char* m : {"ait_sol", "acc_sol", "cor_sol", "ait_ins", "acc_ins", "cor_ins"})
+    for (const char* q : {"aod_ukca_", "aaod_ukca_"}) {
+      const std::string name = std::string(q) + m + "_data";
+      const bool requested = r.has(name) && r.get(name).count() > 1;
+      depth.push_back(V1<double>{requested ? r.r8(name) : nullptr, 1});
+    }
   const int32_t ndf_wth = r.i4s("ndf_wtheta"), ndf_w3 = r.i4s("ndf_w3"), ndf_2d = r.i4s("ndf_ads1_trop_level"),
                 ndf_mode = r.i4s("ndf_a2_ar_mx_ro_ao"), ndf_rsw = r.i4s("ndf_a3_ar_sw_an_ao"),
                 ndf_rlw = r.i4s("ndf_a4_ar_lw_an_ao"), ndf_aod = r.i4s("ndf_a5_ad_ua_at_sl");
@@ -99,18 +108,18 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
         r.r8("aer_lw_absorption_aero_data"),
         r.r8("aer_lw_scattering_aero_data"),
         r.r8("aer_lw_asymmetry_aero_data"),
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
-        none,
+        depth[0],
+        depth[1],
+        depth[2],
+        depth[3],
+        depth[4],
+        depth[5],
+        depth[6],
+        depth[7],
+        depth[8],
+        depth[9],
+        depth[10],
+        depth[11],
         ndf_wth, r.i4s("undf_wtheta"), r.i4("map_wtheta") + c * ndf_wth,
         ndf_w3, r.i4s("undf_w3"), r.i4("map_w3") + c * ndf_w3,
         ndf_2d, r.i4s("undf_ads1_trop_level"), r.i4("map_ads1_trop_level") + c * ndf_2d,
