@@ -6828,3 +6828,67 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
+
+
+## 2026-12-22 - Radiation on the device, first stage: the k-term loop, lw and sw (branch device-radiation)
+
+**NOT BUILT, NOT TESTED.** The four changed or new .cpp files pass `g++ -fsyntax-only` with the CPU flags; nothing has been through nvcc,
+and no kernel has been run on anything. Opt-in: without `LFRIC_RAD_DEVICE` the host code runs as before.
+
+- **What the suite runs.** gal10 and aqua: McICA, combined ice and water cloud, `scatter_method_lw = hybrid`, k_eqv_scl gas overlap (runes'
+  default), two-stream (Elsasser lw, PIFM80 sw), `sp_{lw,sw}_ga9`. Segments whose `n_cloud_layer` is 0 run as `ip_cloud_clear`. ral4: `scaling` with
+  `maximum_random`, that is `mix_column` / `solver_mix_direct_hogan`, plus the `*_inc` kernels; not covered here.
+- **Call tree** (lines of the translated files, including the branches the suite does not take): `runes` and the `set_*` routines 6700;
+  `radiance_calc` 1130; the preparation of a band (`grey_opt_prop`, `opt_prop_*`, `scale_absorb`, Planck, look-ups) 3500;
+  `solve_band_k_eqv_scl` 706; everything below its k-term loop on this path 2560; `augment_*` 1860. The ral4 solver adds about 1500. The k-term loop's libm
+  use is `exp` and `sqrt` only.
+- **The second dimension** (from the spectral files and `mcica_data`): lw 9 bands, 81 major k-terms, 87 sub-columns: 168 solutions per
+  column and call. sw 6 bands, 41 k-terms, 51 sub-columns: 92 solutions. A band has 5 to 17 k-terms (lw).
+- **The split.** Everything up to the k-term loop and the sums after it stay in the host code, which has the derived types, strings and options;
+  the k-term loop goes to the device with flat arrays. All the segments of a call go through the bands together (their columns make one batch), because
+  the segments are grouped by cloud top and are far too small one by one. A launch per band and step:
+
+  | kernel | threads |
+  |---|---|
+  | MinorLayer, ClearLayer, CloudLayer (all the `exp`, the two-stream coefficients) | column x layer x (k-term or sub-column) |
+  | MinorColumn (fluxes of the minor gases, k-weighted sums) | column x gas |
+  | ClearSolve, CloudSolve | column x (k-term or sub-column) |
+  | GreyLayer, Combine | column x layer, column x level x k-term |
+
+  Every sum is taken in the host's order: over the k-terms of a gas inside one thread, over the gases and sub-columns inside one thread, and over the
+  k-terms and bands by the host's own `augment_radiance` from the stored fluxes of each k-term.
+- **Memory**, estimated for 70 layers in lw band 1 (17 k-terms, 17 sub-columns): per column about 70 KB of sub-column cloud (`c_sub`, 64 x 2 types),
+  20 KB of band inputs, 130 KB of work, 40 KB of fluxes. A batch of 2048 columns (`LFRIC_RAD_DEVICE_COLUMNS`) is about 0.5 GB on the device. The host holds the
+  state of all its segments at once, of the order of 0.2 MB per column.
+- **Files.** `socrates/socrates/rad_device_kernels.hpp` (the kernels, by hand), `rad_device.{hpp,cpp}` (checks, staging, launches),
+  `rad_device_fluxes.hpp`; `rad_device_gen.{hpp,cpp}` and `kernel/{lw,sw}_device_gen.hpp` from `tools/gen_rad_device.py`. The generated code is host code:
+  `runes` and `radiance_calc` cut into phases with their locals as members, and the end of `solve_band_k_eqv_scl`, statement for statement. `lw.cpp` and `sw.cpp` got
+  a dispatch block; the host path in them, and every other host routine, is unchanged.
+- **Fall-back.** `lw` and `sw` do not enter the path unless the cloud is off or McICA with ice/water representation. Inside it, `check_segment` and
+  `make_terms` test every option the kernels lack, by name; a segment or band refused there is solved by the host's `solve_band_k_eqv_scl`.
+  `LFRIC_RAD_DEVICE_REQUIRE=1` turns that into an error that names the option, so a test cannot pass by falling back.
+- **Checks in the generator** (after the other device branches' findings: nvcc only warns about a host function called from device code, and drops
+  what follows the call). It refuses any call in the kernels that is not known to run on the device, functions without `KOKKOS_INLINE_FUNCTION`, qualified names
+  that are not constants (they would need a device copy), writes to the options and tables, and a missing refusal for a listed option. The kernels have no trap.
+  Tried on seven deliberate mistakes: each was reported. The list of options (`REFUSED`) was made by reading the call tree, so it is only as complete as that reading.
+- **Kernels on the host.** They are ordinary Kokkos functors: a CPU build with `LFRIC_RAD_DEVICE=1`, or a CUDA build with `LFRIC_RAD_DEVICE=host`, runs
+  them on the host's threads. A difference there is in the rearrangement; one only on the GPU is in the device build or libm.
+- **Doubts.** (1) Speed is unknown: the preparation of the bands, the McICA generator and the sums stay on the CPU, and the fluxes of every k-term come back
+  each band. `LFRIC_RAD_DEVICE_TIMING=1` prints the parts; if the sums or the copy dominate, `augment_channel` is the next thing to move. (2) The segments
+  are 32 columns, not the host's size: the results should not depend on it, as they do not depend on the thread count. (3) The clean and the main
+  `radiance_calc` of a segment (`l_clean`) are interleaved by band; they share `atm`, `cld`, `aer` and `bound`, which I found nothing in the call tree to modify.
+  (4) `n_pathway` is taken to be 0 for `sp_sw_ga9` (no photolysis block in the file); otherwise `l_actinic` sends sw to the host.
+
+To verify, in this order (`--check` first: it needs no build):
+
+```
+python3 tools/gen_rad_device.py --check
+cmake --preset release && cmake --build --preset release -j8
+ctest -R 'rad_host|rad_device'                                   # CPU: host code, then the kernels on the host's threads
+ctest -R 'kcap_(lw|sw)'                                          # the host path is unchanged
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_REQUIRE=1 ctest -R 'regression_atm_glob_(aqua|gal10)$'
+# CUDA build (TESTING.md), through gpu_run.py; look for nvcc warnings 20011, 20014 in rad_device.cpp
+ctest -R 'rad_device_host'
+ctest -R 'rad_device$'
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
+```
