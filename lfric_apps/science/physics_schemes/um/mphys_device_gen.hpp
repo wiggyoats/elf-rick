@@ -4729,4 +4729,38 @@ KOKKOS_INLINE_FUNCTION void qsat_mix(float* qs, const float* t, const float* p, 
 
 }  // namespace lfric::physics::mdev
 
+namespace lfric::physics::mdev_host {
+
+// True when the options are ones the device copy runs: each line is the condition of refusals of the host code, which are
+// traps above. A call for which this is false goes to the host code, which refuses by name.
+[[maybe_unused]] static bool device_options_ok() {
+  using namespace mphys_inputs_mod;
+  if (!l_warm_new) return false;  // lsp_accretion: .not. l_warm_new not ported (and 2 more)
+  if (!mphys_constants_mod::l_inhomog) return false;  // lsp_accretion: .not. l_inhomog not ported (and 1 more)
+  if (!l_fsd_generator) return false;  // lsp_accretion: .not. l_fsd_generator not ported (and 3 more)
+  if (l_auto_debias) return false;  // lsp_autoc: l_auto_debias not ported
+  if (free_tracers_inputs_mod::l_wtrac) return false;  // lsp_capture: l_wtrac not ported (and 7 more)
+  if (!l_mcr_qrain) return false;  // lsp_capture: .not. l_mcr_qrain not ported (and 6 more)
+  if (!l_psd) return false;  // lsp_capture: .not. l_psd not ported (and 1 more)
+  if (mphys_bypass_mod::l_crystals) return false;  // lsp_fall_ice: l_crystals not ported (and 2 more)
+  if (l_mcr_qcf2) return false;  // lsp_fall_ice: l_mcr_qcf2 not ported (and 5 more)
+  if (!l_psd || !l_diff_icevt) return false;  // lsp_fall_ice: not generic PSD not ported (and 1 more)
+  if (cloud_inputs_mod::falliceshear_method != cloud_inputs_mod::original_but_wrong && cloud_inputs_mod::falliceshear_method != cloud_inputs_mod::real_shear) return false;  // lsp_fall_ice: falliceshear_method not ported
+  if (l_mcr_qgraup && graupel_option != gr_srcols) return false;  // lsp_ice: graupel_option /= gr_srcols not ported
+  if (sediment_loc != all_sed_start) return false;  // lsp_ice: sediment_loc /= all_sed_start not ported
+  if (!l_shape_rime) return false;  // lsp_ice: .not. l_shape_rime not ported
+  if (mphys_bypass_mod::l_ref_diag) return false;  // lsp_ice: l_ref_diag not ported
+  if (!science_fixes_mod::l_fix_mcr_frac_ice) return false;  // lsp_ice: .not. l_fix_mcr_frac_ice not ported
+  if (!gen_phys_inputs_mod::l_mr_physics) return false;  // lsp_ice: .not. l_mr_physics not ported (and 1 more)
+  if (l_het_freezing_rain) return false;  // lsp_nucleation: l_het_freezing_rain not ported
+  if (science_fixes_mod::i_fix_mphys_drop_settle != science_fixes_mod::second_fix) return false;  // lsp_settle: i_fix_mphys_drop_settle /= second_fix not ported
+  if (l_droplet_tpr) return false;  // lsp_taper_ndrop: l_droplet_tpr not ported
+  if (l_autoconv_murk) return false;  // lsp_taper_ndrop: l_autoconv_murk not ported
+  if (l_mcr_arcl) return false;  // lsp_taper_ndrop: l_mcr_arcl not ported
+  if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off) return false;  // mphys: i_cld_off not ported
+  return true;
+}
+
+}  // namespace lfric::physics::mdev_host
+
 #endif  // KOKKOS_ENABLE_CUDA

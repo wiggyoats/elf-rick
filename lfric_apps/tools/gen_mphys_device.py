@@ -14,8 +14,9 @@ lfric::physics::mdev, with the changes a CUDA thread needs and nothing else:
     over the levels lvec (an arena interleaved between the threads of a warp), and the pointers to the latter lptr. The structs
     LsPpnArgs and LsPpncArgs get device versions with those pointer types (LEVEL and point fields: POINT_FIELDS);
   * the work arrays mphys_code fills with signalling NaNs (to catch a read before a write on the host) are left unset;
-  * `throw std::runtime_error(...)` becomes LFRIC_MDEV_FAIL() (traps; the host checks every unsupported option before
-    it launches, so none is reachable);
+  * `throw std::runtime_error(...)` becomes LFRIC_MDEV_FAIL() (traps). REFUSALS below has the condition the host tests for each
+    one before it launches (device_options_ok, generated with the code); the script stops, with --check too, when a refusal has
+    none (tools/device_traps.py);
   * std::exp / log / sin / acos become lfric::dlibm (glibc's algorithms ported to the device);
   * the module variables (`mphys_inputs_mod::l_mcr_qgraup`, `using namespace lsprec_mod`) resolve to a replica namespace
     lfric::physics::mdev::<module>: constants are the host's constexprs, run-time variables are __constant__ copies that
@@ -31,6 +32,8 @@ import os
 import re
 import sys
 
+from device_traps import SAME, RunDevice, Traps, Unreachable
+
 UM = "science/physics_schemes/um"
 KERNEL = "interfaces/physics_schemes_interface/kernel"
 OUT = UM + "/mphys_device_gen.hpp"
@@ -45,6 +48,79 @@ FILES = [UM + "/" + f for f in [
 
 # replica namespaces: module name -> header (relative to lfric_apps or lfric_core)
 MODULE_DIRS = [UM + "/modules", UM, "../lfric_core/support"]
+
+WTRAC = "free_tracers_inputs_mod::l_wtrac"
+QRAIN = "!l_mcr_qrain"
+# the refusals of the host code: message -> (condition in the code, what tests it before a launch); see device_traps.py. The names not
+# qualified are of mphys_inputs_mod.
+REFUSALS = {
+    "lsp_accretion: .not. l_warm_new not ported": ("!l_warm_new", SAME),
+    "lsp_accretion: .not. l_inhomog not ported": ("!mphys_constants_mod::l_inhomog", SAME),
+    "lsp_accretion: .not. l_fsd_generator not ported": ("!l_fsd_generator", SAME),
+    "lsp_autoc: .not. l_warm_new not ported": ("!l_warm_new", SAME),
+    "lsp_autoc: .not. l_inhomog not ported": ("!mphys_constants_mod::l_inhomog", SAME),
+    "lsp_autoc: l_auto_debias not ported": ("l_auto_debias", SAME),
+    "lsp_autoc: .not. l_fsd_generator not ported": ("!l_fsd_generator", SAME),
+    "lsp_capture: l_wtrac not ported": (WTRAC, SAME),
+    "lsp_capture: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "lsp_capture: .not. l_psd not ported": ("!l_psd", SAME),
+    "lsp_deposition: l_wtrac not ported": (WTRAC, SAME),
+    "lsp_deposition: .not. l_psd not ported": ("else", "!l_psd"),
+    "lsp_evap: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "lsp_evap_snow: l_wtrac not ported": (WTRAC, SAME),
+    "lsp_fall_ice: l_crystals not ported": ("mphys_bypass_mod::l_crystals", SAME),
+    "lsp_fall_ice: l_mcr_qcf2 not ported": ("l_mcr_qcf2", SAME),
+    "lsp_fall_ice: not generic PSD not ported": ("!l_psd || !l_diff_icevt", SAME),
+    "lsp_fall_ice: falliceshear_method not ported":
+        ("else", "cloud_inputs_mod::falliceshear_method != cloud_inputs_mod::original_but_wrong && "
+                 "cloud_inputs_mod::falliceshear_method != cloud_inputs_mod::real_shear"),
+    "lsp_fall_rain: .not. l_warm_new not ported": ("!l_warm_new", SAME),
+    "lsp_ice: l_crystals not ported": ("l_crystals", "mphys_bypass_mod::l_crystals"),
+    "lsp_ice: l_mcr_qcf2 not ported": ("l_mcr_qcf2", SAME),
+    "lsp_ice: graupel_option /= gr_srcols not ported": ("l_mcr_qgraup && graupel_option != gr_srcols", SAME),
+    "lsp_ice: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "lsp_ice: sediment_loc /= all_sed_start not ported": ("sediment_loc != all_sed_start", SAME),
+    "lsp_ice: .not. l_shape_rime not ported": ("!l_shape_rime", SAME),
+    "lsp_ice: l_ref_diag not ported": ("mphys_bypass_mod::l_ref_diag", SAME),
+    "lsp_ice: .not. l_fix_mcr_frac_ice not ported": ("!science_fixes_mod::l_fix_mcr_frac_ice", SAME),
+    "lsp_ice: .not. l_mr_physics not ported": ("!gen_phys_inputs_mod::l_mr_physics", SAME),
+    "lsp_init: l_crystals not ported": ("mphys_bypass_mod::l_crystals", SAME),
+    "lsp_init: l_mcr_qcf2 not ported": ("l_mcr_qcf2", SAME),
+    "lsp_init: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "lsp_init: .not. l_mr_physics not ported": ("!gen_phys_inputs_mod::l_mr_physics", SAME),
+    "lsp_init: .not. (l_diff_icevt .and. l_psd) not ported": ("!(l_diff_icevt && l_psd)", "!l_psd || !l_diff_icevt"),
+    "lsp_melting: l_wtrac not ported": (WTRAC, SAME),
+    "lsp_nucleation: l_het_freezing_rain not ported": ("l_het_freezing_rain", SAME),
+    "lsp_riming: l_wtrac not ported": (WTRAC, SAME),
+    "lsp_settle: i_fix_mphys_drop_settle /= second_fix not ported":
+        ("science_fixes_mod::i_fix_mphys_drop_settle != science_fixes_mod::second_fix", SAME),
+    "lsp_taper_ndrop: l_droplet_tpr not ported": ("l_droplet_tpr", SAME),
+    "lsp_taper_ndrop: l_autoconv_murk not ported": ("l_autoconv_murk", SAME),
+    "lsp_taper_ndrop: l_mcr_arcl not ported": ("l_mcr_arcl", SAME),
+    "lsp_taper_ndrop: fixed droplet numbers not ported":
+        ("!(l_use_sulphate_autoconv || l_ukca_aie2 || l_glomap_clim_aie2)", Unreachable("l_ukca_aie2 is constexpr true there")),
+    "lsp_tidy: l_mcr_qcf2 not ported": ("l_mcr_qcf2", SAME),
+    "lsp_tidy: l_wtrac not ported": (WTRAC, SAME),
+    "ls_ppn: l_wtrac not ported": (WTRAC, SAME),
+    "ls_ppn: l_mcr_qcf2 not ported": ("l_mcr_qcf2", SAME),
+    "ls_ppn: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "ls_ppn: rainfrac(i_jul,j_jul) outside the array": ("j_jul != 1", Unreachable("one column: land_index is 1 and ni is 1")),
+    "ls_ppnc: l_wtrac not ported": (WTRAC, SAME),
+    "ls_ppnc: l_mcr_qcf2 not ported": ("l_mcr_qcf2", SAME),
+    "ls_ppnc: .not. l_fsd_generator not ported": ("!l_fsd_generator", SAME),
+    "ls_ppnc: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "mphys: diagnostic output fields not ported:":
+        ("superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km",
+         RunDevice("""  for (const char* d : {"superc_liq_data", "superc_rain_data", "sfwater_data", "sfrain_data", "sfsnow_data",
+                        "refl_tot_data", "refl_1km_data"})
+    if (r.get(d).count() > 1) return false;""")),
+    "mphys: murk_prognostic without a murk field":
+        ("murk_inputs_mod::l_murk_advect && murk == nullptr",
+         RunDevice("""if (murk_inputs_mod::l_murk_advect && r.get("murk_data").count() <= 1) return false;""")),
+    "mphys: .not. l_mcr_qrain not ported": (QRAIN, SAME),
+    "mphys: .not. cld_fsd_hill not ported": ("!l_fsd_generator", SAME),
+    "mphys: i_cld_off not ported": ("cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off", SAME),
+}
 
 
 def skip_ws_comments(t, i):
@@ -534,6 +610,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     apps = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(__file__), ".."))
     parts = []  # (sig, body)
+    traps = Traps(REFUSALS)
     decls = []
     for rel in FILES:
         text = open(os.path.join(apps, rel)).read()
@@ -552,6 +629,7 @@ def main():
             bstart = text.index("{", pend)
             bend = scan(text, bstart, "{", "}")
             text = text[start:bend]
+        traps.collect(rel, text)
         text = strip_namespaces(text)
         text = generic(text, rel)
         for kind, item in split_toplevel(text):
@@ -568,6 +646,7 @@ def main():
                     parts.append((rel, None, other))
                 else:
                     raise SystemExit("unhandled top-level item in %s: %r" % (rel, other[:100]))
+    traps.finish(open(os.path.join(apps, KERNEL + "/mphys.cpp")).read())
     # the PpncWork struct of ls_ppnc.cpp is global (outside the namespace): provide the device version
     work_struct = None
     src = open(os.path.join(apps, UM + "/ls_ppnc.cpp")).read()
@@ -666,7 +745,9 @@ KOKKOS_INLINE_FUNCTION void qsat_mix(float* qs, const float* t, const float* p, 
   qsat_mix_real32(qs, t, p, npnts, qsat_data_real32_mod::es);
 }
 """)
-    out.append("\n}  // namespace lfric::physics::mdev\n\n#endif  // KOKKOS_ENABLE_CUDA\n")
+    out.append("\n}  // namespace lfric::physics::mdev\n\nnamespace lfric::physics::mdev_host {\n")
+    out.append(traps.emit("device_options_ok", ["mphys_inputs_mod"]))
+    out.append("}  // namespace lfric::physics::mdev_host\n\n#endif  // KOKKOS_ENABLE_CUDA\n")
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
     dest = os.path.join(apps, OUT)

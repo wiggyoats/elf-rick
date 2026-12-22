@@ -6869,8 +6869,11 @@ calls; the `<<<>>>` launches removed). nvcc has not seen any of it, nothing has 
   be split without storing `lsp_ice`'s state between kernels. Worth another look only if the timing shows spills dominate.
 - **Doubts.** nvcc may warn or refuse where a `__constant__` replica is passed by reference to `ConstantCache::update` (host code; the
   CUDA header's own template does the same). Forced inlining may raise compile time and memory. Double precision is slow on a GeForce
-  (the ported `powf`, `expf` use it), so the device may still lose on a C12 grid. An unsupported option traps on the device where the host
-  throws a message.
+  (the ported `powf`, `expf` use it), so the device may still lose on a C12 grid. Refused options: next item.
+- **Refusals.** Each `throw` in the copied code is a trap on the device. `tools/device_traps.py` (new) makes the generator pair each one
+  with a host-side condition (`REFUSALS` in `gen_mphys_device.py`) and write `mdev_host::device_options_ok()`, which `run_device` tests:
+  a refused option goes to the host code, which refuses by name. The generator, also with `--check`, stops when a refusal has no
+  entry, its condition in the code differs from the entry's, or an entry has no refusal left.
 
 To verify (from `lfric_apps`, CUDA environment and configure line as in TESTING.md):
 
