@@ -79,7 +79,7 @@ class ColumnPool {
   std::size_t size_ = 0;
 };
 
-// The bodies launched: Body(cell, scratch) is the kernel on one column with its slice.
+// The bodies launched: body.run(cell, scratch) is the kernel on one column with its slice.
 template <class Body>
 struct ScratchCells {
   Body body;
@@ -87,7 +87,7 @@ struct ScratchCells {
   std::size_t slice;
   int first;
   KOKKOS_FUNCTION void operator()(const int cell) const {
-    body(cell, ColumnScratch{base + static_cast<std::size_t>(cell - first) * slice, slice, 0});
+    body.run(cell, ColumnScratch{base + static_cast<std::size_t>(cell - first) * slice, slice, 0});
   }
 };
 template <class Body, class Cells>
@@ -100,7 +100,7 @@ struct ScratchColourCells {
   int first;
   KOKKOS_FUNCTION void operator()(const int i) const {
     const int cell = cells(i);
-    if (cell < ncells) body(cell, ColumnScratch{base + static_cast<std::size_t>(i - first) * slice, slice, 0});
+    if (cell < ncells) body.run(cell, ColumnScratch{base + static_cast<std::size_t>(i - first) * slice, slice, 0});
   }
 };
 

@@ -1751,9 +1751,9 @@ struct CellBody<K, P, B, X, std::index_sequence<I...>> {
     if constexpr (uses_column_scratch<K>()) {
       KOKKOS_IF_ON_HOST((scratch = host_column_scratch(K::column_scratch_bytes(column_levels_of(nlayers)));))
     }
-    (*this)(cell, scratch);
+    run(cell, scratch);
   }
-  KOKKOS_FUNCTION void operator()(const int cell, const ColumnScratch& scratch) const {
+  KOKKOS_FUNCTION void run(const int cell, const ColumnScratch& scratch) const {
     call_column(k, Column{cell, nlayers, scratch}, pack, basis, extras, std::index_sequence<I...>{},
                 std::make_index_sequence<n_basis_args<K>()>{}, std::make_index_sequence<n_extras<K>()>{});
   }
