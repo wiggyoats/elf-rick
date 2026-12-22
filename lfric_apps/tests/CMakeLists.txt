@@ -722,6 +722,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       message(STATUS "No Fortran reference in ${case_dir}: skipping regression_${case_name}")
       continue()
     endif()
+    if(case_ranks GREATER 10 AND (Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES))
+      message(STATUS "regression_${case_name}: ${case_ranks} processes do not fit on one GPU, a test of the host build only")
+      continue()
+    endif()
     # References made with the 64-bit-solver Fortran (a file rsolver64 in the
     # directory) are compared only by a port built the same way, and the
     # others only by the default 32-bit build.
