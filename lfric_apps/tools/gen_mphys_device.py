@@ -25,6 +25,9 @@ lfric::physics::mdev, with the changes a CUDA thread needs and nothing else:
   * ls_ppnc runs its single "segment" of one point inline (no threads, no thread_local scratch);
   * a function with one call site is forced inline, so that its caller's pvecs need no address.
 
+The script also stops when the device code calls anything not known to run on the device (nvcc only warns, and drops the code after
+the call), writes a module variable, or names one that has no replica (tools/device_checks.py).
+
 usage: gen_mphys_device.py [<lfric_apps>]   (writes science/physics_schemes/um/mphys_device_gen.hpp)
        gen_mphys_device.py --check          (fails when the committed file differs)
 """
@@ -32,6 +35,7 @@ import os
 import re
 import sys
 
+from device_checks import check_bodies, stop_on, undefined_modules
 from device_traps import SAME, RunDevice, Traps, Unreachable
 
 UM = "science/physics_schemes/um"
@@ -542,6 +546,11 @@ def storage(t):
     return t
 
 
+# host + device functions the generated code may call besides its own
+HELPERS = set("""qsat_mix qsat_wat_mix fipow frpow fsign fmax2 fmin2 LFRIC_MDEV_FAIL PpncWork lfric::dlibm::exp lfric::dlibm::log lfric::dlibm::pow
+lfric::dlibm::sin lfric::dlibm::acos""".split())
+ARRAY_TYPES = [r"pvec<\w+, \d>", r"lvec<\w+>", r"lptr<(?:const )?\w+>"]
+
 # the fields of the argument structs that hold one value per point (every other double* field runs over the levels)
 POINT_FIELDS = {
     "LsPpnArgs": {"cos_theta_latitude", "lsrain", "lssnow", "lsgraup_mean", "ls_rainfrac", "hmteff", "zb"},
@@ -681,6 +690,7 @@ def main():
 
     replica = []
     uploads = []
+    constants = set()
     for mod in sorted(mods):
         path = find_module(mod, apps)
         if path is None:
@@ -689,6 +699,7 @@ def main():
         want = allv if "*" in mods[mod] else {k: allv[k] for k in mods[mod] if k in allv}
         missing = [k for k in mods[mod] if k != "*" and k not in allv]
         # names that are not variables (functions, types) are left to normal lookup: they fail to compile if used
+        constants |= {(mod, k) for k in want if want[k]}
         lines = ["namespace %s {" % mod]
         for nm in sorted(want):
             if want[nm]:
@@ -701,6 +712,9 @@ def main():
         replica.append("\n".join(lines))
         if missing:
             replica.append("// not variables of %s: %s" % (mod, ", ".join(sorted(missing))))
+
+    stop_on(check_bodies(parts, set(uploads), HELPERS, {"assign", "data"}, ARRAY_TYPES) +
+            undefined_modules(parts, set(uploads), constants), "gen_mphys_device.py")
 
     out = [PRELUDE]
     out.append("// ---- replica of the module variables the device code reads\n")
