@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "infrastructure/field.hpp"
@@ -101,6 +102,22 @@ class Store {
 
  private:
   std::map<std::string, Fld> f_;
+
+  // The cells' dofmaps as the kernels get them (1-based, cell after cell), kept from the first call that needs each one.
+  // A map is a function of the field's function space, its dofs per cell, its values per dof and the number of cells, and
+  // of nothing else (fortran_map in atm_fields.cpp); those are the key. A FunctionSpace never changes its dofmap once it
+  // is constructed (its set-up functions are private and only the constructor calls them), and an entry holds the space, so
+  // its address, which is in the key, cannot come to belong to another one. A second mesh has its own spaces, and here
+  // its own Store too. The entries live as long as the fields, which hold the same spaces.
+  struct CellMap {
+    std::shared_ptr<const lfric::FunctionSpace> fs;
+    std::vector<std::int32_t> map;
+    int stencil_size = 1;  // the cells of a cell's stencil in the map (the depth-1 region stencil)
+  };
+  using CellMapKey = std::tuple<const lfric::FunctionSpace*, int, int, int, bool>;  // space, ndf, ndata, ncells, stencil
+  std::map<CellMapKey, CellMap> cell_maps_;
+  const CellMap& cell_map(const Fld& f);
+  const CellMap& stencil_map(const Fld& f);
 };
 
 double real_unset();
