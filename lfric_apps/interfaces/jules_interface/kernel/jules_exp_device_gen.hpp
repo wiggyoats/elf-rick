@@ -2869,13 +2869,13 @@ KOKKOS_INLINE_FUNCTION bool jules_land_sf_explicit_land(
   A2<double> qstar_surft(1, land_pts, 1, nsurft), qs1_elev(1, land_pts, 1, nsurft);
   if (gen_phys_inputs_mod::l_mr_physics) {
     for (int n = 1; n <= nsurft; ++n) {
-      qsat_mix(qstar_surft.at(1, n), L.tstar_surft.at(1, n), pstar_land.v.data(), land_pts);
-      qsat_mix(qs1_elev.at(1, n), t_elev.at(1, n), pstar_land.v.data(), land_pts);
+      qsat_mix(qstar_surft.at(1, n), L.tstar_surft.at(1, n), pstar_land.data(), land_pts);
+      qsat_mix(qs1_elev.at(1, n), t_elev.at(1, n), pstar_land.data(), land_pts);
     }
   } else {
     for (int n = 1; n <= nsurft; ++n) {
-      qsat(qstar_surft.at(1, n), L.tstar_surft.at(1, n), pstar_land.v.data(), land_pts);
-      qsat(qs1_elev.at(1, n), t_elev.at(1, n), pstar_land.v.data(), land_pts);
+      qsat(qstar_surft.at(1, n), L.tstar_surft.at(1, n), pstar_land.data(), land_pts);
+      qsat(qs1_elev.at(1, n), t_elev.at(1, n), pstar_land.data(), land_pts);
     }
   }
   for (int n = 1; n <= nsurft; ++n)
@@ -3132,7 +3132,7 @@ KOKKOS_INLINE_FUNCTION V1<double> lev1(V3<double> a, int k) { return {a.p + std:
 
 KOKKOS_INLINE_FUNCTION V1<double> as1(V2<double> a) { return {a.p, 1}; }
 
-KOKKOS_INLINE_FUNCTION V1<double> as1(A2<double>& a) { return {a.v.data(), 1}; }
+KOKKOS_INLINE_FUNCTION V1<double> as1(A2<double>& a) { return {a.data(), 1}; }
 
 KOKKOS_INLINE_FUNCTION V1<int> ssi_col(V2<int> a, int n) { return {a.p + std::size_t(n - a.lo2) * a.n1, 1}; }
 
@@ -3346,9 +3346,9 @@ KOKKOS_INLINE_FUNCTION void jules_ssi_sf_explicit(int nice, int nice_use, V2<dou
 
   // saturation humidities
   if (l_mr_physics) {
-    qsat_mix(qs1.v.data(), tl_1.at(1, 1), pstar.at(1, 1), npts);
-    qsat_mix(qstar_sea.v.data(), tstar_sea.at(1, 1), pstar.at(1, 1), npts);
-    qsat_mix(qstar_ice.v.data(), tstar_sice.v.data(), pstar.at(1, 1), npts);
+    qsat_mix(qs1.data(), tl_1.at(1, 1), pstar.at(1, 1), npts);
+    qsat_mix(qstar_sea.data(), tstar_sea.at(1, 1), pstar.at(1, 1), npts);
+    qsat_mix(qstar_ice.data(), tstar_sice.data(), pstar.at(1, 1), npts);
     for (int n = 1; n <= nice_use; ++n)
       qsat_mix(qstar_ice_cat.at(1, 1, n), tstar_sice_cat.at(1, 1, n), pstar.at(1, 1), npts);
   } else {
@@ -4305,8 +4305,8 @@ KOKKOS_INLINE_FUNCTION void physiol(int land_pts, V1<int> land_index, int sm_lev
                                 slab(albudif.view(), n), albobs_scaling_surft.at(1, soil, 1), albobs_scaling_surft.at(1, soil, 2));
       }
       albpft(l_getprofile, land_pts, ilayers, albpft_call, surft_pts.at(1), surft_index.at(1, 1), cosz_gb.at(1), lai_pft.at(1, 1),
-             albudir.v.data(), albudif.v.data(), alb_type_dummy.v.data(), fapar_dir.v.data(), fapar_dif.v.data(),
-             fapar_dir2dif.v.data(), fapar_dif2dif.v.data(), fapar_dir2dir.v.data(), fsun.v.data(),
+             albudir.data(), albudif.data(), alb_type_dummy.data(), fapar_dir.data(), fapar_dif.data(),
+             fapar_dir2dif.data(), fapar_dif2dif.data(), fapar_dir2dir.data(), fsun.data(),
              albobs_scaling_surft.at(1, 1, 1));
     } else {
       for (int n = 1; n <= npft; ++n) {

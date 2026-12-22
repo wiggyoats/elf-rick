@@ -6926,3 +6926,27 @@ To verify (from `lfric_apps`, after the libm and mphys steps of the entry before
   the `kcap_jules_exp*` tests if the build has them, `regression_atm_glob_aqua`, `regression_atm_glob_gal10`
 - the same with the `_TIMING=1` switches, against `LFRIC_PHYS_TIMING=1` on the host
 - the GPU gate with the switches on, and the CPU suite (host builds change only in includes)
+
+### Later the same day: NaNs and stack of `jules_exp` on the device. NOT BUILT, NOT TESTED
+
+- **How NaNs are compared.** By their bits, everywhere: `kcap_main.cpp` uses `memcmp` per element, `compare_nc_bits` compares bytes,
+  `compare.py` compares the checksum's hexadecimal pattern and the log lines as text. So a NaN with another payload or sign is a failure.
+- **Doubt (1) above is settled by reading: no output of `jules_exp` holds a computed NaN, so nothing had to change.** Each array filled with
+  the signalling NaN and copied to a field is set first at every point copied:
+  - land tiles, all land points: `alpha1`, `resfs`, `chr1p5m`, `z0m`, `ftl`, `fqw` are zeroed in `jules_land_sf_explicit_land`; `gc_surft`,
+    `canhc_surft`, `wt_ext_type`, `resp_s_soilt` and `smc_soilt` in `physiol`; `hcons_soilt` is set in `heat_con`; `fracaero_*` and `z0h`
+    start at 0. `ashtf_prime`, `dtstar`, `rhokh` and `wt_ext` are copied only for the tiles present, where `sf_flux` and `physiol` set them;
+  - sea and ice, all points: `fcdch` zeroes `recip_l_mo`; `alpha1_sea`, `alpha1_sice`, `rhokh_1_sice_ncats`, `rhokm_ssi`, `z0h_sea` and
+    `chr1p5m_*` start at 0 or are set; `ashtf_prime_*` and `dtstar_*` are copied only at sea or ice points. `rhokh_sea` is set only with several ice
+    categories, which is also the only case where it is copied.
+
+  Arithmetic on unset values does happen (`v_layer` at absent soil layers, `fsmc` off the tile points) but stays in local arrays. Points the
+  kernel does not write go to the device and back as bytes. What remains is an invalid operation (0/0) at a point in use, which would
+  be a NaN in the Fortran too. The fill is kept: it costs little and keeps the host's bits if a path was missed.
+- **Stack (doubt 2).** There are no large automatic arrays: long arrays were in the arena already, and what fills the stack is array headers
+  and views passed by value. The array headers no longer repeat the element count and the views have 16-bit bounds (`farray_column.hpp`): `A2` 24
+  to 16 bytes, `A3` 32 to 24, `V2` 32 to 16, `V3` 40 to 24. Counted from the generated text, with nothing inlined or kept in registers,
+  the deepest chain (`jules_exp_column` to `leaf`) goes from 13.6 to 8.9 kB. The real figure is nvcc's (`-Xcuda "-v"` or
+  `cudaFuncGetAttributes`). If it is still too much, the next step is to pass views by reference in `physiol`.
+
+To verify: the list of the entry above, and `compare.py`/`kcap` results on a case with land and land ice (glob-gal10) for the first point.
