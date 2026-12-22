@@ -338,7 +338,7 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
@@ -523,7 +523,7 @@ PY
       echo "glob-$b with the suite's $sf diagnostics that the port writes, in lfric_fields.nc (4ts averages): see make_glob_cases.sh. Reference: run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 1" >> "$d/case_info.txt"
       echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
 lfric_fields.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
-    gal10-dump-ancil-aero-out|gal10-dump-ancil-clim-aero-out|gal10-dump-ancil-caero-aero-out|gal10-dump-ancil-caero-nodust-aero-out)
+    gal10-dump-ancil-aero-out|gal10-dump-ancil-clim-aero-out|gal10-dump-ancil-caero-aero-out|gal10-dump-ancil-caero-nodust-aero-out|gal10-dump-ancil-nodust-aero-out)
                        # the GLOMAP and RADAER diagnostics in a lfric_aero file, on glob-gal10-dump-ancil (dust_and_clim: glomap_aerosol_alg and, a second time in
                        # the step, aerosol_ukca_alg), -clim (ukca; with the nucleation mode) and -caero, -caero-nodust (the aerosol mesh; make those cases first).
                        # 4ts averages of 1ts values (XIOS keeps the first send of a field in a step): every aerosol__ field the two algorithms write that the configuration has, the
@@ -642,7 +642,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
         *-mpi6) echo "glob-gal10 with checkpoint/restart (step $st) on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6" > "$d/case_info.txt" ;;
         *)      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
       esac ;;
-    gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3|gal10-dump-ancil-ckpt-w2|gal10-dump-ancil-ckpt-w3|gal10-dump-ancil-ckpt-r2|gal10-dump-ancil-ckpt-r3|gal10-dump-ancil-murk-upd-ckpt-w2|gal10-dump-ancil-murk-upd-ckpt-w3|gal10-dump-ancil-murk-upd-ckpt-r2|gal10-dump-ancil-murk-upd-ckpt-r3|gal10-casim-ukca-ckpt-w2|gal10-casim-ukca-ckpt-w3|gal10-casim-ukca-ckpt-r2|gal10-casim-ukca-ckpt-r3|gal10-dump-strattrop-ckpt-w4|gal10-dump-strattrop-ckpt-w5|gal10-dump-strattrop-ckpt-r4|gal10-dump-strattrop-ckpt-r5|gal10-dump-strattrop-ckpt-w6|gal10-clim-cosp-ckpt-w2|gal10-clim-cosp-ckpt-w3|gal10-clim-cosp-ckpt-r2|gal10-clim-cosp-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
+    gal10-dump-ancil-nodust-ckpt-w2|gal10-dump-ancil-nodust-ckpt-w3|gal10-dump-ancil-nodust-ckpt-r2|gal10-dump-ancil-nodust-ckpt-r3|gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3|gal10-dump-ancil-ckpt-w2|gal10-dump-ancil-ckpt-w3|gal10-dump-ancil-ckpt-r2|gal10-dump-ancil-ckpt-r3|gal10-dump-ancil-murk-upd-ckpt-w2|gal10-dump-ancil-murk-upd-ckpt-w3|gal10-dump-ancil-murk-upd-ckpt-r2|gal10-dump-ancil-murk-upd-ckpt-r3|gal10-casim-ukca-ckpt-w2|gal10-casim-ukca-ckpt-w3|gal10-casim-ukca-ckpt-r2|gal10-casim-ukca-ckpt-r3|gal10-dump-strattrop-ckpt-w4|gal10-dump-strattrop-ckpt-w5|gal10-dump-strattrop-ckpt-r4|gal10-dump-strattrop-ckpt-r5|gal10-dump-strattrop-ckpt-w6|gal10-clim-cosp-ckpt-w2|gal10-clim-cosp-ckpt-w3|gal10-clim-cosp-ckpt-r2|gal10-clim-cosp-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
                    # and of glob-gal10-clim (climate: stochastic physics, energy correction, age of air, GLOMAP climatology), and of
                    # glob-gal10-ageenc (glob-gal10 with the age-of-air tracer and the energy correction (apply, reset every hour) on):
                    # as gal10-ckpt-*, but the checkpoint (stem restart_gal10_stph) is written at the end of step 2 / 3 and holds the random seed
@@ -651,7 +651,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
       b=${t%%-ckpt*}; bb=$b; [ "$b" = gal10-ageenc ] && bb=gal10; d=$R/atm/glob-$t; mkdir -p "$d"
       for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$bb/$f" "$d/"; done
       for l in spec lut precalc; do [ -L "$R/atm/glob-$bb/$l" ] && cp -P "$R/atm/glob-$bb/$l" "$d/"; done
-      if [ "$b" = gal10-dump-ancil ] || [ "$b" = gal10-dump-strattrop ] || [ "$b" = gal10-dump-ancil-murk-upd ]; then
+      if [ "$b" = gal10-dump-ancil ] || [ "$b" = gal10-dump-ancil-nodust ] || [ "$b" = gal10-dump-strattrop ] || [ "$b" = gal10-dump-ancil-murk-upd ]; then
         # the start dump (init_option fd_start_dump) with the stand-in ancillaries (ancil_option fixed): the -w case reads both; a restart
         # (checkpoint_read) takes the prognostics from the checkpoint, reads no dump and, with ancil_option fixed, no ancillaries
         # (gungho_init_fields_mod.X90 396-408), but the links stay so that the case is the same configuration
@@ -678,7 +678,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
               echo "$w" > "$d/restart_in.txt" ;;
       esac
       echo "glob-$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
-    gal10-dump-ancil-ckpt-w2-mpi6|gal10-dump-ancil-ckpt-w3-mpi6|gal10-dump-ancil-ckpt-r2-mpi6|gal10-dump-ancil-ckpt-r3-mpi6|gal10-casim-ukca-ckpt-w2-mpi6|gal10-casim-ukca-ckpt-w3-mpi6|gal10-casim-ukca-ckpt-r2-mpi6|gal10-casim-ukca-ckpt-r3-mpi6|gal10-clim-cosp-ckpt-w2-mpi6|gal10-clim-cosp-ckpt-w3-mpi6|gal10-clim-cosp-ckpt-r2-mpi6|gal10-clim-cosp-ckpt-r3-mpi6|gal10-dump-strattrop-ckpt-w4-mpi6|gal10-dump-strattrop-ckpt-w5-mpi6|gal10-dump-strattrop-ckpt-r4-mpi6|gal10-dump-strattrop-ckpt-r5-mpi6)   # the start-dump + ancillaries
+    gal10-dump-ancil-nodust-ckpt-w2-mpi6|gal10-dump-ancil-nodust-ckpt-w3-mpi6|gal10-dump-ancil-nodust-ckpt-r2-mpi6|gal10-dump-ancil-nodust-ckpt-r3-mpi6|gal10-dump-ancil-ckpt-w2-mpi6|gal10-dump-ancil-ckpt-w3-mpi6|gal10-dump-ancil-ckpt-r2-mpi6|gal10-dump-ancil-ckpt-r3-mpi6|gal10-casim-ukca-ckpt-w2-mpi6|gal10-casim-ukca-ckpt-w3-mpi6|gal10-casim-ukca-ckpt-r2-mpi6|gal10-casim-ukca-ckpt-r3-mpi6|gal10-clim-cosp-ckpt-w2-mpi6|gal10-clim-cosp-ckpt-w3-mpi6|gal10-clim-cosp-ckpt-r2-mpi6|gal10-clim-cosp-ckpt-r3-mpi6|gal10-dump-strattrop-ckpt-w4-mpi6|gal10-dump-strattrop-ckpt-w5-mpi6|gal10-dump-strattrop-ckpt-r4-mpi6|gal10-dump-strattrop-ckpt-r5-mpi6)   # the start-dump + ancillaries
                    # checkpoint/restart cases on 6 ranks (one panel each): the 1-rank case's configuration, iodef.xml, mesh, links and checkpoint
                    # lists, with the 6-rank ancil/ (NetCDF-4 copies, glob-gal10-dump-ancil-mpi6). Fortran lfric_atm.xios-par-notrap on 6 ranks:
                    # run_atm.sh glob-<case> reference/install/lfric_atm.xios-par-notrap 6; the -r cases read the -w case's checkpoint (copied in).
@@ -1167,6 +1167,19 @@ PY
       echo "${stem}_0000000008.nc" > "$d/nc_bits_args.txt"
       sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
       echo "glob-$b with an ancillary option ($t): see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    gal10-dump-ancil-nodust|gal10-dump-ancil-nodust-upd|gal10-dump-ancil-nodust-casim)   # glomap_mode 'climatology' on the model's own mesh: every GLOMAP mode from the
+                  # aerosol ancillary, no prognostic dust (zero, not transported; no soil_dust file, no dust in the dump), no UKCA step. On glob-gal10-dump-ancil,
+                  # with the no_dust opt of the suite (nwp_gc6; prog_tnuc off, as its nucleation temperature comes from the dust); -upd: ancil_option
+                  # 'updating' (on -upd); -casim: the RAL tasks' aerosol settings (activation_scheme 'off', CASIM with a fixed droplet number, RADAER on; on
+                  # -murk-casim). Make the base case first.
+      case $t in gal10-dump-ancil-nodust) b=gal10-dump-ancil ;; gal10-dump-ancil-nodust-upd) b=gal10-dump-ancil-upd ;; *) b=gal10-dump-ancil-murk-casim ;; esac
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in spec lut precalc dump; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      rm -rf "${d:?}/ancil"; cp -rL "$R/atm/glob-$b/ancil" "$d/ancil"
+      $P "$d/configuration.nml" aerosol.glomap_mode="'climatology'" aerosol.horiz_d=- aerosol.us_am=- microphysics.prog_tnuc=.false.
+      [ $t = gal10-dump-ancil-nodust-casim ] && $P "$d/configuration.nml" aerosol.activation_scheme="'off'"
+      echo "glob-$b with glomap_mode 'climatology' ($t): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
     gal10-dump-ancil-caero|gal10-dump-ancil-caero-nodust|gal10-dump-ancil-caero-upd|gal10-dump-ancil-caero-mg)
                   # the suite's coarse_aero opt (nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded): coarse_rad_aerosol, with coarse_aerosol_ancil and
                   # coarse_ozone_ancil, on the start-dump case with stand-in ancillaries (make that case first: gal10-dump-ancil, or gal10-dump-ancil-upd for

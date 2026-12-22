@@ -6914,3 +6914,38 @@ done
 cd ../.. && cmake --preset release                                                  # registers the tests that now have checksums
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R aero_out
 ```
+
+## 2026-12-22 Diagnostics audit, partitions of mapped meshes, and the GLOMAP climatology (branch `aerosol-gaps`; NOT BUILT, NOT TESTED)
+
+- **Diagnostics.** A run whose output files ask for something the port does not write now stops at the start and names all of it (`diagnostic_requests.cpp`; the table is `diagnostic_table.inc`). It reads the XML itself, included files,
+  zooms and expressions too. Of 1131 ids the port writes 435 and XIOS makes another 61 from them; the suite asks for 171 that are refused. `DIAGNOSTIC_AUDIT.md` lists all of them, `tools/diagnostic_audit.py` makes it.
+  By the script none of the 401 reference configurations is refused.
+- **`AtmPhysics::sampled`** uses the same reader. It ignored files the XML includes, so with the suite's own iodefs it would have found nothing sampled. For the 41 ids it is asked about, a script found the same answer at every step of the 213 `atm`
+  cases.
+- **Correction:** the aerosol block of the slow physics on the prime mesh lacked the Fortran's condition (UM microphysics or Socrates). Found in review; every case has both on.
+- **Partitions.** The Fortran's `enforce_constraints` was not only ignored, it matters: with a multigrid chain the port chose each mesh's shares separately. For `nwp_gal10_3n_2T-C192_MG` (192 ranks: 4 x 8 a panel on the
+  fine meshes and 8 x 4 on the coarse, where the Fortran has 8 x 4 throughout) and `ral4-ukv_MG` (2560 ranks) the maps between the meshes would have pointed at cells of other ranks. Ported (`Partition::Alignment`), not refused. By a script of both
+  rules nothing changes for the rank counts of the tests. `custom` and `auto_nonuniform` (`nwp_gal10_ragged-C48_MG` on 30 ranks) were already refused by name.
+- **`glomap_mode='climatology'`** on the model's own mesh: see the roadmap, "The tasks with the GLOMAP climatology". The refusal's message now names `glomap_mode`, and `sst_source` and `sea_ice_source` are named one by one.
+- **Doubts.** (1) The value of a plain diagnostic at the moment it is sent: checked by reading the order of the calls, field by field for the surface, boundary layer and convection sites, less so for the rarely used ones. (2) `init_height_*`,
+  `m_*` and the derived fields are sent from the driver's place at the end of the step. (3) A diagnostic that is empty in a configuration stops the run when asked for; the Fortran would send whatever is there.
+
+**To verify:**
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500       # nothing existing may change: gm_xios_output, the COSP, lake and visibility cases first
+python3 tools/diagnostic_audit.py reference/src/lfric_apps --cases reference
+cd reference/scripts
+for t in dump-ancil-fields-out dump-ancil-clim-fields-out dump-strattrop-fields-out dump-ancil-nodust dump-ancil-nodust-upd dump-ancil-nodust-casim \
+         dump-ancil-nodust-ckpt-w2 dump-ancil-nodust-ckpt-w3 dump-ancil-nodust-ckpt-r2 dump-ancil-nodust-ckpt-r3 dump-ancil-nodust-aero-out; do
+  bash make_glob_cases.sh gal10-$t gal10-$t-mpi6
+  bash run_atm.sh glob-gal10-$t "$PWD/../install/lfric_atm.xios-par-notrap" 1          # (a -r case needs the -w case's checkpoint: run the -w cases first)
+  bash run_atm.sh glob-gal10-$t-mpi6 "$PWD/../install/lfric_atm.xios-par-notrap" 6
+done
+cd ../.. && cmake --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'fields_out|nodust'
+```
+
+The partition change shows only on 12 or more ranks a chain: `gm-baroclinic` on C48_MG with 24 ranks against the Fortran, log and checksums, is the cheapest check.
