@@ -101,6 +101,7 @@ void initialise_io(Model& model) {
   s.seconds_per_step = model.settings.dt;
   s.first_step = model.config.time.timestep_start;
   s.file_convention = io.file_convention;
+  s.initial_file = !io.checkpoint_read;
   if (io.write_diag) s.diag_files = io.diag_active_files;
   s.diagnostic_frequency = io.diagnostic_frequency;
   s.diag_always_on_sampling = io.diag_always_on_sampling;
@@ -134,7 +135,7 @@ void initialise_io(Model& model) {
     s.extra_meshes.push_back({model.settings.aerosol_mesh.mesh_name, &model.aerosol_level->meshes, &model.aerosol_level->coordinates});
   if (model.settings.nudging.on)
     s.read_files.push_back({"nudging", model.settings.nudging.directory + "/" + model.settings.nudging.filename, -999, "", false});
-  // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
+  // A planar mesh: with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
   // checkpoint to write and no file to read, there is nothing for it to do.
   if (!((io.write_diag && !io.diag_active_files.empty()) || io.checkpoint_write || !s.read_files.empty() ||
