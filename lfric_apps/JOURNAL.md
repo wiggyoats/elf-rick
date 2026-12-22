@@ -6959,7 +6959,11 @@ declared as before (`T name[max_column_layers]`), on the CPU and on CUDA.
   read neighbouring addresses. If this costs time, interleave the slices behind `ColumnArray::operator[]` (code that takes a plain pointer to an
   array, as `polyv_w3_koren` and `ffsl_flux_xy_1d` do, would then need it too). (2) `CellBody` and the batches have not been seen by nvcc. I did
   compile the batch loops' code with g++, with a copy of the pool in host memory. (3) A new kernel with column arrays must declare
-  `column_scratch_bytes`; if it does not, only a run on the device says so.
+  `column_scratch_bytes`.
+- **Lint.** `tools/check_column_scratch.py` (ctest `lint_column_scratch`) works out from the source what every kernel holds at one time, through scopes and the
+  functions it calls, for several column lengths and both precisions of `Real`, and fails if it declares nothing or less, or if an array still has
+  `max_column_layers` as its length. For all 20 kernels the declared bytes equal the derived ones. Tried on copies with five faults put in (a
+  declaration removed, one array too few, `levels` for `levels + 1`, an array added to a helper, a plain array): each is reported.
 
 To verify, in lfric_apps:
 - Default CPU build unchanged: `cmake --preset release && cmake --build --preset release -j8 && ctest --preset release`.

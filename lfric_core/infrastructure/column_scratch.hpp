@@ -24,6 +24,7 @@
 // arrays are given back at the end of the scope of LFRIC_COLUMN_SCRATCH. They start with undefined values either way.
 // A kernel that asks for more than its column_scratch_bytes, or that declares none, stops the run with a message; with
 // LFRIC_COLUMN_SCRATCH_CHECK every index is checked as well.
+// lfric_apps tools/check_column_scratch.py (ctest lint_column_scratch) compares the two in the source, without a device run.
 #pragma once
 
 #include <Kokkos_Core.hpp>

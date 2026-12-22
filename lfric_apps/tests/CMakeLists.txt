@@ -738,3 +738,6 @@ endforeach()
 
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
+
+# Kernels with column arrays declare the scratch they take (lfric_core infrastructure/column_scratch.hpp), in every build.
+add_test(NAME lint_column_scratch COMMAND ${PROJECT_SOURCE_DIR}/tools/check_column_scratch.py ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
