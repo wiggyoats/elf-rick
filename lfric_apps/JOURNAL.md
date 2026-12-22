@@ -6892,3 +6892,26 @@ ctest -R 'rad_device_host'
 ctest -R 'rad_device$'
 LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
 ```
+
+### Review of the first stage against the host code (same day)
+
+NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
+
+- **Is every option implemented or refused by name?** Now checked by the generator instead of by memory (`check_options`). It reads the 22 host routines the
+  kernels replace, takes every name their conditions test and every routine they call, and stops unless each is in a table that says "implemented" or
+  gives the refusal that covers it. The accepted values are lists of what is allowed, so a value nobody thought of is refused. `runes`, `radiance_calc` and the sums need
+  no such table: their statements are the host's own. The table itself is still my reading: it says that an option is covered, not that its kernel is right.
+- **Found and fixed.** (a) The sub-column tables of the k-terms came from the first cloudy segment without comparing the others; now compared, and a
+  k-term without a usable sub-column is a refusal, not a stop. (b) A cloudy segment solved by the host in a band where only cloud-free segments use the kernels
+  would have made `Combine` read sub-columns that do not exist. Neither can happen in a suite case as far as I can see.
+- **Do the results depend on the segment size? By reading, no**, given three things that hold for these kernels. Only column loops with a value shared between the
+  columns can make them; listing those over the reachable routines leaves index lists (`n_list`, `indx`, `i_cloud_profile`: each column is then treated alone) and:
+  - `cloud_gen`'s `k_top` and `k_base`, the first and last layer where any column of the segment has cloud above epsilon. They only skip layers. Inside them a column acts
+    where its own cloud fraction is above 0, and `set_cld` leaves it either 0 or above 0.001, so the skipped layers never held anything. Its random
+    numbers are a sequence per column, from the column's own seed.
+  - `n_cloud_top` in `cloud_abs_diag` and `cloud_ext_diag`: layers above it have no cloudy column, and the loops run over the cloudy columns only.
+  - `id_cloud_top` and the solver's `n_cloud_top`: from `n_cloud_layer`, which is the same for all the columns of a segment, here as in the host's grouping.
+  The three conditions: `n_cloud_layer` is passed (so `l_global_cloud_top` is true), `l_profile_last` is true (the other array layout does use the segment's size as a
+  stride), and `exp` is called one value at a time (no vector libm; the flags have no `-ffast-math`).
+- **Do the clean and main calculations disturb each other?** No routine under `radiance_calc` that this path reaches assigns to `atm`, `cld`, `aer` or `bound`, directly or
+  through a dummy argument.

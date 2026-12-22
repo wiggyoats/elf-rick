@@ -367,9 +367,48 @@ CONSTANTS = {"rad_pcf": "modules/rad_pcf.hpp", "diffusivity_factor": "modules/di
 
 # The options of the host's code for this path (solve_band_k_eqv_scl, mcica_sample, monochromatic_radiance and below) that the
 # kernels do not have: each must be tested in rad_device.cpp and named in the refusal.
+# (the options below map to these names)
 REFUSED = ["isolir", "i_angular_integration", "i_2stream", "l_spherical_solar", "i_direct_tau", "l_actinic", "l_contrib_func",
            "n_order_phase", "i_cloud", "i_cloud_representation", "l_avg_phase_fnc", "i_solver", "scattering method", "l_photol_only",
-           "a cloud type without component", "sub-column cloud outside the cloud list", "no scattering in the shortwave"]
+           "a cloud type without component", "sub-column cloud outside the cloud list", "no scattering in the shortwave",
+           "sub-columns of a k-term", "l_cloud"]
+
+# The host routines the kernels replace. check_options() reads their conditions: every option tested in one must be in
+# OPTIONS, and every routine they call must be here or in NOT_REACHED.
+REPLACED = {
+    "solve_band_k_eqv_scl": "solve_band_k_eqv_scl", "mcica_sample": "mcica_sample", "monochromatic_radiance": "monochromatic_radiance",
+    "monochromatic_radiance_tseq": "monochromatic_radiance_tseq", "mcica_column": "mcica_column", "two_stream": "two_stream",
+    "copy_clr_full": "copy_clr_full", "single_scattering_all": "single_scattering_all", "single_scattering": "single_scattering",
+    "rescale_tau_omega": "rescale_tau_omega", "two_coeff": "two_coeff", "two_coeff_basic": "two_coeff_basic",
+    "two_coeff_fast_lw": "two_coeff_fast_lw", "solar_coefficient_basic": "solar_coefficient_basic", "trans_source_coeff": "trans_source_coeff",
+    "ir_source": "ir_source", "solar_source": "solar_source", "column_solver": "column_solver",
+    "solver_homogen_direct": "solver_homogen_direct", "solver_no_scat": "solver_no_scat", "monochromatic_gas_flux": "monochromatic_gas_flux",
+    "set_n_source_coeff": "set_n_source_coeff", "exp_v": "vectlib_mod", "sqrt_v": "vectlib_mod",
+}
+# routines called only under an option that is refused (its name)
+NOT_REACHED = {
+    "circumsolar_fraction": "i_direct_tau", "rescale_tau_csr": "i_direct_tau", "spherical_trans_coeff": "l_spherical_solar",
+    "spherical_solar_source": "l_spherical_solar", "monochromatic_radiance_sph": "i_angular_integration", "gauss_angle": "i_angular_integration",
+    "calc_contrib_func": "l_contrib_func", "mix_column": "i_cloud", "triple_column": "i_cloud", "calc_flux_ipa": "i_cloud",
+    "calc_actinic_flux": "l_actinic", "set_matrix_pentadiagonal": "i_solver", "band_solver": "i_solver",
+    "augment_radiance": "host", "augment_tiled_radiance": "host",
+}
+# option -> the refusal that covers the values the kernels do not have, or "kernels": every value is implemented (or it is not
+# an option: a flag the routines make for themselves, or data)
+OPTIONS = {
+    "isolir": "isolir", "i_angular_integration": "i_angular_integration", "i_2stream": "i_2stream", "l_spherical_solar": "l_spherical_solar",
+    "i_direct_tau": "i_direct_tau", "l_actinic": "l_actinic", "l_contrib_func": "l_contrib_func", "l_contrib_func_band": "l_contrib_func",
+    "i_cloud": "i_cloud", "n_region": "i_cloud", "i_cloud_representation": "i_cloud_representation", "l_avg_phase_fnc": "l_avg_phase_fnc",
+    "i_solver_clear": "i_solver", "l_photol_only": "l_photol_only", "l_cloud": "l_cloud", "l_cloud_cmp": "a cloud type without component",
+    "i_scatter_method": "scattering method", "i_scatter_method_band": "scattering method",
+    "l_rescale": "kernels", "l_ir_source_quad": "kernels", "l_orog": "kernels", "l_orog_fix": "kernels", "l_grey_single": "kernels",
+    "l_scale_solar": "kernels",  # (always true in the calls: checked below)
+    "l_clear": "kernels", "n_abs_esft": "kernels", "index_subcol": "kernels", "first_subcol_k": "kernels", "c_sub": "kernels",
+    "frac_cloud": "kernels", "n_list": "kernels", "tau": "kernels", "lambda": "kernels", "sec_0": "kernels", "tol": "kernels",
+    "tol_perturb": "kernels", "sum_flux": "kernels", "flux_gas": "kernels", "layer_inc_flux": "kernels", "n_layer": "kernels",
+    "path_div": "l_spherical_solar", "path": "l_spherical_solar", "lit": "l_spherical_solar", "strong_mask": "l_spherical_solar",
+    "trans_strong": "l_spherical_solar", "eps": "l_spherical_solar", "n_strong": "l_spherical_solar", "sph_flux_gas": "l_spherical_solar",
+}
 
 
 def strip_comments(t):
@@ -431,7 +470,52 @@ def check_refusals():
         die("rad_device.cpp: not refused by name before the kernels run: " + ", ".join(missing))
 
 
+def replaced_text(name):
+    """The body of a routine the kernels replace, without comments; of solve_band_k_eqv_scl, the part before the sums."""
+    t = read(os.path.join(SOC, REPLACED[name] + ".cpp"))
+    m = re.search(r"^(?:void|int) " + name + r"\(", t, re.M)
+    if not m:
+        die("the host routine " + name + " was not found")
+    t = t[m.start():t.index("\n}\n", m.start())]
+    if name == "solve_band_k_eqv_scl":
+        t = t[:find1(t, "    weight_incr = (control.weight_band(i_band) * esft_weight);\n", name)]
+    return strip_comments(t)
+
+
+def check_options():
+    errors = []
+    index = {"i", "ii", "j", "k", "l", "ll", "ls", "m", "s", "iex", "ierr", "i_abs", "i_abs_band", "i_band", "control", "cld", "bound", "sph",
+             "common", "ss_prop", "dimen", "std", "abs", "rad_pcf", "at"}
+    for name in REPLACED:
+        t = replaced_text(name)
+        conditions = []
+        for m in re.finditer(r"(?<!\w)(?:if|while) \(", t):
+            conditions.append(call_args(t, m.end() - 1)[0])
+        conditions += re.findall(r"const auto _c\d+ = ([^;]*);", t)
+        # what the conditions test: names that are neither constants, indices, nor the translator's temporaries
+        for cond in conditions:
+            for word in re.findall(r"(?<![\w.])(?:\w+\.)*[A-Za-z_]\w*", re.sub(r"\b\d[\w.]*(?:[eE][-+]?\d+)?", "0", cond)):
+                w = word.split(".")[-1]
+                if w.startswith("ip_") or w.startswith("_") or w in index:
+                    continue
+                if w not in OPTIONS:
+                    errors.append(f"{name} tests {word}, which is not in OPTIONS")
+        arrays = set(re.findall(r"\bFal?<[^<>]*> (\w+)", t))
+        for w in sorted(set(re.findall(r"(?<![\w.:])([a-z_]\w*)\(", t[t.index("{"):])) - arrays):
+            if os.path.exists(os.path.join(SOC, w + ".cpp")) or w in ("calc_actinic_flux", "exp_v", "sqrt_v", "rtor_v"):
+                if w not in REPLACED and w not in NOT_REACHED:
+                    errors.append(f"{name} calls {w}, which is neither replaced nor known to be out of reach")
+    for table in (OPTIONS, NOT_REACHED):
+        errors += [f"{k}: its refusal \"{v}\" is not in REFUSED" for k, v in table.items() if v not in REFUSED and v not in ("kernels", "host")]
+    t = replaced_text("solve_band_k_eqv_scl")
+    if len(re.findall(r"k_gas_abs\.p, true, adjust_solar_ke\.p", t)) != 2:
+        errors.append("solve_band_k_eqv_scl: l_scale_solar is not true in both calls")
+    if errors:
+        die("the kernels do not cover the host code:\n  " + "\n  ".join(sorted(set(errors))))
+
+
 def generate():
+    check_options()
     check_kernels()
     check_refusals()
     rc, rc_h, rc_c = gen_radiance_calc()
