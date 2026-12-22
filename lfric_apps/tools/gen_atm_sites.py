@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Generates src/apps/gungho_model/atm_sites.inc: for every kernel call site the
+"""Generates applications/gungho_model/atm_sites.inc: for every kernel call site the
 BOMEX capture covers, the Fortran invoke's actual arguments (from the
 algorithm's .x90), each resolved to the name of the field in the algorithm's
 collections (the alg's get_field calls rename some), and the shape of every
 field as the Fortran captured it (type, number of values, dofs per cell) so the
 port can lay its own fields out the same way.
 
-usage: gen_atm_sites.py > src/apps/gungho_model/atm_sites.inc"""
+usage: gen_atm_sites.py > applications/gungho_model/atm_sites.inc"""
 import json, os, re, struct, sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))  # lfric_apps
 W = ROOT + '/reference/src/lfric_apps/applications/lfric_atm/working/'
 # The captures the tables come from: BOMEX first (its layouts win), then the cases whose kernels BOMEX lacks. A
 # capture of another number of levels is normalised to BOMEX's 85 (counts per component 4*nl, 4*(nl+1), ...).

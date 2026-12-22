@@ -1,11 +1,22 @@
 #!/usr/bin/env python3
-"""Hand fixes for the UKCA translation (physics/ukca/gen); run after every ukca/f2c regeneration (idempotent)."""
+"""Hand fixes for the UKCA translation; run after every ukca/f2c regeneration (idempotent). The translated files are
+in this repository (ukca/gen, ukca/modules) and, for the LFRic interface routines, in lfric_apps
+(interfaces/physics_schemes_interface/ukca), which f2c_parse finds beside this clone or from LFRIC_APPS_DIR."""
 import os
+import sys
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+sys.path.insert(0, os.path.join(D, 'f2c'))
+from f2c_parse import ROOT  # the lfric_apps clone
+
+
+def where(path):
+    p = os.path.join(D, path)
+    q = os.path.join(ROOT, 'interfaces', 'physics_schemes_interface', 'ukca', path)
+    return q if not os.path.exists(p) and os.path.exists(q) else p
 
 
 def sub(path, a, b):
-    p = os.path.join(D, path)
+    p = where(path)
     s = open(p).read()
     if b in s:  # already applied (b may contain a)
         return
@@ -104,7 +115,7 @@ sub('gen/photol_step_control.cpp', """          throw std::runtime_error("photol
 
 def sub_re(path, pat, rep_):
     import re
-    p = os.path.join(D, path)
+    p = where(path)
     s = open(p).read()
     s2, n = re.subn(pat, rep_, s, flags=re.S)
     if n:
@@ -243,7 +254,7 @@ sub('gen/ukca_calcnucrate.cpp',
 
 
 # fastjx_inphot reads the FastJX data files (FastJX, roadmap item 5, not ported): ukca_init calls the hand stub, which reads nothing
-sub('gen/um_ukca_init_mod.cpp', '#include "physics/ukca/gen/fastjx_inphot_mod.hpp"', '#include "interfaces/physics_schemes_interface/ukca/hand/fastjx_inphot.hpp"  // hand')
+sub('gen/um_ukca_init_mod.cpp', '#include "ukca/gen/fastjx_inphot_mod.hpp"', '#include "interfaces/physics_schemes_interface/ukca/hand/fastjx_inphot.hpp"  // hand')
 
 # asad_flux_dat.f90:9347 asad_chemical_fluxes(:)%reactants(1) = initstring (component section), :9502 ANY(...%reactants(1) == initstring)
 sub('gen/asad_flux_dat.cpp',

@@ -101,5 +101,5 @@ fi
 
 # The tests run up to 24 ranks; on a small machine OpenMPI must be allowed to oversubscribe (and, as root, to run).
 echo "export OMPI_MCA_rmaps_base_oversubscribe=1 OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1"
-echo "Now: cd $TOP/port && cmake --preset release -DFETCHCONTENT_SOURCE_DIR_KOKKOS=$DEPS/kokkos-src" \
+echo "Now: cd $TOP && cmake --preset release -DFETCHCONTENT_SOURCE_DIR_KOKKOS=$DEPS/kokkos-src" \
      "-DFETCHCONTENT_SOURCE_DIR_CATCH2=$DEPS/catch2-src && cmake --build --preset release && ctest --preset release"

@@ -54,12 +54,20 @@ for nm in names:
                     if not sp: continue
                     kind, ex = sp.split(':', 1)
                     ex = ex.strip()
+                    if kind in ('a', 'ai'):
+                        txt.append("      call dbg%s('probe:%s', %s, size(%s))" % ('d' if kind == 'a' else 'i', ex, ex, ex))
+                        continue
                     if kind == 'l':
                         val = 'merge(1.0d0, 0.0d0, %s)' % ex
                     else:
                         val = 'real(%s, 8)' % ex
                     txt.append("      call dbgd('probe:%s', (/ %s /), 1)" % (ex, val))
                 ins.append((int(_p[1]) - 1, '\n'.join(txt)))
+    # the dump routines' module, before the routine's first USE (or IMPLICIT NONE)
+    for _k in range(R.first - 1, len(lines)):
+        if re.match(r'^\s*(use\b|implicit\s+none)', lines[_k], re.I):
+            ins.append((_k, '  use f2c_dbg_mod, only: dbgd, dbgi, dbgl'))
+            break
     first = R.body[0].line
     ins.append((first - 1, '\n'.join('      ' + c for c in calls('IN'))))
     exitcalls = '\n'.join('      ' + c for c in calls('OUT'))
