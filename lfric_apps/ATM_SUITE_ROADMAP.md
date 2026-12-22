@@ -59,7 +59,7 @@ dynamics and physics options but not the data paths.
 | aquaplanet-C12 | ran (already a test as glob-aqua) |
 | nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, ls_and_jedi, vernier) | **matches the Fortran**: test `regression_atm_glob_gal10_80km` (C12, 24 steps, identical checksums) |
 | nwp_gal10_regrav, nwp_gal10-pert (C12) | **match the Fortran**: tests `regression_atm_glob_gal10_regrav`, `regression_atm_glob_gal10_pert` (24 steps) |
-| nwp_gal10_coarse_aero (C48) | **matches the Fortran** over 2 steps |
+| nwp_gal10_coarse_aero (C48) | **matches the Fortran** over 2 steps, but without the aerosol scheme: the port stopped on `coarse_rad_aerosol` with aerosol 'um' until 2026-12-22, so the aerosol mesh was not exercised (see "The aerosol mesh") |
 | nwp_coma9-C12, nwp_comorph_tb-C12 | **match the Fortran**: tests `regression_atm_glob_coma9`, `regression_atm_glob_comorph_tb` (24 steps) |
 | nwp_comorph_dev-C12 | **matches the Fortran** over 4 steps |
 | nwp_gal10_mol | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_mol` (2 steps). 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel) |
@@ -158,7 +158,7 @@ About 2,285 "not ported" refusals exist, but almost all guard options no suite t
 | `lake_water_conservation=.true.` | nwp_gc6, clim_gc6 | yes (needs diagnostics on: the Fortran writes `surface__lake_evap` unconditionally) | **ported 2026-12-21** (`glob-gal10-dump-ancil-lake`, 1 and 6 ranks) |
 | CASIM rain and snow numbers in the visibility diagnostics (`beta_precip`) | ral4-uk_MG | yes | **ported 2026-12-21** (`glob-gal10-dump-ancil-murk-casim-vis-out`) |
 | 3D `aerosol__murk` output | ral4-uk_MG | yes | **ported 2026-12-21** (`glob-gal10-dump-ancil-murk-3d-out`) |
-| `coarse_rad_aerosol=.true.` (the aerosol and RADAER chain on a coarser mesh, 14 inter-mesh maps, coarse aerosol ancillaries) | nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded | not tried (needs a multi-mesh case with coarse ancillaries) | not done: the whole GLOMAP/RADAER/strat chain would run on a second mesh, with the inter-mesh maps of `map_scalar_field`, `map_rho_intermesh`, `map_physics_scalars` and `map_mr_bundle_intermesh`; 2 tasks |
+| `coarse_rad_aerosol=.true.` (the aerosol and RADAER chain on a coarser mesh, coarse ozone and aerosol ancillaries) | nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded | not run yet (the cases `glob-gal10-dump-ancil-caero*` are in the generator, not made) | **written 2026-12-22, NOT BUILT, NOT TESTED**: see "The aerosol mesh" below |
 | `iau_ts_start` > 1 | none (the suite uses 1; 2 tasks) | the Fortran stops with a division by zero for the non-instantaneous modes (N27) | skipped: no task reaches it |
 | `flexchem_opt` other than `bs1999` | none | - | skipped |
 | `h2o_rad_opt='prognostic'` | 97 tasks | yes | already supported (the old roadmap line was out of date); `'ancil'` is the exoplanet tasks' (camembert, hd209458b, thai) |
@@ -167,6 +167,52 @@ About 2,285 "not ported" refusals exist, but almost all guard options no suite t
 | restart with the murk (N39), snow analysis (N31) | - | no: Fortran-blocked | skipped, confirmed |
 | `ls_ppn_segment`, `ussp_segment`, `gw_segment` 32, `n_radstep` 5, energy correction `reset_hours` 24, glomap climatology, `activation_scheme` off, `n_radaer_step` 4, `output_lbcs` | many | - | column chunking or plumbing the port already supports; nothing to port |
 | DA tasks (checkpoint dump and the surface sources), Met Office data paths | - | no data here | not verifiable here |
+
+## The aerosol mesh (`coarse_rad_aerosol`): design (2026-12-22, NOT BUILT, NOT TESTED)
+
+What the Fortran does, and where the port does it (`applications/gungho_model/coarse_aerosol.cpp` unless named).
+
+**The mesh.** `&multires_coupling aerosol_mesh_name` names a mesh of the mesh file (the suite: `multigrid_l2`, C12 under C48, 4 x 4 fine cells
+to a coarse one) that must have a direct map to the prime mesh. It gets halo depth 2, coordinates of the non-prime order, its own
+orography (`setup_orography_alg`: the surface altitude restricted from the prime mesh, then averaged to W0), a shifted mesh, and XIOS domains
+`<name>_face` and so on. If the multigrid chain holds the same mesh the Fortran shares one mesh object; the port makes a second one
+(`Model::aerosol_level`, `aerosol_shifted`), as for the nudging mesh. The suite's C48_MG runs also have a multigrid chain, so
+`ancil::map_surface_altitude_to_chain` now gives the chain's meshes their orography in `create_map_list`'s order (it was refused before).
+
+**What lives on it.** `create_physics_prognostics` puts these on the aerosol mesh: the 17 GLOMAP climatology fields (`n_ait_sol` to `ait_ins_om`) and the
+derived `drydp_*`, `wetdp_*`, `rhopar_*`, `pvol_*`. The dust (`n_acc_ins`, `acc_ins_du`, `n_cor_ins`, `cor_ins_du`: advected),
+`cloud_drop_no_conc`, `sulphuric`, `ozone` and the radiation's `aer_*` stay on the prime mesh. The port holds the coarse ones in a second `atm::Store`; the
+prime store keeps unused fields of the same names, because the convection and UKCA kernels are passed them (with `dust_and_clim` they read only the dust).
+
+**Order in a step** (`slow_physics_alg`):
+
+| Step | Down to the aerosol mesh | On the aerosol mesh | Back up |
+|---|---|---|---|
+| state | theta, exner, exner_in_wth: mean (`map_scalar_field`); rho: volume-weighted (`map_rho_intermesh`); vapour and snow: rho m on the shifted meshes, volume-weighted, over the shifted coarse rho, clipped at 0 (`map_mr_bundle_intermesh`) | rho_in_wth sampled from the coarse rho with the coarse heights (`map_physics_scalars`) | |
+| `locate_tropopause_alg` | | trop_level | |
+| `glomap_aerosol_alg` | bulk_fraction, liquid_fraction, cloud_drop_no_conc: mean | the kernel (the dust: see N48) | cloud_drop_no_conc |
+| `strat_aerosol_alg` | | sulphuric | sulphuric |
+| `radaer_alg` (radiation steps) | lit_fraction_rts: mean; the four dust fields: as the mixing ratios | the `aer_*` fields zeroed, the kernel | the seven `aer_*` fields, value by value, with lit_fraction_rts as mask |
+
+Up is `prolong_scalar_simple`: linear about each coarse value from its four neighbours (`recovery_order 'linear'`, `reconstruction 'simple'`), or
+injection (`'constant'`, or `lowest_order_aero_flag`). A multidata field is linear only where the coarse cell and its four neighbours are all lit.
+A cell with fewer than four neighbours (a cubed-sphere corner) takes the coarse value.
+
+**Halo exchanges.** Only the linear prolongation reads a halo: depth 1 of the coarse field, and of the mask. The restrictions read the owned fine
+cells under owned coarse cells.
+
+**Start-up and updates.** `coarse_ozone_ancil` and `coarse_aerosol_ancil` take the two files from `coarse_ancil_directory`, and `init_ancils` puts both time axes on
+the aerosol mesh. Each population interpolates in time there, then `map_scalar_intermesh` takes the values to the model field's mesh: the
+aerosols are copied, the ozone is prolonged. The start-up call does not pass `lowest_order_aero_flag`, so it is always linear; the updates do pass it.
+The coarse ancillaries also work without `coarse_rad_aerosol` (the C768_MG and C896_MG options).
+
+**Checkpoints and diagnostics.** The 17 climatology fields are written and read on the aerosol mesh's domain; the case's iodef must include
+`grid_def_aero_coarse.xml` and `grid_def_radaer_coarse.xml`. The port writes none of the GLOMAP and RADAER diagnostics, on either mesh.
+
+**Refused** (`read_aerosol_mesh` in `gungho_model.cpp`): no `use_multires_coupling`; the prime mesh as the aerosol mesh; `reconstruction` other than
+`'simple'`; an orography mesh other than the prime mesh; `coarse_aerosol_transport`; a limited area; one of the two coarse ancillary flags without the
+other; and with `coarse_rad_aerosol` also `glomap_mode` other than `climatology` and `dust_and_clim`, CASIM, CoMorph, and `sample_physics_scalars` off.
+`glomap_mode 'climatology'` is accepted only together with `coarse_rad_aerosol`; on the prime mesh alone it is still refused, for want of a case.
 
 ## GPU (CUDA) backend
 
