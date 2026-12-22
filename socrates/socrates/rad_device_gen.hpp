@@ -171,6 +171,7 @@ struct RadianceCalcDev {
   std::string cmessage = std::string(errormessagelength_mod::errormessagelength, ' ');
   bool pending = false;  // band_setup stopped at the call of solve_band_k_eqv_scl
   bool staged = false;   // the device path computes that call's k-terms: band_finish adds them up
+  bool summed = false;   // it has added them up as well: nothing is left of the call
   TermFluxes term_fluxes;
 
   RadianceCalcDev(strctrl& control_a, strdim& dimen_a, strspecdata& spectrum_a, stratm& atm_a, strcld& cld_a, straer& aer_a, strbound& bound_a, strout& radout_a)
