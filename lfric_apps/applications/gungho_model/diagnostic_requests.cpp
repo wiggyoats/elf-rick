@@ -241,7 +241,7 @@ bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, co
     if (site == "conv_gr" && convection && cv_scheme != "gregory_rowntree") continue;
     if (site == "mphys_rain" && convection && cv_scheme == "comorph") continue;
     if (site == "bl_exp" && nml.get_string("section_choice", "boundary_layer", "none") == "um" && nml.get_string("blayer", "bl_scheme", "Kprof") == "HoC") continue;
-    if (site == "derived" && !um_physics) continue;  // (the idealised physics alone: its derived fields are not written)
+    if ((site == "derived" || site == "external_forcing") && !um_physics) continue;  // (the idealised physics alone: its derived fields are not written)
     ported = true;
   }
   return ported;

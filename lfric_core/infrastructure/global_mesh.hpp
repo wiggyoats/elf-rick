@@ -83,25 +83,32 @@ struct Partition {
     bool constrained = false;
   };
 
+  // panel_decomposition: how a panel's ranks share it. 'auto': equal rectangles, as square as they come; 'row': the ranks split x only;
+  // 'auto_nonuniform': columns of unequal numbers of ranks.
+  enum class Decomposition { automatic, row, auto_nonuniform };
+  static Decomposition decomposition_of(const std::string& panel_decomposition) {
+    return panel_decomposition == "row" ? Decomposition::row
+           : panel_decomposition == "auto_nonuniform" ? Decomposition::auto_nonuniform : Decomposition::automatic;
+  }
+
   // Port of partitioner_cubedsphere_serial: one process owns every cell, in
   // global order.
   static Partition cubedsphere_serial(const GlobalMesh& global_mesh, int max_stencil_depth);
 
-  // Port of partitioner_cubedsphere with the automatic panel decomposition:
-  // the cells owned by `local_rank` of `total_ranks`, plus halo rings to
+  // Port of partitioner_cubedsphere: the cells owned by `local_rank` of `total_ranks`, plus halo rings to
   // max_stencil_depth and one further ring of ghost cells. total_ranks must
   // be 2, 3 or a multiple of 6.
   static Partition cubedsphere(const GlobalMesh& global_mesh, int local_rank, int total_ranks,
-                               int max_stencil_depth, bool generate_inner_halos, Alignment alignment);
+                               int max_stencil_depth, bool generate_inner_halos, Alignment alignment,
+                               Decomposition decomposition = Decomposition::automatic);
   static Partition cubedsphere(const GlobalMesh& global_mesh, int local_rank, int total_ranks, int max_stencil_depth,
                                bool generate_inner_halos) {
     return cubedsphere(global_mesh, local_rank, total_ranks, max_stencil_depth, generate_inner_halos, Alignment{});
   }
 
   // Port of partitioner_rectangular_panels: num_panels is 6 for the cubed
-  // sphere, 1 for a planar mesh (partitioner_planar). row_decomposition:
-  // panel_decomposition 'row' (the ranks split x only), else 'auto'.
-  static Partition rectangular_panels(const GlobalMesh& global_mesh, int num_panels, bool row_decomposition,
+  // sphere, 1 for a planar mesh (partitioner_planar).
+  static Partition rectangular_panels(const GlobalMesh& global_mesh, int num_panels, Decomposition decomposition,
                                       int local_rank, int total_ranks, int max_stencil_depth,
                                       bool generate_inner_halos, Alignment alignment);
 };

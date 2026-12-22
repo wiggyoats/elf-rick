@@ -76,7 +76,7 @@ void refuse_ignored_options(const NamelistFile& nml) {
 
   // init_altitude: smoothing of the ancillary's surface altitude
   const std::string orog = str("orography", "orog_init_option", "none");
-  if (orog == "ancil" && nml.raw("orography", "n_orog_smooth") && nml.get_int("orography", "n_orog_smooth") > 0)
+  if ((orog == "ancil" || orog == "start_dump") && nml.raw("orography", "n_orog_smooth") && nml.get_int("orography", "n_orog_smooth") > 0)
     refuse("n_orog_smooth > 0");
 
   if (on("formulation", "use_multires_coupling")) {
@@ -90,7 +90,7 @@ void refuse_ignored_options(const NamelistFile& nml) {
     const bool nudging_mesh = on("multires_coupling", "coarse_nudging");
     const bool aerosol_mesh = on("multires_coupling", "coarse_rad_aerosol") || on("initialization", "coarse_ozone_ancil") ||
                               on("initialization", "coarse_aerosol_ancil");
-    if (orog == "ancil" && (nudging_mesh || aerosol_mesh) && on("orography", "w0_multigrid_mapping"))
+    if ((orog == "ancil" || orog == "start_dump") && (nudging_mesh || aerosol_mesh) && on("orography", "w0_multigrid_mapping"))
       refuse("w0_multigrid_mapping of the ancillary orography to the nudging or the aerosol mesh");
   }
 
@@ -841,8 +841,10 @@ Settings Settings::from_file(const std::string& path) {
     throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
   if (init_option == "fd_start_dump" || (init_option == "checkpoint_dump" && use_physics)) {
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
-    if (ancil != "none" && ancil != "fixed" && ancil != "updating")
-      throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
+    // (with a checkpoint dump the Fortran has no fields of a start dump to take them from)
+    s.ancil.from_start_dump = ancil == "start_dump" && init_option == "fd_start_dump";
+    if (ancil != "none" && ancil != "fixed" && ancil != "updating" && !s.ancil.from_start_dump)
+      throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported with this start");
     if (ancil == "fixed" || ancil == "updating") {
       Settings::Ancil& a = s.ancil;
       a.on = true;
@@ -887,17 +889,18 @@ Settings Settings::from_file(const std::string& path) {
     s.checkpoint_dump.path =
         nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename");
   }
+  if (init_option == "fd_start_dump" || s.orog_init_option == "start_dump")
+    s.start_dump.path = nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename") + ".nc";
   if (init_option == "fd_start_dump") {
-    if (nml.get_logical("initialization", "read_w2h_wind", false))
-      throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
-    if (nml.get_logical("initialization", "regrav_interp", false))
-      throw std::runtime_error("gungho_model port: regrav_interp is not ported");
+    s.regrav_interp = nml.get_logical("initialization", "regrav_interp", false);
     Settings::StartDump& d = s.start_dump;
     d.on = true;
-    const std::string dir = nml.get_string("files", "start_dump_directory");
-    d.path = dir + "/" + nml.get_string("files", "start_dump_filename") + ".nc";
+    d.w2h_wind = nml.get_logical("initialization", "read_w2h_wind", false);
     d.exner_method = nml.get_string("initialization", "init_exner_method", "hydrostatic");
-    d.eos_height = nml.get_int("initialization", "init_eos_height");
+    if (d.exner_method != "hydrostatic" && d.exner_method != "dump")
+      throw std::runtime_error("gungho_model port: init_exner_method '" + d.exner_method + "' is not ported");
+    // (init_exner_method 'dump': no balance is computed, and the suite leaves init_eos_height out)
+    if (d.exner_method == "hydrostatic") d.eos_height = nml.get_int("initialization", "init_eos_height");
     d.sort_theta = nml.get_logical("initialization", "init_sort_theta", false);
     s.smp_init_wind = false;  // (the analytic start's wind is not used)
   }
@@ -1944,7 +1947,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // Orography: a flat surface or an analytic mountain. The surface altitude
   // field is only read from ancillary files, so here it is zero.
   const bool orography = s.orog_init_option == "analytic";
-  const bool ancil_orography = s.orog_init_option == "ancil" && s.ancil.on;
+  const bool ancil_orography = s.orography_from_file();  // (the ancillary's or the start dump's surface altitude)
   if (!orography && !ancil_orography && s.orog_init_option != "none")
     throw std::runtime_error("gungho_model port: orography option '" + s.orog_init_option + "' is not ported");
   log_event("Initialise surface altitude: Create surface altitude.");

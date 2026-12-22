@@ -124,9 +124,10 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   // ---- the persistor's values (gungho_model_mod) ----
   if (cfg.s("energy_correction", "encorr_usage", "none") != "none") add({"temperature_correction_rate"});
   if (sec("stochastic_physics") == "um") {
-    if (cfg.b("stochastic_physics", "use_random_parameters")) not_ported("the random parameters' state");
+    // (the random parameters have no state of their own in the checkpoint: a restart makes them again, from a seed of its start date)
+    const bool rp = cfg.b("stochastic_physics", "use_random_parameters");
     const bool spt = cfg.b("stochastic_physics", "use_spt"), skeb = cfg.b("stochastic_physics", "use_skeb");
-    if (!spt && !skeb && cfg.s("stochastic_physics", "blpert_type", "off") == "off") not_ported("the random seed of a run with neither SPT, SKEB nor blpert");
+    if (!spt && !skeb && !rp && cfg.s("stochastic_physics", "blpert_type", "off") == "off") not_ported("the random seed of a run with neither SPT, SKEB, blpert nor random parameters");
     add({"random_seed"});
     if (spt) add({"spt_spectral_coeffc", "spt_spectral_coeffs", "spt_power_law"});
     if (skeb) add({"skeb_spectral_coeffc", "skeb_spectral_coeffs", "skeb_power_law"});
@@ -154,7 +155,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   const bool any_phys = sec("surface") != "none" || sec("radiation") != "none" || sec("orographic_drag") != "none" ||
                         sec("stochastic_physics") != "none" || sec("boundary_layer") != "none";
   if (!any_phys) return n;
-  if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
   if (cfg.b("jules_surface", "l_urban2t")) not_ported("the two-tile urban fields");
   const std::string chem = cfg.s("chemistry", "chem_scheme", "none");
   const bool glomap_um = sec("aerosol") == "um";
@@ -164,15 +164,13 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   // offline oxidants are checkpointed (with empty fields otherwise) when GLOMAP-mode runs with UKCA; with another aerosol scheme the
   // Fortran's empty h2o2_limit would be a field to check
   if (chem == "offline_ox" && !ukca) not_ported("offline oxidants without glomap_mode 'ukca'");
-  for (const char* g : {"ch4", "co", "co2", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo", "h2", "nh3", "n2o", "so2"}) {
+  // a gas the radiation reads from the chemistry fields is checkpointed, once (StratTrop and GLOMAP-mode UKCA have some of them anyway)
+  const auto active_gas = [&](const char* g) {
     const std::string opt = cfg.s("radiative_gases", (std::string(g) + "_rad_opt").c_str(), "off");
-    if (opt == "ancil" || opt == "prognostic") not_ported(std::string("the radiatively active gas ") + g);
-  }
-  {
-    const std::string h2o = cfg.s("radiative_gases", "h2o_rad_opt", "off");
-    if (h2o == "ancil" || (h2o == "prognostic" && st.moisture_formulation == "dry")) not_ported("the radiatively active gas h2o");
-    if (cfg.s("radiative_gases", "o3_rad_opt", "off") == "prognostic") not_ported("the radiatively active gas o3");
-  }
+    if (std::string(g) == "h2o") return opt == "ancil" || (opt == "prognostic" && st.moisture_formulation == "dry");
+    return opt == "ancil" || opt == "prognostic";
+  };
+  if (cfg.s("radiative_gases", "o3_rad_opt", "off") == "prognostic") not_ported("the radiatively active gas o3");
 
   const bool albedo_obs = cfg.b("jules_radiation", "l_albedo_obs");
   if (jules && albedo_obs) add({"albedo_obs_vis", "albedo_obs_nir"});
@@ -202,6 +200,11 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   if (bl_um || jules || orog_um) add({"sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog", "peak_to_trough_orog", "silhouette_area_orog"});
   if (bl_um) add({"zh"});
   if (cfg.b("microphysics", "turb_gen_mixph")) add({"wvar"});
+  if (bl_um && cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") {
+    add({"tke_bl"});
+    if (cfg.b("blayer", "shcu_buoy")) add({"zhpar_shcu"});
+    if (cfg.s("blayer", "bdy_tke", "") != "deardorff") add({"tsq_bl", "qsq_bl", "cov_bl"});
+  }
   const std::string cv = cfg.s("convection", "cv_scheme", "gregory_rowntree");
   if (conv_um && cfg.b("spectral_gwd", "add_cgw")) add({"conv_rain", "conv_snow"});
   if (conv_um && cfg.b("jules_surface", "srf_ex_cnv_gust")) add({"dd_mf_cb"});
@@ -239,6 +242,11 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   // StratTrop: the 12 emissions (with GLOMAP-mode UKCA or dust_and_clim aerosol), then the tracers
   if (strat && glomap_um && (ukca || glomap == "dust_and_clim")) for (const std::string& e : strattrop_emission_list()) add_s(e);
   if (strat) for (const std::string& t : strattrop_checkpoint_tracers()) add_s(t);
+  for (const char* g : {"ch4", "co", "n2o", "h2", "nh3"})
+    if (!strat && active_gas(g)) add({g});
+  for (const char* g : {"co2", "h2o", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo"})
+    if (active_gas(g)) add({g});
+  if (!ukca && active_gas("so2")) add({"so2"});
   if (ukca) add({"h2o2", "o3", "no3", "oh", "ho2", "dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic"});
   if (ukca && chem == "offline_ox") add({"h2o2_limit"});
   // the aerosol scheme's 2D and 3D fields

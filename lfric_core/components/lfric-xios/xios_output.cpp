@@ -8,8 +8,10 @@
 #include "components/lfric-xios/output.hpp"
 
 #include <Kokkos_Core.hpp>
+#include <netcdf.h>
 
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -180,9 +182,14 @@ int global_sum(const int local) {
   return total;
 }
 
-// Port of init_xios_ugrid_domain.
+// lfric_xios_process_output_mod: XIOS takes no projected coordinates, so those of a planar mesh are given to it scaled down, to pass for
+// degrees, and the files say so once they are closed (fix_planar_coordinates).
+constexpr double xyz_scaling_factor = 1.0e-4;
+
+// Port of init_xios_domain. On a planar mesh the bounds are changed for the caller too (the Fortran's inout arrays): the second domain made
+// with them has them scaled twice.
 void init_ugrid_domain(const std::string& id, const FunctionSpace& fs, const FunctionSpace& w0, const Coords3& sample,
-                       std::vector<double> bounds_lon, std::vector<double> bounds_lat, const std::string& mesh_name,
+                       std::vector<double>& bounds_lon, std::vector<double>& bounds_lat, const std::string& mesh_name,
                        const int nverts, std::vector<int> index) {
   const r_def r2d = fs.mesh().is_spherical() ? radians_to_degrees : 1.0;
   const Coords3 llr = nodal_llr(fs, w0, sample);
@@ -193,7 +200,25 @@ void init_ugrid_domain(const std::string& id, const FunctionSpace& fs, const Fun
     lat[i] = llr.v[1][static_cast<std::size_t>(i) * n_levels] * r2d;
     lon[i] = llr.v[0][static_cast<std::size_t>(i) * n_levels] * r2d;
   }
-  if (!fs.mesh().is_spherical()) throw std::runtime_error("io: output on planar meshes is not ported");
+  if (!fs.mesh().is_spherical()) {
+    const LocalMesh& lm = fs.mesh().local_mesh();
+    if (lm.topology_periodic) {
+      // the domain's edges on a biperiodic mesh: its west and south edges are written as the east and north ones
+      const auto wrap = [](double& x, const r_def lowest, const r_def highest) {
+        if (std::abs(x - lowest) < 1.0e-8) x = highest;
+      };
+      for (int i = 0; i < local_size; ++i) {
+        wrap(lon[i], lm.domain_min_x, lm.domain_max_x);
+        wrap(lat[i], lm.domain_min_y, lm.domain_max_y);
+        for (int j = 0; j < nverts; ++j) {
+          wrap(bounds_lon[static_cast<std::size_t>(i) * nverts + j], lm.domain_min_x, lm.domain_max_x);
+          wrap(bounds_lat[static_cast<std::size_t>(i) * nverts + j], lm.domain_min_y, lm.domain_max_y);
+        }
+      }
+    }
+    for (std::vector<double>* v : {&lat, &lon, &bounds_lat, &bounds_lon})
+      for (double& x : *v) x = x * xyz_scaling_factor;
+  }
   const int ibegin = exclusive_prefix_sum(local_size), ni_glo = global_sum(local_size);
 
   Ptr group, domain;
@@ -253,6 +278,9 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
   const LocalMesh& lm = mesh.local_mesh();
   const int nlayers = mesh.nlayers(), nfull = nlayers + 1;
   const r_def r2d = mesh.is_spherical() ? radians_to_degrees : 1.0;
+  // (init_xios_mesh then takes the coordinates as they are, without the W0 sampling)
+  if (!mesh.is_spherical() && coordinates.chi[0].fs().kind() != FsKind::Wtheta)
+    throw std::runtime_error("io: output on planar meshes is ported for coord_space 'Wtheta' only");
 
   // sample_chi, with its first halo row filled.
   Coords3 sample = sample_chi_xyz(coordinates, w0);
@@ -280,8 +308,8 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
       r_def xyz[3] = {0.0, 0.0, 0.0};
       for (int dfc = 0; dfc < w0.ndf() / 2; ++dfc)
         for (int d = 0; d < 3; ++d) xyz[d] = xyz[d] + sample.v[d][w0.dofmap_host(cell, dfc)] * b(0, dfc, dfx);
-      r_def lon, lat, r;
-      coords::xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
+      r_def lon = xyz[0], lat = xyz[1], r = xyz[2];  // (a planar mesh: x and y)
+      if (mesh.is_spherical()) coords::xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
       const int node_index = w0.dofmap_host(cell, dfx) / nfull;
       node_lon[node_index] = lon * r2d;
       node_lat[node_index] = lat * r2d;
@@ -376,6 +404,7 @@ class XiosOutput final : public Output {
     // LFRic sets only the description here.)
     const std::string description = "LFRic file format " + s.file_version;
     cxios_set_filegroup_description(files, description.c_str(), len(description));
+    if (s.initial_file) register_written_file("lfric_initial", 0);
     bool first_time = true;
     for (const std::string& id : s.diag_files) register_diagnostics_file(id, first_time);
     // (init_gungho_files' order: the read files, the checkpoint files written, then the checkpoint read)
@@ -574,6 +603,10 @@ class XiosOutput final : public Output {
     finalised_ = true;
     log_event("Finalising XIOS context: " + setup_.context_id, LogLevel::Debug);
     cxios_context_finalize();
+    if (!meshes_->prime->is_spherical() && setup_.file_convention == "UGRID") {
+      MPI_Barrier(comm_);  // (init_wait: every file is closed)
+      fix_planar_coordinates();
+    }
     cxios_finalize();
   }
 
@@ -584,6 +617,38 @@ class XiosOutput final : public Output {
   }
 
  private:
+  // Port of finalise_xios_context's process_output_file for a planar mesh: the coordinates in the UGRID files that the model named
+  // (its diagnostic files and lfric_initial; the checkpoints have no Mesh2d) are lengths, scaled by xyz_scaling_factor.
+  void fix_planar_coordinates() const {
+    if (parallel::rank() != 0) return;
+    for (const std::string& name : written_paths_) {
+      const std::string path = name + ".nc";
+      int ncid = 0, var = 0;
+      std::FILE* f = std::fopen(path.c_str(), "rb");
+      if (!f) continue;  // (nothing was written to it)
+      std::fclose(f);
+      const auto check = [&](const int status) {
+        if (status != NC_NOERR) throw std::runtime_error("io: the coordinates of " + path + ": " + nc_strerror(status));
+      };
+      check(nc_open(path.c_str(), NC_WRITE, &ncid));
+      if (nc_inq_varid(ncid, "Mesh2d", &var) == NC_NOERR) {
+        const int redef = nc_redef(ncid);
+        if (redef != NC_EINDEFINE) check(redef);
+        for (const char* on : {"node", "edge", "face"})
+          for (const std::string axis : {"x", "y"}) {
+            check(nc_inq_varid(ncid, (std::string("Mesh2d_") + on + "_" + axis).c_str(), &var));
+            const std::string standard = "projection_" + axis + "_coordinate", description = axis + " coordinate of projection";
+            const double scale = 1.0 / xyz_scaling_factor;
+            check(nc_put_att_text(ncid, var, "standard_name", standard.size(), standard.c_str()));
+            check(nc_put_att_text(ncid, var, "long_name", description.size(), description.c_str()));
+            check(nc_put_att_text(ncid, var, "units", 1, "m"));
+            check(nc_put_att_double(ncid, var, "scale_factor", NC_DOUBLE, 1, &scale));
+          }
+      }
+      check(nc_close(ncid));
+    }
+  }
+
   // Port of add_field (lfric_xios_metafile_mod) with id_as_name: a field `field_id` in the file `file_id`, a copy of the
   // dictionary field `name` (its precision, its grid or domain on the "_cf" domains, its axis), operation "once"; a
   // restart field (mode RESTARTING) is also given read_access.
@@ -774,12 +839,58 @@ class XiosOutput final : public Output {
   }
 
   // Port of register_diagnostics_file.
+  // register_with_context for a file the model writes under its own name (`id`), every freq_ts steps unless the XML says otherwise (0: the
+  // XML has to; a file that is not in the XML is then left out).
+  void register_written_file(const std::string& id, const int freq_ts) {
+    Ptr definition, file;
+    bool valid = false;
+    cxios_file_valid_id(&valid, id.c_str(), len(id));
+    if (valid) {
+      cxios_file_handle_create(&file, id.c_str(), len(id));
+    } else {
+      if (freq_ts == 0) return;
+      cxios_filegroup_handle_create(&definition, "file_definition", len("file_definition"));
+      cxios_xml_tree_add_file(definition, &file, id.c_str(), len(id));
+    }
+    cxios_set_file_name(file, id.c_str(), len(id));
+    cxios_set_file_type(file, "one_file", 8);
+    cxios_set_file_mode(file, "write", 5);
+    if (!cxios_is_defined_file_convention(file)) cxios_set_file_convention(file, "UGRID", 5);
+    char buf[64];
+    std::memset(buf, 0, sizeof buf);
+    cxios_get_file_convention(file, buf, sizeof buf - 1);
+    const std::string convention = std::string(buf).rfind("CF", 0) == 0 ? "CF-1.12" : "CF-1.12 UGRID-1.0";
+    cxios_set_file_convention_str(file, convention.c_str(), len(convention));
+    cxios_set_file_time_counter(file, "none", 4);
+    if (!cxios_is_defined_file_output_freq(file)) {
+      if (freq_ts <= 0) throw std::runtime_error("Frequency for file [" + id + "] not defined in XIOS or LFRic");
+      cxios_set_file_output_freq(file, seconds(freq_ts * setup_.seconds_per_step));
+    }
+    const std::string group_id = id + "_field_group";
+    Ptr group;
+    bool group_valid = false;
+    cxios_fieldgroup_valid_id(&group_valid, group_id.c_str(), len(group_id));
+    if (!group_valid) cxios_xml_tree_add_fieldgrouptofile(file, &group, group_id.c_str(), len(group_id));
+    written_paths_.push_back(id);
+  }
+
   void register_diagnostics_file(const std::string& id, bool& first_time) {
     bool valid = false;
     cxios_file_valid_id(&valid, id.c_str(), len(id));
-    if (!valid) throw std::runtime_error("io: diagnostic file '" + id + "' is not defined in the XML");
+    if (!valid) {
+      // (register_with_context: the file is then made here. It has no fields, so XIOS writes nothing to it, and the diagnostic groups below
+      // are not set up. The suite's tasks are like this: they name lfric_diag, and their XML calls its files something else)
+      register_written_file(id, setup_.diagnostic_frequency);
+      return;
+    }
     Ptr file;
     cxios_file_handle_create(&file, id.c_str(), len(id));
+    char name[1024];
+    std::memset(name, 0, sizeof name);
+    if (cxios_is_defined_file_name(file)) cxios_get_file_name(file, name, sizeof name - 1);
+    std::string path(name);
+    while (!path.empty() && (path.back() == ' ' || path.back() == '\0')) path.pop_back();
+    written_paths_.push_back(path.empty() ? id : path);  // (get_file_name)
     cxios_set_file_time_counter(file, "exclusive", 9);
     cxios_set_file_time_counter_name(file, "time", 4);
     if (id == setup_.diag_main_file) {
@@ -808,6 +919,7 @@ class XiosOutput final : public Output {
   MPI_Comm comm_ = MPI_COMM_NULL;
   int clock_step_ = 0;
   bool finalised_ = false;
+  std::vector<std::string> written_paths_;  // the files named by the model or its diag_active_files, without the .nc
 };
 
 }  // namespace

@@ -36,6 +36,8 @@ struct MeshMap {
   int ncpc_x = 0, ncpc_y = 0;          // fine cells per coarse cell in each direction
   lfric::View<const int***> cell_map; // (coarse cell, x, y): local fine cell, -1 if not held here
 };
+// The mesh file of this rank, of a mesh partitioned beforehand (base_mesh prepartitioned).
+std::string partitioned_mesh_file(const Config& config);
 MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine);
 
 struct Coordinates {

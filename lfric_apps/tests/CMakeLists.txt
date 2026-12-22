@@ -658,6 +658,36 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_ckpt_r2_mpi6|atm/glob-gal10-dump-ancil-nodust-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_ckpt_r3_mpi6|atm/glob-gal10-dump-ancil-nodust-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_aero_out_mpi6|atm/glob-gal10-dump-ancil-nodust-aero-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # a deep atmosphere from the start dump, without and with regrav_interp; ancil_option 'start_dump'; panels shared unevenly by 30 ranks
+      "gungho_model|atm_glob_gal10_dump_regrav_off|atm/glob-gal10-dump-regrav-off|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_regrav|atm/glob-gal10-dump-regrav|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_sd|atm/glob-gal10-dump-sd|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nonuniform_np30|atm/glob-gal10-nonuniform-np30|30|1|--program-name=lfric_atm --reference-order"
+      # checkpoints of the HoC boundary layer, of a run with random parameters and of the radiatively active gases, and the restarts from them
+      "gungho_model|atm_lam_3dte_seuk_ckpt_w3|atm/lam-3dte-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_3dte_seuk_ckpt_r3|atm/lam-3dte-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_ens_seuk_ckpt_w3|atm/lam-ral4_ens-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_ens_seuk_ckpt_r3|atm/lam-ral4_ens-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_scm_hd209458b_ckpt_w3|atm/scm-hd209458b-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_scm_hd209458b_ckpt_r3|atm/scm-hd209458b-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # a single column with its diagnostics (the planar mesh in XIOS): one rank, and one a column
+      "gungho_model|atm_scm_gal10_bomex_out|atm/scm-gal10_bomex-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_scm_gal10_bomex_out_mpi4|atm/scm-gal10_bomex-out-mpi4|4|1|--program-name=lfric_atm --reference-order"
+      # the wind on the cell faces, the Exner pressure, the surface altitude and the sea surface temperature from the start dump, as the regional
+      # tasks take them (stand-ins): with coordinates of order 1 (-co1), with a multigrid chain (-mg), and restarted (the surface altitude is read
+      # from the dump again). Then ral4-seuk_MG itself on a stand-in dump, ancillaries and boundary file, on 1 rank and on 8 with 2 threads.
+      "gungho_model|atm_glob_gal10_dump_fields|atm/glob-gal10-dump-fields|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_mpi6|atm/glob-gal10-dump-fields-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_co1|atm/glob-gal10-dump-fields-co1|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_co1_mpi6|atm/glob-gal10-dump-fields-co1-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_mg|atm/glob-gal10-dump-fields-mg|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_mg_mpi6|atm/glob-gal10-dump-fields-mg-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_w2|atm/glob-gal10-dump-fields-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_w2_mpi6|atm/glob-gal10-dump-fields-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_r2|atm/glob-gal10-dump-fields-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_r2_mpi6|atm/glob-gal10-dump-fields-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_dump_seuk|atm/lam-ral4-dump-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_dump_2T_seuk|atm/lam-ral4-dump-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
       # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
       "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"
@@ -690,6 +720,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
     endif()
     if(NOT EXISTS "${case_reference}/${case_checksum_name}-checksums.txt")
       message(STATUS "No Fortran reference in ${case_dir}: skipping regression_${case_name}")
+      continue()
+    endif()
+    if(case_ranks GREATER 10 AND (Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES))
+      message(STATUS "regression_${case_name}: ${case_ranks} processes do not fit on one GPU, a test of the host build only")
       continue()
     endif()
     # References made with the 64-bit-solver Fortran (a file rsolver64 in the

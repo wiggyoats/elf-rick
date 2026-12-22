@@ -6,8 +6,8 @@ options, values and uses come from `tools/option_audit.py`; the conclusions were
 
 | port | options | meaning |
 |---|---|---|
-| used | 1273 | the port reads it. Values it refuses are in the note |
-| ported now | 12 | was ignored or refused, and tasks of the suite set the value: see below |
+| used | 1269 | the port reads it. Values it refuses are in the note |
+| ported now | 16 | was ignored or refused, and tasks of the suite set the value: see below |
 | refused | 69 | matters only together with something the port already refuses by name |
 | refused now | 15 | was silently ignored, or silently run as another value; `refuse_ignored_options` in `applications/gungho_model/gungho_model.cpp` stops the run (`smag_l_calc`: `smagorinsky.cpp`) |
 | no effect | 68 | does not change the model's results (output, logging, tiles, segments, code that is not run) |
@@ -21,9 +21,9 @@ belongs to is on there (`tools/option_coverage.py`).
 
 | compared | options | meaning |
 |---|---|---|
-| cases | 981 | every value the suite's tasks set is also set in a reference case (most of them are regression tests) |
+| cases | 978 | every value the suite's tasks set is also set in a reference case (most of them are regression tests) |
 | cases, no task | 86 | set in a reference case; no task of the suite uses it |
-| reading | 191 | a task sets a value that no reference case has, or none sets it at all, and the port's use was read against the Fortran's |
+| reading | 194 | a task sets a value that no reference case has, or none sets it at all, and the port's use was read against the Fortran's |
 | name | 27 | set by neither; only checked by name: the port reads it, and the variable it goes to is used |
 
 "cases" is a statement about values one at a time, not about combinations, and the comparison is only as good as the case is long. For the
@@ -33,11 +33,11 @@ constants of the planet and the orbit of camembert_case3_gj1214b "reading" means
 What the reading found, beside the options below:
 
 - **Options left out of the namelist.** The Fortran's configuration modules give a logical `.false.` and everything else a missing-data value.
-  The port had other fallbacks for 102 of the 539 options it reads with one, besides 17 logicals it took as `.true.` (`monitor_convergence` and
+  The port had other fallbacks for 101 of the 540 options it reads with one, besides 17 logicals it took as `.true.` (`monitor_convergence` and
   `fail_on_non_converged` of three solvers, `split_w`, `use_wavedynamics`, `sample_physics_scalars` and `_winds`, `normal_only`,
   `panel_edge_high_order`, `share_stencil_extent`, `shallow`, `init_exner_bt`, `rehabilitate`, `adv_turb_field`). The logicals are now
   `.false.`; 74 of the others stop the run by name when they are used and left out (`required_options` in `gungho_model.cpp`); with the
-  other 28 the Fortran does with a missing value what the port does (`SAME` in `tools/option_defaults.py` has the reason for each).
+  other 27 the Fortran does with a missing value what the port does (`SAME` in `tools/option_defaults.py` has the reason for each).
 - **`o3_rad_opt` and the other gases' options** were asked for in `&radiation` in three places; they are in `&radiative_gases`. A prognostic gas
   is now refused as was meant (no configuration has one, but for the water vapour).
 - **The time axes of the sea surface temperature and sea ice** were always yearly climatologies. The 14 climate tasks with the reynolds opt read
@@ -112,7 +112,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | easyaerosol_lw | logical | used | cases |  | atm_physics.cpp, aerosol_config_mod_soc.hpp |
 | easyaerosol_sw | logical | used | cases |  | atm_physics.cpp, aerosol_config_mod_soc.hpp |
 | emissions | enumeration | used | cases |  | ancil_fill.cpp, checkpoint.cpp +2 |
-| glomap_mode | enumeration | used | reading | `climatology` with or without the aerosol mesh since 2026-12-22 (no reference case yet) | ancil_fill.cpp, start_dump.cpp +8 |
+| glomap_mode | enumeration | used | reading | `climatology` is ported now, with or without the aerosol mesh | ancil_fill.cpp, start_dump.cpp +8 |
 | horiz_d | real | used | cases |  | aerosol_config_mod.hpp |
 | l_dust_mp_ageing | logical | used | cases |  | aerosol_config_mod.hpp |
 | l_radaer | logical | used | cases |  | checkpoint.cpp, atm_physics.cpp +2 |
@@ -143,7 +143,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | file_prefix | character | used | reading |  | cderived_mod.hpp, config.cpp |
 | fplane | logical | not used by the Fortran |  |  |  |
 | geometry | enumeration | used | cases |  | gungho_model.cpp, cderived_mod.hpp +1 |
-| prepartitioned | logical | used | cases |  | config.cpp |
+| prepartitioned | logical | used | cases | with a multigrid chain and orography from a file ported now | config.cpp |
 | prime_mesh_name | character | used | cases |  | gungho_model.cpp, config.cpp |
 | topology | enumeration | used | cases |  | gungho_model.cpp, config.cpp |
 
@@ -752,21 +752,21 @@ which namelists leave out an option where they differ, or whose fallback changed
 
 | option | type | port | compared | note | read in |
 |---|---|---|---|---|---|
-| ancil_option | enumeration | ported now | reading | `idealised` is ported now; refuses `fixed`, `updating` and `start_dump` with `init_option` `analytic`, and `start_dump` with a start dump | gungho_model.cpp, atm_physics.cpp |
+| ancil_option | enumeration | ported now | reading | `idealised` is ported now; `start_dump` is ported now with a start dump; refuses it, `fixed` and `updating` with `init_option` `analytic` | gungho_model.cpp, atm_physics.cpp |
 | coarse_aerosol_ancil | logical | used | reading |  | ancil_fill.cpp, ancil.cpp |
 | coarse_orography_ancil | logical | used | cases |  | ancil_fill.cpp, ancil.cpp |
 | coarse_ozone_ancil | logical | used | reading |  | ancil_fill.cpp, ancil.cpp |
 | init_eos_height | integer | used | cases |  | gungho_model.cpp |
-| init_exner_method | enumeration | used | cases | refuses dump | gungho_model.cpp |
+| init_exner_method | enumeration | ported now | reading | `dump` is ported now | gungho_model.cpp |
 | init_option | enumeration | ported now | reading | `checkpoint_dump` is ported now; refuses `fe_start_dump` (the Fortran stops too) | gungho_model.cpp, atm_physics.cpp +1 |
 | init_sort_theta | logical | used | cases |  | gungho_model.cpp |
 | lbc_option | enumeration | used | cases |  | gungho_model.cpp, checkpoint.cpp +1 |
 | ls_option | enumeration | no effect |  | the linearisation state; the nonlinear model only reads it into a file list |  |
-| read_w2h_wind | logical | used | cases |  | gungho_model.cpp |
-| regrav_interp | logical | used | cases |  | gungho_model.cpp |
-| sea_ice_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); refuses `start_dump` | ancil_fill.cpp, ancil.cpp |
+| read_w2h_wind | logical | ported now | reading | was refused | gungho_model.cpp |
+| regrav_interp | logical | ported now | reading | was refused with a start dump; refused with LBCs from a file | gungho_model.cpp |
+| sea_ice_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); refuses `start_dump`, which needs the coupling to a sea ice model | ancil_fill.cpp, ancil.cpp |
 | snow_source | enumeration | ported now | reading | `surf` is ported now, with a checkpoint dump | ancil_fill.cpp, ancil.cpp |
-| sst_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); refuses `start_dump` | ancil_fill.cpp, ancil.cpp |
+| sst_source | enumeration | ported now | reading | `surf` is ported now with `ancil_option` `fixed` (the snow with a checkpoint dump only); `start_dump` is ported now with `ancil_option` `fixed` | ancil_fill.cpp, ancil.cpp |
 | zero_w2v_wind | logical | used | cases |  | gungho_model.cpp |
 
 ### &io
@@ -1274,7 +1274,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | option | type | port | compared | note | read in |
 |---|---|---|---|---|---|
 | n_orog_smooth | integer | refused now |  | > 0 with the ancillary orography (was not smoothed) | gungho_model.cpp |
-| orog_init_option | enumeration | used | reading | refuses start_dump | gungho_model.cpp |
+| orog_init_option | enumeration | ported now | reading | `start_dump` is ported now | gungho_model.cpp |
 | orography_order | integer | used | cases |  | gungho_model.cpp |
 | profile | enumeration | used | cases, no task |  | gungho_model.cpp |
 | w0_multigrid_mapping | logical | refused now |  | `.true.` for the ancillary orography with coarse nudging or the aerosol mesh (was mapped through W3), and with a multigrid chain (`ancil::map_surface_altitude_to_chain`). Elsewhere it has nothing to act on | gungho_model.cpp |
@@ -1372,7 +1372,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 |---|---|---|---|---|---|
 | generate_inner_halos | logical | used | cases |  | config.cpp |
 | inner_halo_tiles | logical | no effect |  | tiling and partition shape |  |
-| panel_decomposition | enumeration | used | cases | refuses any but auto, row | config.cpp |
+| panel_decomposition | enumeration | used | cases | `auto_nonuniform` is ported now; refuses the others | config.cpp |
 | panel_xproc | integer | no effect |  | tiling and partition shape |  |
 | panel_yproc | integer | no effect |  | tiling and partition shape |  |
 | partitioner | enumeration | used | cases |  | config.cpp |
