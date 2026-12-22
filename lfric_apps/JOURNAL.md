@@ -6730,6 +6730,15 @@ physics of all of them under `src/physics`). It is now split the same way.
   Each physics library also configures and compiles on its own with only lfric_core beside it. The GPU suite was not
   rerun on the split repositories (their trees are identical to the monorepo branch that passed it).
 
+## 2026-12-21 - Device microphysics (mphys), WIP, paused
+
+- **lw judged blocked** (about 18-20k lines in the call tree, std::vector based storage, derived types, throws, one call per segment, `runes()` with about 500 arguments; whole physics call sites are only about 3 s of 21 s at 8 threads), so mphys went first.
+- **Design.** `lfric_apps/tools/gen_mphys_device.py` generates `science/physics_schemes/um/mphys_device_gen.hpp` (namespace `mdev`) from the host column code, which is untouched. Work arrays are `devarena::dvec` over a per-thread slice of a managed buffer (`lfric_core/support/dev_arena.hpp`, freed blocks come back once the blocks above are freed). Module variables get replica namespaces, libm goes through `lfric::dlibm`, throws become `fail()` (trap), one column per thread. `mphys.cpp` gets `run_device()` plus `LFRIC_KCAP_DEVICE_KERNEL("mphys")`. Falls back to the host for diagnostics, process rates, random parameters, first-call constants and the orographic scheme (`orog_rain`, which needs float `sin`/`acos`, not ported; all gal10 configs use it, so gal10 always runs on the host).
+- **Verified (CUDA build, devphys).** `regression_atm_glob_aqua` bit for bit with the device path on (arena peak 18.9 kB of 39.8 kB per thread). Full GPU gate with `LFRIC_MPHYS_DEVICE=1`: 558 tests, exactly the known 15 failures (agnesi_mountain, bryan_fritsch dry/moist mpi_10, grabowski_clark mpi_10, warm3dbubble x2, robert_moist x6, robert_moist_lam x2, lam_ral4 2T x2), nothing new. CPU release build: 558/558 (3500 s).
+- **Timing (glob_aqua_threads_8, GPU build, OMP 8): the device path is slower.** mphys 7.66 s device vs 0.58 s host (24 calls; precipitating calls take about 0.29 s each for 864 columns, one thread each, 255 registers and 5 kB stack). A C12 grid gives too few threads for the long serial per-column work. gal10 falls back to the host (0.69 s vs 0.79 s, noise). So the device path is **opt-in** (`LFRIC_MPHYS_DEVICE=1`); the default is the host.
+- **Not done.** Speed-up (would need parallelism inside a column or much larger grids), float `sinf`/`acosf` port (glibc 2.43 sources in `~/src/glibc-2.43`), gal10 device timing, rsolver64 (solver untouched), build directories not yet deleted. Other schemes untouched.
+- A shared-CPU note: the `split` worktree's build directory was deleted by another session while this CUDA build used its Kokkos sources; worked around with a symlink to a copy.
+
 ## 2026-12-21 - The Fortran-to-C++ translators follow the six-repository layout
 
 - **What changed.** `f2c_parse.py` (the five copies: `science/physics_schemes/{f2c,comorph/f2c,hoc/f2c}`, `ukca/ukca/f2c`,
@@ -7064,3 +7073,51 @@ Work paused at Chris's request. State of branch `device-conv`:
   - `LFRIC_CONV_ARENA_REPORT=1` says when the host code was used or device results were dropped. If `kcap_conv_gr_bomex` drops them, the
     test passes without having tested the device.
   - A run with `conv_gr_segment=1` against 16 shows whether a case meets the `shallow_base_stress` dependence.
+## 2026-12-22 - Device microphysics: sinf and acosf, new storage and transfers (branch device-physics-2). NOT BUILT, NOT TESTED
+
+Coding only: g++ `-fsyntax-only` on the host build of `mphys.cpp`, and on the device branch with stand-ins for the CUDA names (types and
+calls; the `<<<>>>` launches removed). nvcc has not seen any of it, nothing has run, and there is no new timing.
+
+- **libm.** `lfric_core/support/glibc_libm_sincosf.hpp` ports glibc 2.43's `sinf` and `acosf`, `device_libm_sincosf.hpp` adds
+  `lfric::dlibm::sin(float)` and `acos(float)`. The installed libm (2.43-2ubuntu2.8) picks `__sinf_fma` by ifunc on this CPU (FMA and
+  AVX2); the fused operations are the ones in its disassembly. `acosf` has no ifunc variant and its code has no fused operation. The
+  coefficients and tables were compared with the bytes of the installed library. `cosf` is not used by the orographic scheme and is not
+  ported. `tests/libm/glibc_libm_f32_check.cpp` and `glibc_libm_f32_device_check.cu` cover both functions over all 2^32 inputs (not run).
+- **`orog_rain` no longer falls back to the host** in the device path, so the gal10 cases will run on the device for the first time
+  when `LFRIC_MPHYS_DEVICE=1` (`lsp_froude_moist` and `lsp_orogwater` have never run there).
+- **Why the first version was slow (reasoning from the code, not a measurement).** The code allocates about 400 one-element arrays per
+  level (`lsp_ice` 90, `ls_ppnc` 85, six in each `lsp_moments`). Each one was a block in the thread's arena, whose headers and data
+  are in global memory: about ten dependent accesses per allocation and release, each touching 32 cache lines per warp because the
+  slices are contiguous. At 70 levels that is a few hundred thousand serial round trips, 0.1 s or more per call, the size of the
+  0.29 s measured. Next to that, page migration, the 134 separate constant uploads and the NaN fill (39 arrays) look small.
+- **Storage** (`lfric_core/support/dev_column.hpp`, new; `dev_arena.hpp` and so the boundary layer are unchanged). The generator makes
+  the point counts the constant 1, so work arrays over the points are `pvec` (registers or stack), those over the levels `lvec` in an
+  arena interleaved by warp (`lptr`, stride 32), in device memory instead of managed. Functions with one call site are forced
+  inline. The NaN fill is dropped on the device (the host keeps it, and it is what shows that nothing reads an unset element). The
+  generator stops on an array length, a struct field or a point count it does not know. No arithmetic statement changed.
+- **Transfers** (`mphys.cpp`). The arguments are copied to one block of device memory and the written ones copied back, so managed pages do
+  not move; `LFRIC_MPHYS_STAGE=0` uses the fields in place with prefetches, as before. The four process-rate arrays are not sent.
+  Module variables are uploaded only when they changed. One warp per block; chunks of up to 8192 columns (arena at most 256 MB).
+- **Timing hook.** `LFRIC_MPHYS_TIMING=1` prints upload, launch, kernel and copy-back seconds at exit (`=2` each call as well). It waits for the
+  device between the parts. `LFRIC_MDEV_PEAK=1` now prints arena words.
+- **Kernel not split.** Set-up, level loop and output share about 35 level arrays, and the level loop, which holds nearly all the work, cannot
+  be split without storing `lsp_ice`'s state between kernels. Worth another look only if the timing shows spills dominate.
+- **Doubts.** nvcc may warn or refuse where a `__constant__` replica is passed by reference to `ConstantCache::update` (host code; the
+  CUDA header's own template does the same). Forced inlining may raise compile time and memory. Double precision is slow on a GeForce
+  (the ported `powf`, `expf` use it), so the device may still lose on a C12 grid. Refused options: next item.
+- **Refusals.** Each `throw` in the copied code is a trap on the device. `tools/device_traps.py` (new) makes the generator pair each one
+  with a host-side condition (`REFUSALS` in `gen_mphys_device.py`) and write `mdev_host::device_options_ok()`, which `run_device` tests:
+  a refused option goes to the host code, which refuses by name. The generator, also with `--check`, stops when a refusal has no
+  entry, its condition in the code differs from the entry's, or an entry has no refusal left.
+
+To verify (from `lfric_apps`, CUDA environment and configure line as in TESTING.md):
+
+- `python3 tools/gen_mphys_device.py --check`
+- `g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I ../lfric_core/support tests/libm/glibc_libm_f32_check.cpp -o fcheck`, then
+  `./fcheck sinf 8` and `./fcheck acosf 8`
+- `nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I ../lfric_core/support tests/libm/glibc_libm_f32_device_check.cu -o dfcheck`, then
+  `gpu_run.py -- ./dfcheck sinf` and `gpu_run.py -- ./dfcheck acosf`
+- CUDA build, then with `LFRIC_MPHYS_DEVICE=1 LFRIC_MDEV_PEAK=1`: `regression_atm_glob_aqua`, `regression_atm_glob_gal10`; no
+  "host fallback" line should appear for gal10 except where a diagnostic is due
+- the same two with `LFRIC_MPHYS_TIMING=1`, with and without `LFRIC_MPHYS_STAGE=0`, against `LFRIC_PHYS_TIMING=1` without the device path
+- the GPU gate with `LFRIC_MPHYS_DEVICE=1`, and the CPU suite (`mphys.cpp` changed only inside `KOKKOS_ENABLE_CUDA`, and in its includes)
