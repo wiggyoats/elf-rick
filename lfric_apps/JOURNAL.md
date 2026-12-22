@@ -6828,7 +6828,7 @@ Work paused at Chris's request. State of branch `device-conv`:
 - **Runner.** Upload errors throw. `upload` is `static`, so the one-copy-per-unit bug of the boundary layer cannot occur if a second
   file includes the header. The 24 kB stack limit is only set when `LFRIC_CONV_STACK_BYTES` is given, and before the upload: the
   driver raises the stack itself, and that binary's entry asks for 12.7 kB (more now that the dropped code is back).
-- **Arena.** Counting the arrays declared along the deepest call chain gives about 3.1 kB per level plus 9 kB for one column
+- **Arena.** Counting the arrays declared along the deepest call chain gives about 2.9 kB per level plus 16 kB for one column
   (218 kB at 70 levels). The slice is now 32 kB + 4 kB per level (was 64 kB + 12 kB), so more columns fit a batch.
 - **Optional outputs, Smagorinsky.** The 40 optional diagnostics that threw in `conv_gr_code`, and `delta_smag`, are now written from
   `conv_gr_kernel_mod.f90` for host and device; they run only when asked for. `device_ok()` therefore refuses only the

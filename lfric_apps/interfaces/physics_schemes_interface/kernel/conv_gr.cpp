@@ -1547,7 +1547,7 @@ bool device_ok(kcap::Record& r) {
 }
 
 // The arena (bytes) of one column thread. The arrays declared along the deepest call chain (conv_gr_code, glue_conv_6a,
-// mid_conv_6a, cor_engy_6a), counted from the generated source for one column, need about 3.1 kB per level plus 9 kB; an
+// mid_conv_6a, cor_engy_6a), counted from the generated source for one column, need about 2.9 kB per level plus 16 kB; an
 // arena that is too small traps, and LFRIC_CONV_ARENA_REPORT=1 prints the peak.
 std::size_t device_arena_bytes(const int nlayers) {
   if (const char* e = std::getenv("LFRIC_CONV_ARENA_BYTES")) return std::strtoull(e, nullptr, 10) / 16 * 16;
