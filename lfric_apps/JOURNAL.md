@@ -8154,3 +8154,53 @@ cd ../.. && cmake --preset release
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'opt_out|fields_out'
 # then a CUDA build, and the same tests with LFRIC_CONV_DEVICE=1, LFRIC_RAD_DEVICE=1 and the surface kernels' switches (ATM_SUITE_ROADMAP.md)
 ```
+
+### 2026-12-22 (more diagnostics, second part) - Guards, mean sea level pressure, pressure levels, potential vorticity (NOT BUILT, NOT TESTED)
+
+Branch `more-diagnostics`. Syntax-checked only (host flags; nothing CUDA).
+
+**Written**
+- **One guard for everything uncompared.** `unverified_diagnostics.inc` lists 209 ids whose values come from code that no reference case or capture compares: CoMorph's and Gregory-Rowntree's optional
+  outputs, the reflectivity, the other optional outputs, whatever `made_diags.cpp`, `cld_diags.hpp` and `column_diags.hpp` compute, and all that is new here. The check is with the refusal of
+  unported ids at the start of the run; `LFRIC_UNVERIFIED=1` turns it into a warning. `conv_gr` keeps its own check, for captures replayed without a model. The list was made by comparing the
+  table with the ids that existing reference cases sample (57 of 616), so no existing test is refused.
+- **`processed__pmsl`** (`pmsl.cpp`, `pmsl_kernels.hpp`), with `processed__pmsl_unsmooth`.
+- **Pressure levels** (`plev_diags.cpp`, `kernel/pres_lev_diags.hpp`), the aviation thicknesses and snow probability, `plev__mv_clim` and `plev__pv` (no suite file has these two).
+- **`plev__xi3`, `aviation__uv_wind_divergence`, `processed__pv_on_theta_levs`, `processed__theta_on_pv2`** (`vorticity_diags.cpp`, `vorticity_kernels.hpp`): the vorticity in W2 (weak projection
+  onto W1, strong curl) or W1, projected to longitude, latitude and radius components; Ertel's potential vorticity.
+- `Output::axis_values` (get_axis_values) in the XIOS layer.
+- Cases `gal10-dump-ancil-plev-opt-out` and `-plevclim-opt-out`, on 1 and 6 ranks; three more groups in `3dte-seuk-opt-out` (a limited area).
+- From the review of `2c7eb0b2`: `turbulence__rdz_tq` of the HoC scheme named a dummy argument (its case would have stopped part-way); `diagnostic_audit.py` now stops on a field name nothing
+  in the port has, on a convection output that only `conv_gr` would refuse, and when `--cases` finds no case; a call site whose optional diagnostics no file takes does nothing after its first step.
+
+**Mean sea level pressure and the number of ranks.** Read, not run. The sweeps are Jacobi's, from one field into another, so the order of the cells does not matter, and a halo cell is computed from the same
+numbers in the same order as its owner computes it. The one input that differs between ranks is `dx_at_w2` on a partition's edges, by the last bit (`calc_dA_at_w2` keeps the value of the cell visited last). The Fortran
+exchanges it in the first sweep that reaches the halo, and the field is the model's shared one, so the diagnostic can alter the shear, the mixing and SKEB on several ranks, and its own later
+values (UPSTREAM_ISSUES N58). The port shares the field the same way: `get_dx_at_w2`, and `stph_dx_exchanged` for SKEB's copy. `apply_viscosity` in `ffsl.cpp` still has a copy of its own.
+
+**Decisions**
+- The sweep is given a stencil of one cell, where the Fortran asks for depth + 1 and reads the nearest. The halo exchanged is the same depth.
+- `plev__thetaw` and the thicknesses are made from fields already zeroed outside the model when the `_clim` form is asked for in the same step, as in the Fortran (N59). `-plevclim-opt-out` covers it.
+- In a model no deeper than 200 m or 2000 m the Fortran's extrapolation level is unset; the port takes the top level.
+- UKCA's five stay refused: they need its diagnostic request tables.
+- `xi1`, `xi2`, `xi3` and `potential_vorticity` on model levels stay refused; no suite file has them.
+
+**Least sure of**
+- `dx_at_w2`'s halo state against the Fortran's over a long run, where other code exchanges the field too.
+- The averages XIOS makes of the XML's products (`plev__uu_clim` and so on): the port relies on XIOS having the two factors active.
+- The rounding of `MATMUL(TRANSPOSE(jac_inv), v)` in the potential vorticity: written as the W1 mass matrix has it.
+- `x**0.5` as `pow`, not `sqrt`, for the modulus of the potential vorticity.
+
+**To verify** (the 1-rank and 6-rank Fortran references first)
+```
+cd lfric_apps/reference/scripts
+X=reference/install/lfric_atm.xios-par-notrap
+bash make_glob_cases.sh gal10-dump-ancil-plev-opt-out gal10-dump-ancil-plevclim-opt-out 3dte-seuk-opt-out
+bash make_glob_cases.sh gal10-dump-ancil-plev-opt-out-mpi6 gal10-dump-ancil-plevclim-opt-out-mpi6
+for c in glob-gal10-dump-ancil-plev-opt-out glob-gal10-dump-ancil-plevclim-opt-out lam-3dte-seuk-opt-out; do bash run_atm.sh $c "$X" 1; done
+for c in glob-gal10-dump-ancil-plev-opt-out-mpi6 glob-gal10-dump-ancil-plevclim-opt-out-mpi6; do bash run_atm.sh $c "$X" 6; done
+cd ../.. && cmake --preset release && cmake --build --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'opt_out|fields_out|aero_out|bomex_out'
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500      # nothing else may change
+# then a CUDA build: pmsl and the vorticity run on the device
+```

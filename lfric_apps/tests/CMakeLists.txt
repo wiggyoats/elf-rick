@@ -644,6 +644,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the optional outputs of the physics kernels, a file for each group (no Fortran reference yet: skipped)
       "gungho_model|atm_glob_gal10_dump_ancil_opt_out|atm/glob-gal10-dump-ancil-opt-out|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_opt_out_mpi6|atm/glob-gal10-dump-ancil-opt-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_plev_opt_out|atm/glob-gal10-dump-ancil-plev-opt-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_plev_opt_out_mpi6|atm/glob-gal10-dump-ancil-plev-opt-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_plevclim_opt_out|atm/glob-gal10-dump-ancil-plevclim-opt-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_plevclim_opt_out_mpi6|atm/glob-gal10-dump-ancil-plevclim-opt-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_murk_casim_opt_out|atm/glob-gal10-dump-ancil-murk-casim-opt-out|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_coma9_opt_out|atm/glob-coma9-opt-out|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_scm_llcs_opt_out|atm/scm-llcs-opt-out|1|1|--program-name=lfric_atm --reference-order"

@@ -1,6 +1,7 @@
 # The diagnostics of the -opt-out cases (make_glob_cases.sh): a group, which makes an output file of its own, and a field id.
 # rad: made on radiation steps only; refl: the radar reflectivity, of the UM microphysics and of CASIM; comorph, llcs, hoc: what those schemes send.
-# The -fields-out cases leave out the ids of the first six groups (to column), some of which the Fortran does not set on every step.
+# pmsl, plev, plevclim, pv: mean sea level pressure, pressure levels (plevclim: zero outside the model, and what the XML makes of those), potential vorticity.
+# The -fields-out cases leave out the ids of rad, conv, surface, drag, column, refl, pmsl, plev, plevclim and pv, some of which the Fortran does not set on every step.
 conv convection__dth_conv_noshal
 conv convection__dmv_conv_noshal
 conv convection__cca_unadjusted
@@ -190,3 +191,41 @@ hoc turbulence__rhokm
 hoc turbulence__rhokh
 hoc turbulence__dtrdz_tq
 hoc turbulence__rdz_tq
+pmsl processed__pmsl
+pmsl processed__pmsl_unsmooth
+plev plev__temp
+plev plev__thetaw
+plev plev__u
+plev plev__v
+plev plev__w
+plev plev__geopot
+plev plev__rh_water
+plev plev__rh_ice
+plev plev__xi3
+plev aviation__geopot_thickness_850
+plev aviation__geopot_thickness_500
+plev aviation__snow_probability
+plev aviation__uv_wind_divergence
+plevclim plev__heaviside
+plevclim plev__temp_clim
+plevclim plev__u_clim
+plevclim plev__v_clim
+plevclim plev__w_clim
+plevclim plev__omega_clim
+plevclim plev__mv_clim
+plevclim plev__qv_clim
+plevclim plev__geopot_clim
+plevclim plev__rh_ice_clim
+plevclim plev__uu_clim
+plevclim plev__uv_clim
+plevclim plev__uom_clim
+plevclim plev__ut_clim
+plevclim plev__vv_clim
+plevclim plev__vom_clim
+plevclim plev__vt_clim
+plevclim plev__omom_clim
+plevclim plev__omt_clim
+plevclim plev__tt_clim
+pv plev__pv
+pv processed__pv_on_theta_levs
+pv processed__theta_on_pv2

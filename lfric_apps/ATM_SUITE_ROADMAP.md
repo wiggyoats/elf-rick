@@ -296,7 +296,8 @@ Written on 2026-12-22, NOT BUILT, NOT TESTED, and off unless asked for (all in o
 The tests `kcap_*_rad_device*` and `unit_rad_device*` choose the radiation's device path themselves, so in a CUDA build they run the new code
 without any switch. `tests/bench` measures from how many columns each switch pays.
 
-`LFRIC_UNVERIFIED=1` is something else: it lets `conv_gr` write optional outputs that were never compared with the Fortran, on host and device.
+`LFRIC_UNVERIFIED=1` is something else: it lets a run write diagnostics that were never compared with the Fortran (`unverified_diagnostics.inc`, and `conv_gr`'s own check),
+on host and device.
 
 Not done:
 - **Physics still on the host** (without those switches): `lw` and `sw` (SOCRATES), `mphys`, `conv_gr`, `sw_rad_tile`, `bl_imp2`, `bl_exp_du`, `bl_imp_du`, the JULES kernels, the two drag schemes and every other
