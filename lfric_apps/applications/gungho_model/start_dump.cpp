@@ -10,6 +10,7 @@
 #include "applications/gungho_model/ffsl.hpp"
 #include "applications/gungho_model/gungho_model_kernels.hpp"
 #include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/sample_w3_to_wtheta_kernel.hpp"
 #include "applications/gungho_model/semi_implicit_kernels.hpp"
 #include "applications/gungho_model/si_operators_kernels.hpp"
 #include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
@@ -53,13 +54,12 @@ int nearest_level(const Mesh& mesh, const int height) {
 }  // namespace
 
 // hydrostatic_balance of map_fd_to_prognostics_alg_mod: with exner_from_rho, the Exner pressure from the equation of state at
-// the level eos_height names; then hydrostatic balance with the vertical Coriolis term from there (and, with recompute_rho, the
+// the level eos_height names; then, shallow, hydrostatic balance with the vertical Coriolis term from there (and, with recompute_rho, the
 // density from the equation of state), in the columns the mask (W3, null for every column) is on.
 void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, const Field& theta, const Field& u,
                          const std::array<Field, num_moist_factors>& moist_dyn, const int eos_height, const bool recompute_rho,
                          const bool exner_from_rho, const Field* lbc_mask) {
   const Settings& s = model.settings;
-  if (!s.shallow) throw std::runtime_error("gungho_model port: the hydrostatic balance is ported for shallow atmospheres only");
   const Coordinates& c = model.coordinates;
   const Field& phi = get_geopotential(model);
   const bool planar = !model.u.fs().mesh().is_spherical();
@@ -95,10 +95,34 @@ void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, con
     builtins::setval_c(ones, 1.0);
     lbc_mask = &ones;
   }
-  psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, phi, model.height_w3, *lbc_mask, s.cp,
-              eos_level);
-  if (recompute_rho)
-    psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
+  if (s.shallow) {
+    psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, phi, model.height_w3, *lbc_mask, s.cp,
+                eos_level);
+    if (recompute_rho)
+      psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
+    return;
+  }
+
+  // A deep atmosphere: the balance with a constant gravity down to the surface (the kernel does it to the top too), the absolute temperature
+  // of that state, and from the surface up the balance with the model's own geopotential for that temperature; then theta and the density again
+  // (whatever recompute_rho says). With regrav_interp the temperature is first moved from geopotential heights to the model's.
+  const Field geopotential_g_const(phi.fs_ptr(), "geopotential_g_const"), exner_in_wth(theta.fs_ptr(), "exner_in_wth"),
+      temperature(theta.fs_ptr(), "temperature");
+  builtins::a_times_X(geopotential_g_const, s.gravity, model.height_w3);
+  psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, geopotential_g_const, model.height_w3, *lbc_mask,
+              s.cp, eos_level);
+  psy::invoke(sci_k::sample_w3_to_wtheta_kernel<>{}, exner_in_wth, exner, model.height_wth, model.height_w3);
+  builtins::X_times_Y(temperature, exner_in_wth, theta);
+  if (s.regrav_interp) {
+    const Field temp(theta.fs_ptr(), "temp");
+    builtins::setval_X(temp, temperature);
+    psy::invoke(dumpk::regrav_geopot_kernel{}, temperature, temp, model.height_wth, s.planet_radius);
+  }
+  psy::invoke(dumpk::regrav_preserve_t_kernel{}, exner, temperature, c_vert_term, moist_dyn[gas_law], moist_dyn[total_mass], phi,
+              model.height_w3, model.height_wth, *lbc_mask, s.cp);
+  psy::invoke(sci_k::sample_w3_to_wtheta_kernel<>{}, exner_in_wth, exner, model.height_wth, model.height_w3);
+  builtins::X_divideby_Y(theta, temperature, exner_in_wth);
+  psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
 }
 
 Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
