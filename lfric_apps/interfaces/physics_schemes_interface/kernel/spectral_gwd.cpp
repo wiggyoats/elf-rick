@@ -1,7 +1,10 @@
 // spectral_gwd_kernel_mod: USSP spectral gravity-wave drag, ported from spectral_gwd_kernel_mod.f90
 #include "interfaces/physics_schemes_interface/kernel/spectral_gwd.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
@@ -15,6 +18,10 @@
 #include "science/physics_schemes/um/modules/level_heights_mod.hpp"
 #include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "support/device_run.hpp"
+#include "interfaces/physics_schemes_interface/kernel/spectral_gwd_device_gen.hpp"
+#endif
 
 namespace lfric::physics {
 
@@ -108,7 +115,98 @@ void spectral_gwd_code(int32_t nlayers, int32_t seg_len, double* du_spectral_gwd
   out(tau_north_spectral_gwd, gwspec_nflux);
 }
 
+#ifdef KOKKOS_ENABLE_CUDA
+namespace gdev {
+
+// One thread per column: the device copy of spectral_gwd_code with seg_len = 1 and the maps offset to the column.
+struct SpectralGwdDevice {
+  int32_t nlayers, ndf_w3, undf_w3, ndf_wth, undf_wth, ndf_2d, undf_2d, first;
+  double *du, *dv, *dt;
+  const double *u, *v, *wetrho, *exner, *theta, *hw3, *hwth, *totalppn, *latitude;
+  double *te, *ts, *tw, *tn;
+  const int32_t *map_w3, *map_wth, *map_2d;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {
+    const std::size_t col = std::size_t(first + c);
+    spectral_gwd_code(nlayers, 1, du, dv, dt, u, v, wetrho, exner, theta, hw3, hwth, totalppn, latitude, te, ts, tw, tn, ndf_w3,
+                      undf_w3, map_w3 + col * ndf_w3, ndf_wth, undf_wth, map_wth + col * ndf_wth, ndf_2d, undf_2d,
+                      map_2d + col * ndf_2d);
+  }
+};
+
+}  // namespace gdev
+#endif  // KOKKOS_ENABLE_CUDA
+
 namespace {
+
+#ifdef KOKKOS_ENABLE_CUDA
+// Runs the columns on the device; false when this call needs the host code. The host code of this kernel refuses nothing now;
+// tools/gen_spectral_gwd_device.py stops when it gets a refusal without a condition in device_options_ok.
+bool run_device(kcap::Record& r) {
+  using devrun::DeviceTiming;
+  if (!gdev_host::device_options_ok() || !gdev_host::tables_fit()) return false;
+  const int columns = r.i4s("ncell_2d_no_halos");
+  if (columns < 1) return true;
+  // LFRIC_SPECTRAL_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_SPECTRAL_STAGE=0: the managed fields in place
+  static DeviceTiming timing("spectral_gwd", "LFRIC_SPECTRAL_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_SPECTRAL_STAGE", '0');
+  timing.start(columns);
+  gdev::SpectralGwdDevice f;
+  f.nlayers = r.i4s("nlayers_du_spectral_gwd");
+  f.ndf_w3 = r.i4s("ndf_w3");
+  f.undf_w3 = r.i4s("undf_w3");
+  f.ndf_wth = r.i4s("ndf_wtheta");
+  f.undf_wth = r.i4s("undf_wtheta");
+  f.ndf_2d = r.i4s("ndf_ads1_totalppn");
+  f.undf_2d = r.i4s("undf_ads1_totalppn");
+  devrun::DeviceArrays arrays(r, staged);
+  arrays.inout("du_spectral_gwd_data", f.du);
+  arrays.inout("dv_spectral_gwd_data", f.dv);
+  arrays.inout("dtemp_spectral_gwd_data", f.dt);
+  arrays.in("u_in_w3_data", f.u);
+  arrays.in("v_in_w3_data", f.v);
+  arrays.in("wetrho_in_w3_data", f.wetrho);
+  arrays.in("exner_in_wth_data", f.exner);
+  arrays.in("theta_data", f.theta);
+  arrays.in("height_w3_data", f.hw3);
+  arrays.in("height_wth_data", f.hwth);
+  arrays.in("totalppn_data", f.totalppn);
+  arrays.in("latitude_w3_data", f.latitude);
+  arrays.in("map_w3", f.map_w3);
+  arrays.in("map_wtheta", f.map_wth);
+  arrays.in("map_ads1_totalppn", f.map_2d);
+  // the stress diagnostics (one element unless wanted)
+  f.te = f.ts = f.tw = f.tn = nullptr;
+  if (r.get("tau_east_spectral_gwd_data").count() > 1) arrays.inout("tau_east_spectral_gwd_data", f.te);
+  if (r.get("tau_south_spectral_gwd_data").count() > 1) arrays.inout("tau_south_spectral_gwd_data", f.ts);
+  if (r.get("tau_west_spectral_gwd_data").count() > 1) arrays.inout("tau_west_spectral_gwd_data", f.tw);
+  if (r.get("tau_north_spectral_gwd_data").count() > 1) arrays.inout("tau_north_spectral_gwd_data", f.tn);
+  arrays.upload();
+  timing.mark(DeviceTiming::upload, true);
+
+  gdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), ussp_heating);
+  const std::size_t words = gdev::column_words(f.nlayers);
+  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
+  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
+  static devarena::DeviceBuffer arena_buffer;
+  void* arena = arena_buffer.get(devarena::interleaved_bytes(std::min(chunk, columns), words));
+  int last = 0;
+  for (int first = 0; first < columns; first += chunk) {
+    f.first = first;
+    last = std::min(chunk, columns - first);
+    devarena::column_launch_interleaved(f, last, arena, words);
+  }
+  timing.mark(DeviceTiming::launch, false);
+  timing.mark(DeviceTiming::kernel, true);
+  if (std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "spectral_gwd device: arena peak %zu of %zu words, %d columns\n",
+                 devarena::interleaved_peak(arena, last, words), words, columns);
+  arrays.copy_back();
+  devphys::wait();
+  timing.mark(DeviceTiming::copy_back, false);
+  timing.stop();
+  return true;
+}
+#endif  // KOKKOS_ENABLE_CUDA
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
@@ -123,6 +221,13 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // um_sizes_init(ncells): row_length = ncells, rows = 1; halos 0
   atm_fields_bounds_mod::set_bounds_all(seg_len, 1, nlayers);
   atm_fields_bounds_mod::set_bounds_uv_s();
+#ifdef KOKKOS_ENABLE_CUDA
+  // Opt-in (LFRIC_SPECTRAL_DEVICE=1): not built, tested or timed yet (JOURNAL 2026-12-22), so the host is the default.
+  static const bool want_device = devrun::environment_is("LFRIC_SPECTRAL_DEVICE", '1');
+  if (want_device && devphys::enabled() && run_device(r)) return;
+  if (want_device && std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "spectral_gwd device: host fallback (enabled=%d)\n", int(devphys::enabled()));
+#endif
   auto tau = [&](const char* name) -> double* {
     return r.get(name).count() == 1 ? nullptr : r.r8(name);
   };
