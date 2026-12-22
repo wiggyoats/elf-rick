@@ -6876,7 +6876,8 @@ names, the CUDA side were put through `g++ -fsyntax-only`; nvcc has not seen any
   `bl_exp_du` and `bl_imp_du` are serial and could use the same disjointness test to run in chunks.
 - **Doubts.** (1) The arena sizes are counted by hand: too small a one traps, it does not corrupt. (2) The read-mostly advice may
   cost more than it saves where the host rewrites a field between launches. (3) The constant cache assumes nothing reloads the
-  CUDA module. (4) `sw_rad_tile` has no captured calls, so only the model runs compare it.
+  CUDA module. (4) `sw_rad_tile` has captured calls but
+  no kcap test is registered for them on this branch (`device-bl-3` adds them).
 
 **To verify** (in `lfric_apps`, after the CUDA configure of TESTING.md; nvcc and GPU queue rules as usual):
 
