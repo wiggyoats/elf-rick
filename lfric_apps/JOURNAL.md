@@ -6837,3 +6837,49 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
+
+## 2026-12-22 - Device microphysics: sinf and acosf, new storage and transfers (branch device-physics-2). NOT BUILT, NOT TESTED
+
+Coding only: g++ `-fsyntax-only` on the host build of `mphys.cpp`, and on the device branch with stand-ins for the CUDA names (types and
+calls; the `<<<>>>` launches removed). nvcc has not seen any of it, nothing has run, and there is no new timing.
+
+- **libm.** `lfric_core/support/glibc_libm_sincosf.hpp` ports glibc 2.43's `sinf` and `acosf`, `device_libm_sincosf.hpp` adds
+  `lfric::dlibm::sin(float)` and `acos(float)`. The installed libm (2.43-2ubuntu2.8) picks `__sinf_fma` by ifunc on this CPU (FMA and
+  AVX2); the fused operations are the ones in its disassembly. `acosf` has no ifunc variant and its code has no fused operation. The
+  coefficients and tables were compared with the bytes of the installed library. `cosf` is not used by the orographic scheme and is not
+  ported. `tests/libm/glibc_libm_f32_check.cpp` and `glibc_libm_f32_device_check.cu` cover both functions over all 2^32 inputs (not run).
+- **`orog_rain` no longer falls back to the host** in the device path, so the gal10 cases will run on the device for the first time
+  when `LFRIC_MPHYS_DEVICE=1` (`lsp_froude_moist` and `lsp_orogwater` have never run there).
+- **Why the first version was slow (reasoning from the code, not a measurement).** The code allocates about 400 one-element arrays per
+  level (`lsp_ice` 90, `ls_ppnc` 85, six in each `lsp_moments`). Each one was a block in the thread's arena, whose headers and data
+  are in global memory: about ten dependent accesses per allocation and release, each touching 32 cache lines per warp because the
+  slices are contiguous. At 70 levels that is a few hundred thousand serial round trips, 0.1 s or more per call, the size of the
+  0.29 s measured. Next to that, page migration, the 134 separate constant uploads and the NaN fill (39 arrays) look small.
+- **Storage** (`lfric_core/support/dev_column.hpp`, new; `dev_arena.hpp` and so the boundary layer are unchanged). The generator makes
+  the point counts the constant 1, so work arrays over the points are `pvec` (registers or stack), those over the levels `lvec` in an
+  arena interleaved by warp (`lptr`, stride 32), in device memory instead of managed. Functions with one call site are forced
+  inline. The NaN fill is dropped on the device (the host keeps it, and it is what shows that nothing reads an unset element). The
+  generator stops on an array length, a struct field or a point count it does not know. No arithmetic statement changed.
+- **Transfers** (`mphys.cpp`). The arguments are copied to one block of device memory and the written ones copied back, so managed pages do
+  not move; `LFRIC_MPHYS_STAGE=0` uses the fields in place with prefetches, as before. The four process-rate arrays are not sent.
+  Module variables are uploaded only when they changed. One warp per block; chunks of up to 8192 columns (arena at most 256 MB).
+- **Timing hook.** `LFRIC_MPHYS_TIMING=1` prints upload, launch, kernel and copy-back seconds at exit (`=2` each call as well). It waits for the
+  device between the parts. `LFRIC_MDEV_PEAK=1` now prints arena words.
+- **Kernel not split.** Set-up, level loop and output share about 35 level arrays, and the level loop, which holds nearly all the work, cannot
+  be split without storing `lsp_ice`'s state between kernels. Worth another look only if the timing shows spills dominate.
+- **Doubts.** nvcc may warn or refuse where a `__constant__` replica is passed by reference to `ConstantCache::update` (host code; the
+  CUDA header's own template does the same). Forced inlining may raise compile time and memory. Double precision is slow on a GeForce
+  (the ported `powf`, `expf` use it), so the device may still lose on a C12 grid. An unsupported option traps on the device where the host
+  throws a message.
+
+To verify (from `lfric_apps`, CUDA environment and configure line as in TESTING.md):
+
+- `python3 tools/gen_mphys_device.py --check`
+- `g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I ../lfric_core/support tests/libm/glibc_libm_f32_check.cpp -o fcheck`, then
+  `./fcheck sinf 8` and `./fcheck acosf 8`
+- `nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I ../lfric_core/support tests/libm/glibc_libm_f32_device_check.cu -o dfcheck`, then
+  `gpu_run.py -- ./dfcheck sinf` and `gpu_run.py -- ./dfcheck acosf`
+- CUDA build, then with `LFRIC_MPHYS_DEVICE=1 LFRIC_MDEV_PEAK=1`: `regression_atm_glob_aqua`, `regression_atm_glob_gal10`; no
+  "host fallback" line should appear for gal10 except where a diagnostic is due
+- the same two with `LFRIC_MPHYS_TIMING=1`, with and without `LFRIC_MPHYS_STAGE=0`, against `LFRIC_PHYS_TIMING=1` without the device path
+- the GPU gate with `LFRIC_MPHYS_DEVICE=1`, and the CPU suite (`mphys.cpp` changed only inside `KOKKOS_ENABLE_CUDA`, and in its includes)

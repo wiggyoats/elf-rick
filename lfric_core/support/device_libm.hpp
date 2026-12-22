@@ -10,6 +10,7 @@
 // psy (kernel.hpp), which have no cbrt, sinh, cosh, tanh or erf, and the float versions of the unported functions are
 // compile errors here; lfric_apps tools/check_device_libm.sh (ctest lint_device_libm) rejects kernel headers that name libm
 // functions directly (Kokkos::tanh, std::erf, ...).
+// Additions in their own headers: device_libm_tanh.hpp (tanh) and device_libm_sincosf.hpp (sin and acos in float).
 #pragma once
 
 #include <Kokkos_Core.hpp>
