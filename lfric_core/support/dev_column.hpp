@@ -11,6 +11,8 @@
 //               one contiguous 256-byte row, so a warp in step reads it with one access. Allocation moves one counter; lvecs are
 //               locals, destroyed in reverse order, so a release sets the counter back. No header per block.
 //   lptr<T>     the pointer to such an array (stride column_lanes), with the operations the translated code uses on double*.
+//   ColumnScope the arena counter of a function: on return everything allocated since goes back (for farray_column.hpp's arrays,
+//               which can be members of structs and so need not be destroyed in reverse order).
 //
 // The storage changes no arithmetic: the same values are computed in the same order. An arena that runs out traps the kernel.
 //
@@ -91,6 +93,38 @@ inline void col_release(std::uint64_t) {}
 inline void col_reset() {}
 #endif
 }  // namespace detail
+
+// n elements of any type in whole words, interleaved like the rest: element i of this thread is p[i * column_lanes].
+template <class T>
+KOKKOS_INLINE_FUNCTION T* col_array(std::size_t n) {
+  static_assert(8 % sizeof(T) == 0, "col_array: an element must divide a word");
+#ifdef __CUDA_ARCH__
+  std::uint64_t start;
+  const std::uint64_t* o = detail::col_alloc((n * sizeof(T) + 7) / 8, start);
+  const std::size_t lane = (std::size_t(blockIdx.x) * blockDim.x + threadIdx.x) % column_lanes;
+  return reinterpret_cast<T*>(const_cast<std::uint64_t*>(o - lane)) + lane;
+#else
+  (void)n;
+  Kokkos::abort("dev_column: device code only");
+  return nullptr;
+#endif
+}
+
+class ColumnScope {
+ public:
+#ifdef __CUDA_ARCH__
+  __device__ ColumnScope() : top_(detail::col_origin()[0]) {}
+  __device__ ~ColumnScope() { detail::col_release(top_); }
+#else
+  KOKKOS_INLINE_FUNCTION ColumnScope() {}
+  KOKKOS_INLINE_FUNCTION ~ColumnScope() {}
+#endif
+  ColumnScope(const ColumnScope&) = delete;
+  ColumnScope& operator=(const ColumnScope&) = delete;
+
+ private:
+  std::uint64_t top_ = 0;
+};
 
 template <class T>
 class lvec {
