@@ -38,6 +38,13 @@ Mirror mirror(kcap::Record& r, const std::string& name, int slot);
 // Moves managed memory to the device or the host ahead of its use (cudaMemPrefetchAsync on the default stream).
 void prefetch(void* p, std::size_t bytes, bool to_device);
 
+// Whether the caller keeps track of where the fields held by reference (put_r8_ref) are (support/resident.hpp, LFRIC_RESIDENT): it has
+// sent them ahead, and a runner neither moves them nor sends its results home.
+bool fields_stay();
+
+// Managed memory that is read on both sides may have a copy of its pages on each (a hint: the values are the same either way).
+void advise_read_mostly(void* p, std::size_t bytes, bool on);
+
 
 // Waits for the device and rethrows a failed launch.
 void wait();

@@ -1482,6 +1482,7 @@ const lfric::Field& AtmPhysics::da_now(const bool slow) {
 }
 
 void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr) {
+  lfric::physics::resident::next_step();
   using namespace atm;
   Model& m = model_;
   PhysicsFields& f = *m.physics;

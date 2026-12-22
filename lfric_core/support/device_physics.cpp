@@ -1,5 +1,7 @@
 #include "support/device_physics.hpp"
 
+#include "support/resident.hpp"
+
 #include <Kokkos_Core.hpp>
 
 #include <algorithm>
@@ -22,6 +24,8 @@ bool enabled() {
   return false;
 #endif
 }
+
+bool fields_stay() { return resident::active(); }
 
 #ifdef KOKKOS_ENABLE_CUDA
 namespace {
@@ -53,6 +57,15 @@ void prefetch([[maybe_unused]] void* p, [[maybe_unused]] std::size_t bytes, [[ma
   cudaMemPrefetchAsync(p, bytes, loc, 0, Kokkos::DefaultExecutionSpace().cuda_stream());
 }
 
+void advise_read_mostly(void* p, const std::size_t bytes, const bool on) {
+  if (bytes == 0) return;
+  cudaMemLocation loc;
+  loc.type = cudaMemLocationTypeDevice;
+  loc.id = 0;
+  if (cudaMemAdvise(p, bytes, on ? cudaMemAdviseSetReadMostly : cudaMemAdviseUnsetReadMostly, loc) != cudaSuccess)
+    cudaGetLastError();  // (only a hint: wait() must not take it for a failed launch)
+}
+
 void wait() {
   Kokkos::fence();
   const cudaError_t err = cudaGetLastError();
@@ -61,6 +74,7 @@ void wait() {
 #else
 void* scratch(int, std::size_t) { throw std::runtime_error("devphys: no device"); }
 void prefetch(void*, std::size_t, bool) {}
+void advise_read_mostly(void*, std::size_t, bool) {}
 void wait() {}
 #endif
 
@@ -71,7 +85,7 @@ Mirror mirror(kcap::Record& r, const std::string& name, const int slot) {
   if (a.ext && a.ext_bytes > 0) {  // held by reference, in managed memory: used in place
     m.dev = a.ext;
     m.in_place = true;
-    prefetch(a.ext, a.ext_bytes, true);
+    if (!fields_stay()) prefetch(a.ext, a.ext_bytes, true);
     return m;
   }
   const std::size_t bytes = a.bytes.size();
@@ -81,12 +95,12 @@ Mirror mirror(kcap::Record& r, const std::string& name, const int slot) {
 }
 
 void Mirror::done() const {
-  if (in_place) prefetch(array->ext, array->ext_bytes, false);
+  if (in_place && !fields_stay()) prefetch(array->ext, array->ext_bytes, false);
 }
 
 void Mirror::out() const {
   if (in_place) {
-    prefetch(array->ext, array->ext_bytes, false);  // the host reads it next
+    if (!fields_stay()) prefetch(array->ext, array->ext_bytes, false);  // the host reads it next
     return;
   }
   std::memcpy(array->bytes.data(), dev, array->bytes.size());
