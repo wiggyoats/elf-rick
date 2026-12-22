@@ -736,5 +736,14 @@ foreach(kc "conv_ll|scm-llcs"
     WORKING_DIRECTORY ${dir})
 endforeach()
 
+# The device kernels' arena (support/dev_column.hpp) on emulated lanes that allocate differently: no lane may see another's writes.
+# Host builds only (it stands in for the CUDA names); no input data, seconds.
+if(NOT Kokkos_ENABLE_CUDA)
+  find_package(Threads REQUIRED)
+  add_executable(dev_column_lanes dev_column_lanes.cpp)
+  target_link_libraries(dev_column_lanes PRIVATE lfric Threads::Threads)
+  add_test(NAME dev_column_lanes COMMAND dev_column_lanes)
+endif()
+
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
