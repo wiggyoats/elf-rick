@@ -338,11 +338,11 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
-      for f in configuration.nml iodef.xml mesh_C12.nc nc_bits_args.txt; do [ -f "$R/atm/glob-$b/$f" ] && cp "$R/atm/glob-$b/$f" "$d/"; done
+      for f in configuration.nml iodef.xml mesh_C12.nc mesh_C12_MG_l2.nc nc_bits_args.txt; do [ -f "$R/atm/glob-$b/$f" ] && cp "$R/atm/glob-$b/$f" "$d/"; done
       for l in lut precalc spec dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
       for f in "$R"/atm/glob-$b/file_def_*.xml; do [ -f "$f" ] && cp "$f" "$d/"; done
       # the stand-in ancillaries, converted to NetCDF-4 (nccopy -k 4): the parallel-NetCDF XIOS opens a file on several ranks with
@@ -1087,6 +1087,53 @@ PY
       echo "${stem}_0000000008.nc" > "$d/nc_bits_args.txt"
       sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
       echo "glob-$b with an ancillary option ($t): see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    gal10-dump-ancil-caero|gal10-dump-ancil-caero-nodust|gal10-dump-ancil-caero-upd|gal10-dump-ancil-caero-mg)
+                  # the suite's coarse_aero opt (nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded): coarse_rad_aerosol, with coarse_aerosol_ancil and
+                  # coarse_ozone_ancil, on the start-dump case with stand-in ancillaries (make that case first: gal10-dump-ancil, or gal10-dump-ancil-upd for
+                  # -upd). The aerosol mesh is multigrid_l2, C3 of the C12 multigrid mesh (a ratio of 4, as the suite's C48 to C12), whose stand-in ozone
+                  # and aerosol files are in ancil/coarse.
+                  # -nodust: glomap_mode 'climatology' and the physics segments, the no_dust and physics_segmentation opts of the threaded task;
+                  # -upd: ancil_option 'updating' (the coarse files re-read and mapped again in the run) with lowest_order_aero_flag on (the start-up
+                  # mapping of the ancillaries is linear all the same, the updates and the aerosol chain's are constant);
+                  # -mg: a multigrid chain (dynamics, multigrid_l1) with the ancillary orography mapped to it, as the suite's C48_MG has. (The mesh has no
+                  # multigrid_l1:multigrid_l2 map, so the chain is two meshes long.)
+                  # Each writes a checkpoint at the end, compared bit by bit: the aerosol climatology fields in it are on the aerosol mesh.
+      b=gal10-dump-ancil; [ $t = gal10-dump-ancil-caero-upd ] && b=gal10-dump-ancil-upd
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-$b/{case_info.txt,configuration.nml,iodef.xml} "$d/"
+      for l in spec dump lut precalc; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      gen_mesh_c12_mg_l2; cp "$R/mesh-C12_MG_l2/mesh_C12_MG_l2.nc" "$d/"
+      sed -i 's/mesh_C12/mesh_C12_MG_l2/g' "$d/case_info.txt"
+      stem=restart_${t//-/_}
+      steps=$(grep -o 'steps=[0-9]*' "$d/case_info.txt" | head -1 | cut -d= -f2)
+      $P "$d/configuration.nml" base_mesh.file_prefix="'mesh_C12_MG_l2'" formulation.use_multires_coupling=.true. \
+        files.coarse_ancil_directory="'ancil/coarse'" initialization.coarse_aerosol_ancil=.true. initialization.coarse_ozone_ancil=.true. \
+        multires_coupling.aerosol_mesh_name="'multigrid_l2'" multires_coupling.coarse_aerosol_transport=.false. multires_coupling.coarse_nudging=.false. \
+        multires_coupling.coarse_rad_aerosol=.true. multires_coupling.dynamics_mesh_name="'dynamics'" \
+        multires_coupling.lowest_order_aero_flag=$([ $t = gal10-dump-ancil-caero-upd ] && echo .true. || echo .false.) \
+        multires_coupling.multires_coupling_mesh_tags="'dynamics','multigrid_l2'" multires_coupling.multires_coupling_mode="'test'" \
+        multires_coupling.negative_correction="'none'" multires_coupling.nudging_mesh_name="'dynamics'" multires_coupling.orography_mesh_name="'dynamics'" \
+        multires_coupling.physics_mesh_name="'dynamics'" multires_coupling.reconstruction="'simple'" multires_coupling.recovery_order="'linear'" \
+        files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true.
+      printf '%s_%010d.nc\n' "$stem" "$steps" > "$d/nc_bits_args.txt"
+      case $t in
+        gal10-dump-ancil-caero-nodust) $P "$d/configuration.nml" aerosol.glomap_mode="'climatology'" aerosol.horiz_d=- aerosol.us_am=- \
+          microphysics.prog_tnuc=.false. physics.gw_segment=32 physics.ls_ppn_segment=32 physics.ussp_segment=4 ;;
+        gal10-dump-ancil-caero-mg) $P "$d/configuration.nml" formulation.l_multigrid=.true. helmholtz_solver.preconditioner="'multigrid'" \
+          multigrid.chain_mesh_tags="'dynamics','multigrid_l1'" multigrid.coarsen_multigrid_tiles=.false. multigrid.multigrid_chain_nitems=2 \
+          multigrid.n_coarsesmooth=4 multigrid.n_postsmooth=2 multigrid.n_presmooth=2 multigrid.smooth_relaxation=0.8 ;;
+      esac
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = '<grid_definition src="../metadata/grid_def_aero_ctl.xml"/>'
+assert s.count(old) == 1 and "grid_def_radaer" not in s
+open(p, "w").write(s.replace(old, '<grid_definition src="../metadata/grid_def_aero_coarse.xml"/>\n    <grid_definition src="../metadata/grid_def_radaer_coarse.xml"/>'))
+PY
+      python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12_MG_l2.nc"
+      python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12_MG_l2.nc" --coarse=multigrid_l2
+      echo "glob-$b with the suite's coarse_aero opt ($t): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done
