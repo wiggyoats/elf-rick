@@ -62,6 +62,9 @@ struct Config {
     std::string partitioner;
     std::string panel_decomposition;  // 'auto' or 'row'
     bool generate_inner_halos;
+    // The names of the run's meshes in the mesh file when there are several (a multigrid chain, the multi-resolution coupling), set by
+    // the application: their partitions then line up (init_mesh's check_partitions). Empty: each mesh is partitioned by itself.
+    std::vector<std::string> mapped_meshes;
   } partitioning;
 
   struct Planet {

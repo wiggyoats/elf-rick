@@ -68,7 +68,7 @@ dynamics and physics options but not the data paths.
 | nwp_gal10-tr_bdf2 | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_trbdf2` (C12, 12 steps; XIOS diagnostics off) |
 | nwp_gal10-chebyshev | **matches the Fortran**: test `regression_atm_glob_gal10_chebyshev` (24 steps). clim_gal10-chebyshev needs UKCA |
 | nwp_gal10_nudging (newtonian, spectral, coarse) | newtonian, spectral and both coarse variants ported, tested on a stand-in ERA5 file (`glob-gal10-nudge-newtonian`, `-spectral`, `-newtonian-coarse`, `-spectral-coarse`: C12 with a C3 multigrid_l2 nudging mesh, 1 rank); also bit for bit on 6 ranks (2026-12-16, `lfric_atm.xios-par`: `glob-gal10-nudge-newtonian-mpi6`, `-spectral-mpi6`, `-newtonian-coarse-mpi6`, `-spectral-coarse-mpi6`, 8 steps); coarse nudging also bit for bit (2026-12-17, 1 rank, 8 steps) with analytic orography on every mesh (`-coarse-orog`; the nudging mesh gets its own heights), and with nudging meshes C4 and C6 on C12 (ratios 3 and 2, `-coarse-r3`, `-coarse-r2`), both methods; and the same three variants on 6 ranks (2026-12-17, `lfric_atm.xios-par`, NetCDF-4 inputs: `-coarse-{orog,r3,r2}-mpi6`, both methods, no port change); coarse nudging with ancillary orography (`orog_init_option 'ancil'`, surface altitude mapped to the nudging mesh) ported 2026-12-20, bit for bit (`glob-gal10-nudge-{newtonian,spectral}-coarse-aorog`; the case sets `stretching_height` to 80000 so the orography reaches the tropopause search, and a build without the assignment fails); still refused: the prime mesh as the nudging mesh with `coarse_nudging` on (the Fortran itself stops: "Identical source and target meshes.") |
-| nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
+| nwp_gc6-C48_MG | **matches the Fortran without the aerosol scheme** (the case has `aerosol='none'`; the task has 'um' with `glomap_mode='climatology'`, refused until 2026-12-22: "The tasks with the GLOMAP climatology") at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
 | nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
 | nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps, and `regression_atm_glob_gal10_ukca_mpi6` on 6 ranks): bit for bit with RADAER on; a 24-step run matches to step 11 and stops at step 12 in the unported `ukca_calcnucrate`. Earlier, with RADAER off, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
 | CASIM with full UKCA aerosol (glob-gal10-casim-ukca: the ukca opt with `casim`, `casim_activation='arg'`, `casim_aerosol_option` soluble/insoluble modes, `l_ukca_aerosol`, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_casim_ukca`, 4 steps): bit for bit with RADAER on; earlier, with RADAER off, all 138 kernel calls the port captures in the model identical to the Fortran's; `kcap_casim`, `kcap_casim_arg_act`, `kcap_casim_conv_inc` 4 of 4 |
@@ -81,6 +81,8 @@ dynamics and physics options but not the data paths.
 
 ral4 (seuk, uk, ukv, melbourne, uk_672; 2T, ens, mixmol, tr_bdf2, ls_and_jedi), ral_dev, 3dte: spherical
 rotated LAM meshes with stretching, start dumps, orography from the dump, and LBCs from um2lfric files.
+All 13 have `aerosol='um'` with `glomap_mode='climatology'`; every LAM case below ran with `aerosol='none'`, because the port refused that until 2026-12-22
+(see "The tasks with the GLOMAP climatology").
 Without the LBC files these can only be approximated (analytic LBCs on a generated regional mesh). Done
 2026-12-12: ral4 on the rotated-pole seuk_MG mesh with an analytic start and analytic LBCs (`lam-ral4-seuk`,
 `-nobl`, `-blpert`): lon-lat coordinates, onion-layer boundaries, native W2 wind transport on the sphere, the
@@ -207,12 +209,32 @@ aerosols are copied, the ozone is prolonged. The start-up call does not pass `lo
 The coarse ancillaries also work without `coarse_rad_aerosol` (the C768_MG and C896_MG options).
 
 **Checkpoints and diagnostics.** The 17 climatology fields are written and read on the aerosol mesh's domain; the case's iodef must include
-`grid_def_aero_coarse.xml` and `grid_def_radaer_coarse.xml`. The port writes none of the GLOMAP and RADAER diagnostics, on either mesh.
+`grid_def_aero_coarse.xml` and `grid_def_radaer_coarse.xml`. The GLOMAP and RADAER diagnostics
+(`aerosol_diags.cpp`, NOT BUILT, NOT TESTED) are written on the prime mesh. On the aerosol mesh only the optical depths, the tropopause level, the dust and the droplet
+number are; the other fields' XIOS ids have the prime mesh's grid, so a file that requests them is refused.
 
 **Refused** (`read_aerosol_mesh` in `gungho_model.cpp`): no `use_multires_coupling`; the prime mesh as the aerosol mesh; `reconstruction` other than
 `'simple'`; an orography mesh other than the prime mesh; `coarse_aerosol_transport`; a limited area; one of the two coarse ancillary flags without the
 other; and with `coarse_rad_aerosol` also `glomap_mode` other than `climatology` and `dust_and_clim`, CASIM, CoMorph, and `sample_physics_scalars` off.
-`glomap_mode 'climatology'` is accepted only together with `coarse_rad_aerosol`; on the prime mesh alone it is still refused, for want of a case.
+`glomap_mode 'climatology'` is accepted with or without `coarse_rad_aerosol` (see "The tasks with the GLOMAP climatology").
+
+## The tasks with the GLOMAP climatology
+
+`glomap_mode='climatology'` (written 2026-12-22, NOT BUILT, NOT TESTED): every GLOMAP mode comes from the aerosol ancillary, interpolated in time once a day; the ancillary
+has no dust, so the four dust fields stay zero, are not transported, mixed or scavenged, and there is no UKCA step at the end of the step and no soil dust file. `glomap_aerosol_alg` makes the
+particle properties and, with `activation_scheme='jones'`, the droplet number, RADAER the optical properties. The checkpoint holds the 17 climatology fields and the four (zero) dust fields, not the
+soil or dust-source fields. By reading, the port already did all of this for `dust_and_clim` or for the aerosol mesh; only the refusal stood in the way. It is accepted now, with the cases
+`glob-gal10-dump-ancil-nodust` (and `-upd`, `-casim`, `-ckpt-*`, `-aero-out`), on 1 and 6 ranks, prepared but not made.
+
+What stops each of the 15 tasks, found by evaluating the port's refusals over their configurations by hand (not run):
+
+| tasks | stopped by |
+|---|---|
+| nwp_gal10_coarse_aero_threaded-C48_MG | nothing more found |
+| nwp_gc6-C48_MG | `sea_ice_source='start_dump'` |
+| ral4-seuk_MG, ral4-2T-seuk_MG, ral4-tr_bdf2-seuk_MG, ral4_ens-seuk_MG, ral4_mixmol-seuk_MG, ral4_mixmol-uk_MG, ral4-uk_MG, ral4-uk_672_MG, ral4-ukv_MG, ral4-melbourne_MG, ral4-seuk_ls_and_jedi, ral_dev-seuk_MG, 3dte-seuk_MG | `read_w2h_wind=.true.` (first), `orog_init_option='start_dump'`, `init_exner_method='dump'`, `sst_source='start_dump'` |
+
+All need Met Office start dumps, ancillaries and (RAL) LBC files, and with `write_diag` on their diagnostic files ask for fields the port refuses (DIAGNOSTIC_AUDIT.md).
 
 ## GPU (CUDA) backend
 

@@ -7224,7 +7224,8 @@ was compiled for CUDA. The design is in ATM_SUITE_ROADMAP.md, "The aerosol mesh"
 - **Doubts.** (1) N51's reproduction needs the port's local cell order to be the Fortran's on both meshes. (2) The moisture maps take a Wtheta column and a shifted W3 column to be numbered alike.
   (3) The checkpoint's `_cf` grids for the aerosol mesh have not been tried in XIOS. (4) `lfric_atm` may refuse a two-mesh multigrid chain (`-mg`).
 - **Seen in passing, not changed.** `glomap_aerosol_alg` clips negative dust to zero at every call; the port's prime-mesh path does not, so it could differ from the Fortran in a run where
-  the transport leaves negative dust (the present cases match). `nudging.cpp` always prolongs linearly and does not look at `recovery_order`.
+  the transport leaves negative dust (the present cases match). (Corrected 2026-12-22: `nudging.cpp`'s always linear
+  prolongation, listed here as a gap, is right: `nudging_alg_mod.X90` 199-201 passes `recovery_order_linear` itself, not the namelist's `recovery_order`.)
 
 **To verify** (the `caero` cases need `glob-gal10-dump-ancil` and `glob-gal10-dump-ancil-upd` made first; the `-mpi6` cases need `lfric_atm.xios-par`):
 
@@ -7462,3 +7463,72 @@ Two faults found and fixed, neither in the prepared cases: the aerosol mesh take
 the coarse and fine partitions do not line up is refused (the Fortran's `enforce_constraints` avoids it; the port's decomposition does not know it, nor for multigrid chains, which are unchanged).
 
 **To verify**: as in the entry above.
+
+## 2026-12-22 Aerosol differences from the Fortran on the model's own mesh (branch `aerosol-gaps`, from `coarse-rad-aerosol`; NOT BUILT, NOT TESTED)
+
+- **Negative dust.** `glomap_aerosol_alg` (247-251) sets values below zero of `acc_ins_du`, `n_acc_ins`, `cor_ins_du` and `n_cor_ins` to zero: the prognostic fields themselves, all levels, after `mr_ice` is made and
+  before the kernel, at every call. It is called every step in `slow_physics_alg` when aerosol is `um`, microphysics or radiation is on, `glomap_mode` is `climatology` or `dust_and_clim`, and
+  `activation_scheme` is `jones` or `l_radaer` is on; never with `ukca`. The port now does it (`atm::clip_negative`). The cases on this path are the `dust_and_clim` ones: `glob-gal10-glomap`, `-dump`, `-dump-ancil` and its
+  variants without `-clim`, `-iau-eda`, and the coarse nudging ones with the ancillary orography. The dust is transported in `pos_tracer`, which is clipped at zero (`enforce_min_value`), so only the physics after the
+  transport can leave a negative value. The step 3 checkpoint of `glob-gal10-dump-ancil-ckpt-w3` holds none in the four fields (0 of 61344 values each). That is one case at one time; the
+  others show it only through their checksums.
+- **Nudging.** Nothing to do: the Fortran fixes the linear recovery itself. The entry of `coarse-rad-aerosol` that called it a gap was wrong and is corrected.
+- **Diagnostics.** They were silently left out of the output. First (own commit) every one is refused by name when a file requests it; then written: the fields of `glomap_aerosol_alg` and `aerosol_ukca_alg`, the condensation nuclei
+  and dust concentrations (`glomap_ccn_diag_kernel`), the 12 modal optical depths (`ukca_radaer_compute_aod`, by hand) and `processed__trop_level`. EasyAerosol's own stay refused (no suite file has them). XIOS takes a field
+  once a step, so with `dust_and_clim` a file gets the values of the slow physics, not those at the end of the step.
+- **N54**: the optical depth routine takes the levels upside down in LFRic. Reproduced.
+- **Still silently missing:** the `chemistry__*` diagnostics of `aerosol_ukca_alg`, and `aerosol__dust_flux` (`jules_exp_diags_mod`).
+- **Doubts.** (1) The optical depths: no capture of the kernel has them, so the first check is the new cases. (2) The `lfric_aero` file on the aerosol mesh has two UGRID meshes in one file, which no case has written.
+  (3) Whether the checkpoint fields and `var_face` grids of `grid_def_radaer_ctl.xml` sit well beside `grid_def_aero_ctl.xml` in one iodef.
+
+**To verify** (after the `caero` cases and tests of `coarse-rad-aerosol`; needs `glob-gal10-dump-ancil`, `-clim` and their `-mpi6` cases made, and `lfric_atm.xios-par-notrap`):
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500      # nothing existing may change
+cd reference/scripts
+for v in "" -clim -caero -caero-nodust; do
+  bash make_glob_cases.sh gal10-dump-ancil$v-aero-out gal10-dump-ancil$v-aero-out-mpi6
+  bash run_atm.sh glob-gal10-dump-ancil$v-aero-out "$PWD/../install/lfric_atm.xios-par-notrap" 1
+  bash run_atm.sh glob-gal10-dump-ancil$v-aero-out-mpi6 "$PWD/../install/lfric_atm.xios-par-notrap" 6
+done
+cd ../.. && cmake --preset release                                                  # registers the tests that now have checksums
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R aero_out
+```
+
+## 2026-12-22 Diagnostics audit, partitions of mapped meshes, and the GLOMAP climatology (branch `aerosol-gaps`; NOT BUILT, NOT TESTED)
+
+- **Diagnostics.** A run whose output files ask for something the port does not write now stops at the start and names all of it (`diagnostic_requests.cpp`; the table is `diagnostic_table.inc`). It reads the XML itself, included files,
+  zooms and expressions too. Of 1131 ids the port writes 435 and XIOS makes another 61 from them; the suite asks for 171 that are refused. `DIAGNOSTIC_AUDIT.md` lists all of them, `tools/diagnostic_audit.py` makes it.
+  By the script none of the 401 reference configurations is refused.
+- **`AtmPhysics::sampled`** uses the same reader. It ignored files the XML includes, so with the suite's own iodefs it would have found nothing sampled. For the 41 ids it is asked about, a script found the same answer at every step of the 213 `atm`
+  cases.
+- **Correction:** the aerosol block of the slow physics on the prime mesh lacked the Fortran's condition (UM microphysics or Socrates). Found in review; every case has both on.
+- **Partitions.** The Fortran's `enforce_constraints` was not only ignored, it matters: with a multigrid chain the port chose each mesh's shares separately. For `nwp_gal10_3n_2T-C192_MG` (192 ranks: 4 x 8 a panel on the
+  fine meshes and 8 x 4 on the coarse, where the Fortran has 8 x 4 throughout) and `ral4-ukv_MG` (2560 ranks) the maps between the meshes would have pointed at cells of other ranks. Ported (`Partition::Alignment`), not refused. By a script of both
+  rules nothing changes for the rank counts of the tests. `custom` and `auto_nonuniform` (`nwp_gal10_ragged-C48_MG` on 30 ranks) were already refused by name.
+- **`glomap_mode='climatology'`** on the model's own mesh: see the roadmap, "The tasks with the GLOMAP climatology". The refusal's message now names `glomap_mode`, and `sst_source` and `sea_ice_source` are named one by one.
+- **Doubts.** (1) The value of a plain diagnostic at the moment it is sent: checked by reading the order of the calls, field by field for the surface, boundary layer and convection sites, less so for the rarely used ones. (2) `init_height_*`,
+  `m_*` and the derived fields are sent from the driver's place at the end of the step. (3) A diagnostic that is empty in a configuration stops the run when asked for; the Fortran would send whatever is there.
+
+**To verify:**
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500       # nothing existing may change: gm_xios_output, the COSP, lake and visibility cases first
+python3 tools/diagnostic_audit.py reference/src/lfric_apps --cases reference
+cd reference/scripts
+for t in dump-ancil-fields-out dump-ancil-clim-fields-out dump-strattrop-fields-out dump-ancil-nodust dump-ancil-nodust-upd dump-ancil-nodust-casim \
+         dump-ancil-nodust-ckpt-w2 dump-ancil-nodust-ckpt-w3 dump-ancil-nodust-ckpt-r2 dump-ancil-nodust-ckpt-r3 dump-ancil-nodust-aero-out; do
+  bash make_glob_cases.sh gal10-$t gal10-$t-mpi6
+  bash run_atm.sh glob-gal10-$t "$PWD/../install/lfric_atm.xios-par-notrap" 1          # (a -r case needs the -w case's checkpoint: run the -w cases first)
+  bash run_atm.sh glob-gal10-$t-mpi6 "$PWD/../install/lfric_atm.xios-par-notrap" 6
+done
+cd ../.. && cmake --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'fields_out|nodust'
+```
+
+No existing test shows the partition change. The cheapest check is a C24_MG case with the four-mesh chain (`gm-baroclinic-c24`'s configuration) on 18 ranks against the Fortran: the port used to share the third mesh 3 x 1 and
+the others 1 x 3; the Fortran shares them all 1 x 3.

@@ -208,10 +208,17 @@ namespace {
 // num_cells_x by num_cells_y panel shared between panel_ranks processes.
 // Positions are one-based, as in the Fortran.
 void auto_partition(const int relative_rank, const int panel_ranks, const int num_cells_x, const int num_cells_y,
-                    int& width, int& height, int& x_pos, int& y_pos, const bool row = false) {
+                    int& width, int& height, int& x_pos, int& y_pos, const bool row, const Partition::Alignment alignment) {
+  // (xy_defensive_checks: with maps between meshes every share has the same number of cells)
+  const auto check_divisions = [&](const int num_xprocs, const int num_yprocs) {
+    if (alignment.constrained && (num_cells_x % num_xprocs != 0 || num_cells_y % num_yprocs != 0))
+      throw std::runtime_error("Panel decomposition: " + std::to_string(num_xprocs) + " x " + std::to_string(num_yprocs) +
+                               " ranks must divide the panel's " + std::to_string(num_cells_x) + " x " + std::to_string(num_cells_y) + " cells");
+  };
   if (row) {  // get_row_partition: every rank takes the full height
     const int num_xprocs = panel_ranks, num_yprocs = 1;
     if (num_cells_x < num_xprocs) throw std::runtime_error("Row decomposition: more ranks than columns of cells");
+    check_divisions(num_xprocs, num_yprocs);
     const int xproc = (relative_rank - 1) % num_xprocs;
     const int yproc = (relative_rank - 1) / num_xprocs;
     x_pos = (xproc * num_cells_x) / num_xprocs + 1;
@@ -220,24 +227,27 @@ void auto_partition(const int relative_rank, const int panel_ranks, const int nu
     height = ((yproc + 1) * num_cells_y) / num_yprocs - y_pos + 1;
     return;
   }
-  const int start_width = static_cast<int>(std::lround(std::sqrt(static_cast<r_def>(num_cells_x * num_cells_y / panel_ranks))));
-  const int start_xprocs = num_cells_x / start_width;
+  // The squarest shares of the panel of the coarsest mapped mesh; with maps between the meshes they must also divide it.
+  const int mp_cells_x = num_cells_x / alignment.mapping_factor, mp_cells_y = num_cells_y / alignment.mapping_factor;
+  const int start_width = static_cast<int>(std::lround(std::sqrt(static_cast<r_def>(mp_cells_x * mp_cells_y / panel_ranks))));
+  if (start_width == 0) throw std::runtime_error("Panel decomposition: more ranks than cells of the coarsest mesh's panel");
+  const int start_xprocs = mp_cells_x / start_width;
   int num_xprocs = 0, num_yprocs = 0;
-  for (int i = 0; i < start_xprocs; ++i) {
-    num_xprocs = start_xprocs + i;
-    if (panel_ranks % num_xprocs == 0) {
-      num_yprocs = panel_ranks / num_xprocs;
-      break;
-    }
-    num_xprocs = start_xprocs - i;
-    if (panel_ranks % num_xprocs == 0) {
-      num_yprocs = panel_ranks / num_xprocs;
-      break;
-    }
-  }
+  const auto fits = [&](const int nx) {
+    if (panel_ranks % nx != 0) return false;
+    const int ny = panel_ranks / nx;
+    if (alignment.constrained && (mp_cells_x % nx != 0 || mp_cells_y % ny != 0)) return false;
+    num_xprocs = nx;
+    num_yprocs = ny;
+    return true;
+  };
+  for (int i = 0; i < start_xprocs; ++i)
+    if (fits(start_xprocs + i) || fits(start_xprocs - i)) break;
   if (num_xprocs <= 0 || num_yprocs <= 0 || num_xprocs * num_yprocs != panel_ranks || num_cells_x < num_xprocs ||
       num_cells_y < num_yprocs)
-    throw std::runtime_error("No panel decomposition found for " + std::to_string(panel_ranks) + " ranks per panel");
+    throw std::runtime_error("No panel decomposition found for " + std::to_string(panel_ranks) + " ranks per panel" +
+                             (alignment.constrained ? " that the coarsest mesh of the run can share" : ""));
+  check_divisions(num_xprocs, num_yprocs);
   const int xproc = (relative_rank - 1) % num_xprocs;
   const int yproc = (relative_rank - 1) / num_xprocs;
   x_pos = (xproc * num_cells_x) / num_xprocs + 1;
@@ -248,17 +258,29 @@ void auto_partition(const int relative_rank, const int panel_ranks, const int nu
 
 }  // namespace
 
+int GlobalMesh::panel_width() const {
+  constexpr int W = 0, E = 2;
+  if (topology == "periodic" && is_coord_sys_ll() && is_spherical())
+    return static_cast<int>(std::lround(std::sqrt(static_cast<float>(ncells / (npanels < 1 ? 6 : npanels)))));
+  int west = 0;
+  if (topology != "periodic" && topology != "channel")
+    while (cell_next[west][W] >= 0) west = cell_next[west][W];
+  int width = 1;
+  for (int e = cell_next[west][E]; e != west && e >= 0; e = cell_next[e][E]) ++width;
+  return width;
+}
+
 // Port of partitioner_rectangular_panels for the six-panel cubed sphere.
 // The Fortran builds linked lists and then sorts each section by global id;
 // since only the sorted sections survive, this builds the sections as sets.
 Partition Partition::cubedsphere(const GlobalMesh& g, const int local_rank, const int total_ranks,
-                                 const int max_stencil_depth, const bool generate_inner_halos) {
-  return rectangular_panels(g, 6, false, local_rank, total_ranks, max_stencil_depth, generate_inner_halos);
+                                 const int max_stencil_depth, const bool generate_inner_halos, const Alignment alignment) {
+  return rectangular_panels(g, 6, false, local_rank, total_ranks, max_stencil_depth, generate_inner_halos, alignment);
 }
 
 Partition Partition::rectangular_panels(const GlobalMesh& g, const int num_panels, const bool row_decomposition,
                                         const int local_rank, const int total_ranks, const int max_stencil_depth,
-                                        const bool generate_inner_halos) {
+                                        const bool generate_inner_halos, const Alignment alignment) {
   constexpr int W = 0, S = 1, E = 2, N = 3;
   const int xproc = 1, yproc = 1;  // the "auto" and "row" decompositions report (1, 1)
 
@@ -332,7 +354,7 @@ Partition Partition::rectangular_panels(const GlobalMesh& g, const int num_panel
 
   int num_x, num_y, start_x, start_y;
   auto_partition(relative_rank, panel_ranks, num_cells_x, num_cells_y, num_x, num_y, start_x, start_y,
-                 row_decomposition);
+                 row_decomposition, alignment);
 
   int start1 = start_x, end1 = start_x + num_x - 1;
   int start2 = start_y, end2 = start_y + num_y - 1, inc2 = 1;

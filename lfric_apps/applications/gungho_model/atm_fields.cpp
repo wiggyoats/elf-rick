@@ -347,6 +347,16 @@ void inc_X_divideby_Y(Fld& x, const Fld& y) {
   for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] / y.r[k];
 }
 
+void clip_negative(Fld& f, const int nowned) {
+  if (f.empty || f.is_int || !f.fs || f.ndata != 1) throw std::runtime_error("atm physics: clip_negative of " + f.name + ": not a single-valued real field");
+  const int levels = f.fs->kind() == lfric::FsKind::Wtheta ? f.nlay + 1 : f.nlay;
+  for (int c = 0; c < nowned; ++c) {
+    double* column = &f.r[std::size_t(f.fs->dofmap_host(c, 0))];
+    for (int k = 0; k < levels; ++k)
+      if (column[k] < 0.0) column[k] = 0.0;
+  }
+}
+
 void import_field(Fld& f, const lfric::Field& p, int /*ncells*/) {
   const auto d = p.data();
   if (f.fs.get() != &p.fs() && f.fs->undf() != p.fs().undf())

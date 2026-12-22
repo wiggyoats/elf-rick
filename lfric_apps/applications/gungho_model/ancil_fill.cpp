@@ -270,9 +270,9 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   if (nml.get_logical("jules_surface", "l_urban2t", false)) throw std::runtime_error("ancillaries: l_urban2t is not ported");
   if (nml.get_string("initialization", "snow_source", "start_dump") != "start_dump")
     throw std::runtime_error("ancillaries: snow_source other than the start dump is not ported");
-  if (nml.get_string("initialization", "sst_source", "ancillary") != "ancillary" ||
-      nml.get_string("initialization", "sea_ice_source", "ancillary") != "ancillary")
-    throw std::runtime_error("ancillaries: sst_source and sea_ice_source other than ancillary are not ported");
+  for (const char* source : {"sst_source", "sea_ice_source"})
+    if (nml.get_string("initialization", source, "ancillary") != "ancillary")
+      throw std::runtime_error(std::string("ancillaries: ") + source + "='" + nml.get_string("initialization", source) + "' is not ported (only 'ancillary')");
   if (nml.get_logical("initialization", "coarse_orography_ancil", false)) throw std::runtime_error("ancillaries: coarse_orography_ancil is not ported");
   if (s.aerosol_mesh.ancil && !aerosol_mesh) throw std::runtime_error("ancillaries: coarse ancillaries without the aerosol mesh");
   const std::string glomap = nml.get_string("aerosol", "glomap_mode", "off");
