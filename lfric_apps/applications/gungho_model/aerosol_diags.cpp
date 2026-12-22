@@ -110,7 +110,8 @@ void AtmPhysics::glomap_aerosol_diags() {
 }
 
 // aerosol_ukca_alg's writes: the fields of glomap_aerosol_alg, which with dust_and_clim are so sent twice in a step (once here, at its end), then
-// drydp_ait_sol to pvol_om_ait_sol once more, then the other partial volumes. A time average counts every send, so they are all made.
+// drydp_ait_sol to pvol_om_ait_sol once more, then the other partial volumes. XIOS takes one value of a field a step (field_is_active is false
+// once it has it), so with dust_and_clim the output holds glomap_aerosol_alg's values, from the slow physics; the calls are made as in the Fortran.
 void AtmPhysics::ukca_aerosol_diags() {
   const Names& all = glomap_fields();
   write_aerosol_fields(all);
