@@ -779,7 +779,17 @@ foreach(kc ${lfric_kcap_surface} "conv_ll|scm-llcs"
            "skeb_conv_disp|glob-gal10-stph" "skeb_vort_div|glob-gal10-stph" "skeb_biharm_diss|glob-gal10-stph"
            "enforce_crit|glob-gal10-stph" "skeb_durot|glob-gal10-stph" "skeb_dudiv|glob-gal10-stph"
            "skeb_levels_cap|glob-gal10-stph"
-           "tracer_mix|glob-gal10-dump-ancil-murk" "mphys|glob-gal10-dump-ancil-murk")
+           "tracer_mix|glob-gal10-dump-ancil-murk" "mphys|glob-gal10-dump-ancil-murk"
+           # the boundary-layer and surface kernels with a device version: whole globes (cells that share faces), sea ice,
+           # snow, the bimodal cloud scheme and the urban tiles (sw_rad_tile's host path)
+           "bl_exp|glob-gal10" "bl_exp_du|glob-gal10" "bl_imp|glob-gal10" "bl_imp_du|glob-gal10" "bl_imp2|glob-gal10"
+           "bl_exp_du|glob-aqua" "bl_imp_du|glob-aqua" "bl_imp2|scm-ral4_constrain" "bl_imp2|scm-gal10_seaice"
+           "sw_rad_tile|glob-gal10" "sw_rad_tile|glob-aqua" "sw_rad_tile|scm-gal10_toga" "sw_rad_tile|scm-gal10_seaice"
+           "sw_rad_tile|scm-gal10_snow" "sw_rad_tile|scm-ral4_constrain" "sw_rad_tile|scm-ral4_urban2t"
+           "sw_rad_tile|scm-ral4_moruses"
+           # captures still to be made: reference/scripts/capture_bl_surface.sh (the Smith scheme, l_albedo_obs)
+           "bl_imp2|lam-3dte-seuk" "bl_imp_du|lam-3dte-seuk" "bl_exp_du|lam-3dte-seuk"
+           "sw_rad_tile|glob-gal10-dump-ancil-clim")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)

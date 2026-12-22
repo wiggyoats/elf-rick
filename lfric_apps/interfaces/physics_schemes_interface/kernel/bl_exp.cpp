@@ -1117,7 +1117,11 @@ bool run_device(kcap::Record& r, const int nlayers, const int seg_len) {
   f.ndf_ent = r.i4s("ndf_ads5_ent_we_lim");
   f.undf_ent = r.i4s("undf_ads5_ent_we_lim");
   bdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), cached);
+#ifdef LFRIC_BDEV_INTERLEAVED
+  bdev::launch_interleaved(f, seg_len, bl_exp_arena_bytes(nlayers), "bl_exp");
+#else
   devphys::launch_columns(f, seg_len, bl_exp_arena_bytes(nlayers), cached, in.next_slot(), "bl_exp");
+#endif
   // everything but the maps and the arrays marked input goes back to the record
   in.finish();
   return true;

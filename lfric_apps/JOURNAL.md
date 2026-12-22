@@ -7694,3 +7694,78 @@ To verify (from `lfric_apps`, CUDA environment as in TESTING.md, GPU runs throug
   LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time: the same kcap tests, then
   `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`; "host fallback" lines are expected only from calls that want diagnostics
 - the same with the `_TIMING=1` switches and `LFRIC_PHYS_TIMING=1`
+## 2026-12-22 - erf on the device, all three cloud schemes in bl_imp2, kept dofmaps, interleaved arrays (branch device-bl-3)
+
+**NOT BUILT, NOT TESTED** (syntax-checked only; the CUDA parts with stand-ins for the CUDA names). The device kernels still need
+`LFRIC_BL2_DEVICE=1`. The kept dofmaps are the one change that every build and run gets.
+
+- **erf** (`lfric_core/support/glibc_libm_erf.hpp`, `_tables.hpp`, `device_libm_erf.hpp`): glibc 2.43's `s_erf.c` and `s_erf_common.c`
+  (from CORE-MATH). The installed libm's `erf` is one function, not an ifunc, built for baseline x86-64: its disassembly has every
+  product and sum of the C source separate and calls libm's `fma` where the source does, so the source as written is the variant to port.
+  `tools/gen_glibc_erf_tables.py` makes the tables and found each one byte for byte in the installed library (a comparison of files;
+  no erf value has been compared). `tests/libm` has the host and device checks: random, all interval ends, the exceptional inputs, the sweep.
+- **bl_imp2 with the bimodal and Smith schemes.** Bimodal: `bm_ctl` and its four routines, with `erf`. Smith: `ls_arcld`, `ls_cld` and
+  `ls_cld_c` take their array bounds from `atm_fields_bounds_mod`, which the host sets to the whole domain; a device thread gets the
+  bounds of one column. By reading, these routines only loop over the columns, and the one test on their number (`multrhc`) picks
+  `rhcrit(1,1,k)`, the column's own value. Still on the host: HoC, the Leonard terms, water tracers.
+- **Kept dofmaps** (`Store::cell_map`, `stencil_map` in `atm_fields.cpp`): every physics call rebuilt its dofmaps. Now each is made
+  once per (function space, dofs per cell, values per dof, cells), which is everything `fortran_map` reads. Why it cannot go stale: a
+  `FunctionSpace`'s dofmap is written by its set-up functions, which are private and called by the constructor alone, and fields hold it as
+  a pointer to const; an entry holds the space, so its address cannot be reused by another; the number of cells is in the key; a call copies
+  the map into its record, so no kernel can change the kept one. The aerosol mesh of `coarse-rad-aerosol` has its own spaces
+  (`CoarseAerosol::fs`) and its own `Store`, so nothing is shared; were a store to hold fields of two meshes, their spaces would
+  still be different keys.
+- **kcap tests.** `sw_rad_tile` has had captures all along, but no test used them. Added: `sw_rad_tile` on eight cases, the boundary-layer kernels on
+  `glob-gal10` (and the two `du` kernels on `glob-aqua`: cells that share faces), `bl_imp2` on a bimodal and a sea-ice case. No case
+  with the Smith scheme or `l_albedo_obs` has captures: `reference/scripts/capture_bl_surface.sh` makes them, and the tests appear at the
+  next configure.
+- **Interleaved arrays: would bl_exp gain?** Probably, by reading. Its call tree declares about 300 one-element arrays and 200 over
+  the levels. Each is a block in the thread's contiguous slice, with a 16-byte header in global memory that is written on
+  allocation and read and written on release, and a warp's 32 threads touch 32 cache lines at every access. With `dev_column.hpp` (taken unchanged from
+  `device-physics-2`) a level array's access is one 256-byte row, and one-element arrays need no memory traffic. It fits this
+  code because `bl_exp` and `bl_imp` use arrays only through `(i, k)` and hand a raw pointer only to `qsat` for one point; the
+  generator now checks that. The other kernels index raw pointers and keep the contiguous arrays. The signalling-NaN fill stays, so
+  about 200 level arrays are still written once before use. `gen_bl_device.py --interleaved` turns it on; measure before making it the default.
+- **Doubts.** (1) `erf`'s slow path runs for about one argument in 60000 (error bound 2^-69 against 2^-53), so a mistake there shows only in the
+  checks of the exceptional inputs and the sweep. (2) The interleaved mode puts some 300 small objects on the thread's stack; if nvcc warns that it
+  cannot size the stack, compare the peak with the limit. (3) The new kcap tests have not been run on the host either: a failure in one
+  is not necessarily the device's.
+
+**To verify** (in `lfric_apps`; CUDA configure as in TESTING.md, GPU runs through the queue):
+
+```bash
+tools/gen_bl_device.py --check
+g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -DHAVE_TRIG -DHAVE_ACOS -I ../lfric_core/support tests/libm/glibc_libm_check.cpp -o check && ./check erf 50000000 4 sweep
+nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I ../lfric_core/support tests/libm/glibc_libm_device_check.cu -o dcheck    # then: gpu_run.py -- ./dcheck erf 200 sweep
+ctest --preset release                                             # the kept dofmaps: the whole CPU suite, and the new kcap tests on the host
+reference/scripts/capture_bl_surface.sh                            # Fortran captures: Smith, l_albedo_obs; then configure again
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_(bl_(exp|imp|imp2|exp_du|imp_du)|sw_rad_tile)_'
+LFRIC_BL2_DEVICE=1 LFRIC_PHYS_TIMING=1 ctest --test-dir build/cuda -V -R 'regression_atm_(glob_(aqua|gal10)|lam_3dte_seuk|lam_ral4_seuk)$'
+# interleaved: tools/gen_bl_device.py --interleaved, build, the last two commands again, then regenerate without the option
+```
+
+## 2026-12-22 - A benchmark kit for the device kernels, and a layout fault in the interleaved arrays (branch device-gwd-bench). NOT BUILT, NOT RUN
+
+- **`tests/bench/`** (`run_bench.py`, `README.md`) answers at how many columns each device kernel overtakes the host: `glob-aqua` and `glob-gal10` on
+  C12 to C48, the CPU build, the CUDA build with host physics, and each device switch the binary has. A switch whose name is not in the binary is
+  skipped. Every device run's checksums and end-of-run checkpoint are compared with the host's bit for bit, and a run that differs
+  gives no times. One `gpu_run.py` call per run, 28 minutes at most, finished runs kept.
+- **Memory.** Scaled from the C12 runs' peak on the CPU: `glob-gal10` needs about 2.5 GB on C24, 6.8 GB on C40 and 9.8 GB on C48; C96 needs 22 GB
+  (aqua) and 39 GB (gal10), so it is left out, and gal10 stops at C40 unless `--allow-paging` is given.
+- **Fault found by reading: narrow elements in the interleaved arena.** `farray_dev_col.hpp` (the `--interleaved` mode of `gen_bl_device.py`, off by
+  default) packed 32 ints into 128 bytes, so a thread's int lay in another thread's 8-byte word. That is harmless only while all the
+  threads of a warp have allocated the same sizes. After a branch that allocates in some columns only, it can overwrite a live array of
+  another column. Now every element has a word of its own. `farray_column.hpp` on `device-surface` has the same fault through `col_array`
+  (`dev_column.hpp`), where `jules_exp` reaches it as soon as a warp holds land and sea columns.
+- **Doubts.** (1) The memory estimate is of the CPU build; the card's use has not been measured. (2) The table logic was tried on made-up
+  results only. (3) Neither bench case has land and sea columns side by side, so equal fields there do not clear `jules_exp`.
+
+**To verify** (in `lfric_apps`):
+
+```bash
+tests/bench/run_bench.py prepare --meshes 12,24 && tests/bench/run_bench.py plan
+tests/bench/run_bench.py run --cases aqua --meshes 12,24 && tests/bench/run_bench.py table --cases aqua --meshes 12,24     # small first
+tests/bench/run_bench.py run && tests/bench/run_bench.py table
+# the interleaved arrays: tools/gen_bl_device.py --interleaved, CUDA build, then
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_bl_(exp|imp)_|regression_atm_(glob_(aqua|gal10|gal10_dump_ancil_murk)|lam_ral4_seuk)$'
+```
