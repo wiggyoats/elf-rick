@@ -751,6 +751,9 @@ endforeach()
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
 
+# Kernels with column arrays declare the scratch they take (lfric_core infrastructure/column_scratch.hpp), in every build.
+add_test(NAME lint_column_scratch COMMAND ${PROJECT_SOURCE_DIR}/tools/check_column_scratch.py ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
+
 # The opt-in device path of the radiation (socrates/rad_device.hpp) against the same captures: kcap_<lw|sw>_<case>_rad_device.
 # Without CUDA its kernels run on the host's threads, so these tests need no GPU; in a CUDA build they run on the GPU, and
 # ..._rad_device_host runs the same kernels on the host there. LFRIC_RAD_DEVICE_REQUIRE: a fall-back to the host code fails.

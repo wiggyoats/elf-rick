@@ -302,6 +302,9 @@ struct ffsl_flux_z_ppm_kernel {
                                               scalar(GH_LOGICAL, GH_READ));            // log_space
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr int max_layers = lfric::max_column_layers;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 2 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& frac_wind,
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<4>& dl_dz,
                                const psy::in<>& dz, const psy::in<>& detj, const r_def dt, const int monotone,
@@ -309,7 +312,9 @@ struct ffsl_flux_z_ppm_kernel {
     const int nlayers = col.nlayers;
     const r_def inv_dt = 1.0 / dt;
     // fourth_order_vertical_edge
-    r_def mass[max_layers], edge[max_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, mass, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, edge, column_levels);
     for (int k = 0; k < nlayers; ++k) {
       const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), r_def(EPS_R_TRAN))) : field(0, k);
       mass[k] = fk * dz(0, k);
@@ -380,6 +385,9 @@ struct ffsl_flux_z_nirvana_kernel {
                                               scalar(GH_INTEGER, GH_READ));            // monotone_above
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr int max_layers = lfric::max_column_layers;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 3 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& frac_wind,
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<3>& dla_dz,
                                const psy::in_vector<3>& dlb_dz, const psy::in<>& dz, const psy::in<>& detj,
@@ -387,7 +395,10 @@ struct ffsl_flux_z_nirvana_kernel {
                                const int monotone_above) const {
     const int nlayers = col.nlayers;
     const r_def inv_dt = 1.0 / dt;
-    r_def mass[max_layers], above[max_layers], below[max_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, mass, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, above, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, below, column_levels);
     for (int k = 0; k < nlayers; ++k) {
       const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), r_def(EPS_R_TRAN))) : field(0, k);
       mass[k] = fk * dz(0, k);
@@ -989,16 +1000,33 @@ KOKKOS_INLINE_FUNCTION r_def vsl_sign(const r_def a, const r_def b) { return Kok
 // level spacing dz, with n = nlayers + 1 on Wtheta and nlayers on W3 (the W3 points half way up).
 struct SlDepartureColumn {
   int n;
+#ifdef LFRIC_DYNAMIC_COLUMN_SCRATCH
+  lfric::ColumnArray<int> k_dep;
+  lfric::ColumnArray<r_def> z_dep, z_arr, dz;
+  KOKKOS_INLINE_FUNCTION SlDepartureColumn(const lfric::ColumnStack& s, const int levels)
+      : k_dep(s.take<int>(levels)), z_dep(s.take<r_def>(levels)), z_arr(s.take<r_def>(levels)), dz(s.take<r_def>(levels)) {}
+#else
   int k_dep[vsl_max_levels];
   r_def z_dep[vsl_max_levels], z_arr[vsl_max_levels], dz[vsl_max_levels];
+#endif
 };
+// The column scratch of a SlDepartureColumn and of sl_departure_column's own arrays
+constexpr std::size_t sl_departure_column_bytes(const int levels) {
+  return 3 * lfric::column_array_bytes<int>(levels) + 7 * lfric::column_array_bytes<r_def>(levels);
+}
 
 // (w2h_df >= 0: the W2H dof w2h_df, whose column averages this cell's with the neighbour across that face)
 LFRIC_KERNEL void sl_departure_column(const psy::in_stencil2d<>& dep_dist_z, const psy::in_stencil2d<>& theta_height,
-                                      const int nlayers, const bool wtheta, SlDepartureColumn& c,
+                                      const psy::Column& col, const bool wtheta, SlDepartureColumn& c,
                                       const int w2h_df = -1) {
-  int int_disp[vsl_max_levels], k_dep[vsl_max_levels];
-  r_def frac_dist[vsl_max_levels], sign_offset[vsl_max_levels], z_arr[vsl_max_levels], z_dep[vsl_max_levels];
+  const int nlayers = col.nlayers;
+  LFRIC_COLUMN_SCRATCH(col);
+  LFRIC_COLUMN_ARRAY(int, int_disp, column_levels);
+  LFRIC_COLUMN_ARRAY(int, k_dep, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, frac_dist, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, sign_offset, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, z_arr, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, z_dep, column_levels);
   const int dn = w2h_df >= 0 ? (dep_dist_z.size(w2h_df) < 2 ? dep_dist_z.size(w2h_df) : 2) - 1 : 0;
   const int tn = w2h_df >= 0 ? (theta_height.size(w2h_df) < 2 ? theta_height.size(w2h_df) : 2) - 1 : 0;
   for (int k = 1; k <= nlayers + 1; ++k) {
@@ -1074,13 +1102,17 @@ struct compute_vertical_linear_coef_kernel {
                 field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                // linear_coef_1
                 field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)));               // linear_coef_2
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return sl_departure_column_bytes(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in_stencil2d<>& dep_dist_z,
                                const psy::in_stencil2d<>& theta_height, const psy::out<>& coef_1,
                                const psy::out<>& coef_2) const {
     const int ndofs = coef_1.ndf() == 4 ? 4 : 1;  // (W2H: each face)
     for (int df = 0; df < ndofs; ++df) {
-      SlDepartureColumn c;
-      sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
+      LFRIC_COLUMN_SCRATCH(col);
+      LFRIC_COLUMN_OBJECT(SlDepartureColumn, c);
+      sl_departure_column(dep_dist_z, theta_height, col, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
       for (int k = 1; k <= c.n; ++k) {
         const int km = c.k_dep[k];
         const r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
@@ -1108,6 +1140,9 @@ struct compute_vertical_cubic_coef_kernel {
                 field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
                 psy::scalar(GH_LOGICAL, GH_READ));                                   // hermite
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return sl_departure_column_bytes(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in_stencil2d<>& dep_dist_z,
                                const psy::in_stencil2d<>& theta_height, const psy::out<>& coef_1,
                                const psy::out<>& coef_2, const psy::out<>& coef_3, const psy::out<>& coef_4,
@@ -1116,8 +1151,9 @@ struct compute_vertical_cubic_coef_kernel {
                                const bool& hermite) const {
     const int ndofs = coef_1.ndf() == 4 ? 4 : 1;  // (W2H: each face)
     for (int df = 0; df < ndofs; ++df) {
-    SlDepartureColumn c;
-    sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_OBJECT(SlDepartureColumn, c);
+    sl_departure_column(dep_dist_z, theta_height, col, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
     const int npts = c.n;
     for (int k = 1; k <= npts; ++k) {
       const int km = c.k_dep[k];
@@ -1209,6 +1245,9 @@ struct vertical_cubic_sl_kernel {
                 psy::scalar(GH_INTEGER, GH_READ),                                    // monotone order
                 psy::scalar(GH_LOGICAL, GH_READ));                                   // log_space
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<r_def>(4 * levels) + lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f, const psy::in<>& cc1,
                                const psy::in<>& cc2, const psy::in<>& cc3, const psy::in<>& cc4,
                                const psy::in<int>& ci1, const psy::in<int>& ci2, const psy::in<int>& ci3,
@@ -1218,7 +1257,9 @@ struct vertical_cubic_sl_kernel {
     const int nl = f.ndf() == 2 ? col.nlayers : col.nlayers - 1;
     const int ndofs = f.ndf() == 4 ? 2 : 1;  // (W2H: the W and S faces, as the Fortran)
     for (int df = 0; df < ndofs; ++df) {
-    r_def loc[4][vsl_max_levels], dep[vsl_max_levels];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY2(r_def, loc, 4, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, dep, column_levels);
     for (int k = 1; k <= nl; ++k) {
       loc[0][k] = f(df, ci1(df, k - 1) - 1);
       loc[1][k] = f(df, ci2(df, k - 1) - 1);

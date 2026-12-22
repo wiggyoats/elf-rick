@@ -249,6 +249,12 @@ does not fit, the run stops with "CUDA kernel launch failed: out of memory".
 The other builds are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
 Do not raise the default to cover them all: with 320 layers the 5-rank cases run out of memory too.
 
+`-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` (off by default; NOT BUILT, NOT TESTED as of 2026-12-22) is meant to remove both limits in one build: the
+column arrays then follow the column's length at run time and live in a pool of device memory
+(`lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`; `LFRIC_COLUMN_SCRATCH_MB` in the environment caps the pool, default 64 per
+process). The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
+the kernels' side of it without a GPU.
+
 Timings on this one card are given for orientation only; they are not a performance
 result (the cases are C12, small enough that launch and synchronisation costs
 dominate, and the CPU comparisons were made on a shared, loaded machine). One process:
