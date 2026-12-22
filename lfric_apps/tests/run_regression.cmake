@@ -78,8 +78,12 @@ else()
   # ranks to the same first cores, so they share those cores while the rest stay idle (a 5-rank, 2-thread test
   # took 565 s instead of 40 s beside another one). Unbound, the kernel spreads the processes.
   list(APPEND launcher "--bind-to" "none")
-  set(reference_log "${REFERENCE_DIR}/PET0.${checksum_name}.Log")
-  set(port_log "${WORK_DIR}/PET0.${checksum_name}.Log")
+  # (the rank in the name is as wide as the highest rank: PET0 on up to 10 processes, PET00 on more)
+  math(EXPR highest_rank "${RANKS} - 1")
+  string(LENGTH "${highest_rank}" rank_width)
+  string(REPEAT "0" ${rank_width} rank_zero)
+  set(reference_log "${REFERENCE_DIR}/PET${rank_zero}.${checksum_name}.Log")
+  set(port_log "${WORK_DIR}/PET${rank_zero}.${checksum_name}.Log")
 endif()
 
 # Memory: GNU time records the peak of the largest process (MEMORY_PEAK_FILE, megabytes for all the

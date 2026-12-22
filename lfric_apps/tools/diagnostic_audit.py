@@ -61,7 +61,7 @@ def not_with(get):
     if um('boundary_layer') and value('bl_scheme', 'Kprof') == 'HoC':
         out.add('bl_exp')
     if not any(um(s) for s in ('microphysics', 'convection', 'boundary_layer', 'aerosol', 'cloud')) and value('radiation') != 'socrates':
-        out.add('derived')
+        out |= {'derived', 'external_forcing'}
     return out
 
 

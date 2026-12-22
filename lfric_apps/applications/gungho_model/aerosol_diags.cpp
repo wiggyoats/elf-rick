@@ -82,6 +82,7 @@ void AtmPhysics::write_site(const char* site) {
     if (!store.has(p.field)) throw std::runtime_error(std::string("the diagnostic ") + p.id + " is requested, but the port has no field " + p.field + " in this configuration");
     write_diagnostic(p.id, store[p.field], store);
   }
+  write_made_fields(name);
 }
 
 void AtmPhysics::write_derived_fields() {

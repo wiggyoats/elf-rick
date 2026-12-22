@@ -76,6 +76,8 @@ struct XiosSetup {
   int first_step = 1;                        // the model clock's first step
   std::string file_convention = "UGRID";     // &io file_convention
   std::string file_version = "vn3.2_dev";    // LFRic's file format version string
+  // Register the XML's file lfric_initial under that name (init_gungho_files, unless a checkpoint is read).
+  bool initial_file = false;
   // The diagnostic files to register (&io diag_active_files), each written
   // every diagnostic_frequency steps.
   std::vector<std::string> diag_files;

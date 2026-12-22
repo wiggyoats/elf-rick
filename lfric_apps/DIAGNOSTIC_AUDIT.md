@@ -6,9 +6,9 @@ port writes is `applications/gungho_model/diagnostic_table.inc`, which the port 
 
 | port | ids | asked for by a suite file |
 |---|---|---|
-| written | 435 | 222 |
-| from XML | 61 | 31 |
-| refused | 635 | 171 |
+| written | 502 | 276 |
+| from XML | 68 | 37 |
+| refused | 561 | 111 |
 
 - **written**: the port sends it where the Fortran does. The note is the site: the Fortran's output routine.
 - **from XML**: XIOS computes it (a zoom, a sum, a product) from fields the port writes.
@@ -28,36 +28,27 @@ and `-fields-out` for the plain fields.
 
 ## Asked for by the suite and refused
 
-The groups by what each needs:
+By the work each group needs:
 
-- **averages over the tiles** (`weighted_ave_kernel`): `surface__grid_*`, `land_mean_*`, `ssi_mean_*`, `sea_ice_tile` and what the XML makes of it, `snow__grid_snowmelt`. The fields under them are held
-- **optional outputs of a ported kernel**, which the port calls without them: most of `convection__`, `radiation__`, `surface__rh1p5m*`,
-  `microphysics__refl_*`, `turbulence__zht`, `oblen`, `orographic_drag__`
-- **the wind stresses and neutral winds** on cell centres (`turbulence__taux`, `surface__u10m_neut`, ...): held on faces only
-- **diagnostic algorithms that are not ported**: cloud amounts (`cld_diags_kernel`), pressure levels, column totals, relative humidity, mean sea level pressure, tropopause, freezing level, aviation, zenith delay, height levels, potential vorticity
-- **UKCA's own**: `photol_rate_*`, `o3_column_du`, `rxnflux_oh_ch4_trop`
+1. **Done 2026-12-22**, 60 of the 171 that were refused: what the port already held or only had to put together (`made_diags.cpp`): averages over the tiles, the
+   sea ice cover, net and diffuse fluxes, upward fluxes, column totals, `w_in_w3`, `processed__wbig`, `forcing__dtheta_force`, `init_area_at_msl`, the 1.5 m relative humidity,
+   the soil moisture content and throughfall; and one kernel by hand, the cloud amounts, bases and tops (`cld_diags.hpp`).
+2. **Small: an optional output of a ported kernel, which the kernel's port may already fill or skips** (55): `convection__*`, clear-sky, ultraviolet and cloud
+   `radiation__*`, `processed__*_aer_optical_depth_rts`, `turbulence__zht` and `oblen`, `orographic_drag__*`, `microphysics__refl_*`, `surface__soil_evap`, `snomlt_surf_htf`,
+   `soil_surf_ht_flux`, `gross_prim_prod`. Each needs its field made when it is asked for, and the kernel's lines for it read again: several stop with "not ported".
+3. **Small to middling: the wind stresses and neutral winds on cell centres** (7) (`surface__surface_taux`, `u10m_neut`, `pseudotaux`, ...): held on faces only; one mapping each.
+4. **Middling, one algorithm each** (9): `processed__freeze_lev`, `rh_ice`, `zenith_total_delay`, `u50m` and `v50m`; the tropopause (`aviation__trop_*`).
+5. **Large** (35): pressure levels (`plev__*`, 28 with what the XML makes of them, and the aviation diagnostics that use them), mean sea level pressure (an iterative smoother), potential vorticity
+   and vorticity.
+6. **UKCA's own** (5): `photol_rate_*`, `o3_column_du`, `rxnflux_oh_ch4_trop`: through UKCA's diagnostic requests, which are not ported.
 
 | id | note | sent by | suite files |
 |---|---|---|---|
-| w_in_w3 |  | gungho_diagnostics_driver_mod.F90 | name |
 | chemistry__photol_rate_jo1d |  | aerosol_ukca_alg_mod.x90, ukca_diag_setup_mod.f90, ukca_diags_interface_mod.x90 | gal_clim_chem |
 | chemistry__photol_rate_jno2 |  | aerosol_ukca_alg_mod.x90, ukca_diag_setup_mod.f90, ukca_diags_interface_mod.x90 | gal_clim_chem |
 | chemistry__photol_rate_jo3p |  | aerosol_ukca_alg_mod.x90, ukca_diag_setup_mod.f90, ukca_diags_interface_mod.x90 | gal_clim_chem |
 | chemistry__rxnflux_oh_ch4_trop |  | ukca_diag_setup_mod.f90, ukca_diags_interface_mod.x90 | gal_clim_chem |
 | chemistry__o3_column_du |  | ukca_diag_setup_mod.f90, ukca_diags_interface_mod.x90 | gal_clim_chem |
-| cloud__cloud_amount_rnd |  | cld_diags_mod.x90 | gal_nwp, oper_nwp_gl |
-| cloud__cloud_amount_maxrnd |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, ral, ral_ls_and_jedi, var_ops, ver |
-| cloud__ceilometer_cloud_amount_maxrnd |  | cld_diags_mod.x90 | oper_nwp_gl, ral, ver |
-| cloud__cloud_base_2p5_okta |  | cld_diags_mod.x90 | idealised, idealised1, ls_and_jedi, ral, ver |
-| cloud__cloud_base_4p5_okta |  | cld_diags_mod.x90 | oper_nwp_gl |
-| cloud__very_low_type_cloud_amount |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| cloud__low_type_cloud_amount |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| cloud__medium_type_cloud_amount |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| cloud__high_type_cloud_amount |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, name, oper_nwp_gl, ral, ver |
-| cloud__very_high_type_cloud_amount |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| cloud__combined_cloud_amount |  | cld_diags_mod.x90 | idealised, idealised1, ral |
-| cloud__low_cloud_base_altitude |  | cld_diags_mod.x90 | ls_and_jedi, ral_ls_and_jedi, var_ops |
-| cloud__cloud_fraction_below_1000feet_asl |  | cld_diags_mod.x90 | oper_nwp_gl |
 | convection__dth_conv_noshal |  | conv_diags_mod.x90 | ls_and_jedi, var_ops |
 | convection__dmv_conv_noshal |  | conv_diags_mod.x90 | ls_and_jedi, var_ops |
 | convection__lowest_cca_2d |  | comorph_diags_mod.x90, conv_diags_mod.x90 | oper_nwp_gl |
@@ -85,61 +76,29 @@ The groups by what each needs:
 | orographic_drag__taux_orographic_drag | XML, of orographic_drag__taux_orog_blk, orographic_drag__taux_orog_gwd; not written: orographic_drag__taux_orog_blk, orographic_drag__taux_orog_gwd | the XML | gal_nwp, oper_nwp_gl |
 | orographic_drag__tauy_orog_gwd |  | orographic_drag_diags_mod.x90 | oper_nwp_gl |
 | orographic_drag__tauy_orographic_drag | XML, of orographic_drag__tauy_orog_blk, orographic_drag__tauy_orog_gwd; not written: orographic_drag__tauy_orog_blk, orographic_drag__tauy_orog_gwd | the XML | gal_nwp, oper_nwp_gl |
-| surface__sea_ice_fraction | XML, of surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | gal_clim, gal_clim_chem, ls_and_jedi, oper_nwp_gl, ral_ls_and_jedi, var_ops, ver |
-| surface__land_fraction | XML, of surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | gal_clim, gal_clim_chem, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
 | surface__u10m_neut |  | bl_imp_diags_mod.x90 | gal_clim, gal_clim_chem, oper_nwp_gl |
 | surface__v10m_neut |  | bl_imp_diags_mod.x90 | gal_clim, gal_clim_chem, oper_nwp_gl |
 | surface__wspd10m_neut |  | bl_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__pseudotaux |  | bl_imp_diags_mod.x90 | name |
 | surface__pseudotauy |  | bl_imp_diags_mod.x90 | name |
-| surface__grid_surface_temperature |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| surface__land_surface_temperature |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__rh1p5m |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| surface__rh1p5m_ssi |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__rh1p5m_land |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__sea_mean_heat_flux | XML, of surface__tile_heat_flux, surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | oper_nwp_gl |
-| surface__land_mean_heat_flux |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__ssi_mean_heat_flux |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__sea_mean_moisture_flux | XML, of surface__tile_moisture_flux, surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | oper_nwp_gl |
-| surface__grid_latent_heat |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| surface__land_mean_latent_heat |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__ssi_mean_latent_heat |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__grid_canopy_water |  | jules_soil_diags_mod.x90 | gal_nwp, name, oper_nwp_gl |
-| surface__grid_throughfall |  | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem |
-| surface__grid_canopy_evap |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__soil_evap |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
-| surface__grid_sublimation |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, oper_nwp_gl |
 | surface__snomlt_surf_htf |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__soil_surf_ht_flux |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__sea_mean_lw_net | XML, of surface__surf_lw_down, surface__surf_lw_up, surface__sea_ice_tile, surface__tile_fraction; not written: surface__surf_lw_down, surface__surf_lw_up, surface__sea_ice_tile | the XML | oper_nwp_gl |
+| surface__sea_mean_lw_net | XML, of surface__surf_lw_down, surface__surf_lw_up, surface__sea_ice_tile, surface__tile_fraction; not written: surface__surf_lw_down, surface__surf_lw_up | the XML | oper_nwp_gl |
 | surface__gross_prim_prod |  | jules_exp_diags_mod.f90 | gal_clim, gal_clim_chem |
 | surface__surface_taux | XML, of turbulence__taux; not written: turbulence__taux | the XML | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl |
 | surface__surface_tauy | XML, of turbulence__tauy; not written: turbulence__tauy | the XML | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl |
-| snow__grid_snowmelt |  | jules_snow_diags_mod.x90 | gal_clim, gal_clim_chem |
-| seaice__ssi_mean_topmelt_heat_flux |  | jules_seaice_diags_mod.x90 | oper_nwp_gl |
-| soil__soil_moisture_content |  | jules_soil_diags_mod.x90 | gal_nwp, oper_nwp_gl, ral |
 | turbulence__zht |  | bl_exp_diags_mod.f90 | gal_nwp, ral, var_ops |
 | turbulence__oblen |  | bl_exp_diags_mod.f90 | ls_and_jedi, ral_ls_and_jedi, var_ops |
-| radiation__sw_direct_toa |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| radiation__sw_up_toa |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| radiation__sw_up_surf |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1 |
-| radiation__sw_net_surf |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| radiation__lw_up_toa |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ral |
-| radiation__lw_up_surf |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1 |
-| radiation__lw_net_surf |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
-| radiation__sw_direct_orog_incr_rts |  | radiation_diags_mod.x90 | ral |
-| radiation__sw_diffuse_surf_rts |  | radiation_diags_mod.x90 | oper_nwp_gl |
 | radiation__sw_down_uv_surf_rts |  | radiation_diags_mod.x90 | gal_nwp, oper_nwp_gl |
 | radiation__sw_direct_uv_surf_rts |  | radiation_diags_mod.x90 | gal_nwp, oper_nwp_gl |
 | radiation__sw_up_uv_surf_rts |  | radiation_diags_mod.x90 | gal_nwp, oper_nwp_gl |
 | radiation__sw_down_uv_clear_surf_rts |  | radiation_diags_mod.x90 | gal_nwp, oper_nwp_gl |
 | radiation__sw_direct_uv_clear_surf_rts |  | radiation_diags_mod.x90 | gal_nwp |
 | radiation__sw_up_uv_clear_surf_rts |  | radiation_diags_mod.x90 | gal_nwp |
-| radiation__sw_net_surf_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
 | radiation__sw_up_clear_toa_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__sw_down_clear_surf_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | radiation__sw_up_clear_surf_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| radiation__lw_net_surf_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__lw_up_clear_toa_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__lw_down_clear_surf_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | radiation__lw_up_clear_surf_rts |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
@@ -150,22 +109,9 @@ The groups by what each needs:
 | radiation__ice_cloud_frac_rts |  | radiation_diags_mod.x90 | gal_nwp |
 | radiation__liq_cloud_mmr_rts |  | radiation_diags_mod.x90 | gal_nwp |
 | radiation__ice_cloud_mmr_rts |  | radiation_diags_mod.x90 | gal_nwp |
-| forcing__dtheta_force |  | external_forcing_alg_mod.X90 | idealised, idealised1 |
-| forcing__dt_force | XML, of forcing__dtheta_force, exner_wth_n; not written: forcing__dtheta_force | the XML | idealised, idealised1 |
-| processed__tot_col_dry_air_mass |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| processed__tot_col_m_v |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
-| processed__tot_col_m_cl |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| processed__tot_col_m_r |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| processed__tot_col_m_ci |  | diagnostic_alg_mod.x90 | ral |
-| processed__tot_col_m_s |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, ral |
-| processed__tot_col_m_cf | XML, of processed__tot_col_m_ci, processed__tot_col_m_s; not written: processed__tot_col_m_ci, processed__tot_col_m_s | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl |
-| processed__tot_col_m_g |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
-| processed__tot_col_wetplusdry_mass |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| processed__tot_col_encorr |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
 | processed__rh_ice |  | rh_diag_alg_mod.x90 | oper_nwp_gl |
 | processed__freeze_lev |  | freeze_lev_alg_mod.x90 | oper_nwp_gl |
 | processed__zenith_total_delay |  | zenith_delay_alg_mod.x90 | oper_nwp_gl |
-| processed__wbig |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
 | processed__pmsl |  | pmsl_alg_mod.x90 | gal_clim, gal_clim_chem, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
 | processed__pv_on_theta_levs |  | diagnostics_calc_mod.F90, pv_surface_diags_alg_mod.x90 | oper_nwp_gl |
 | processed__theta_on_pv2 |  | diagnostics_calc_mod.F90, pv_surface_diags_alg_mod.x90 | oper_nwp_gl |
@@ -209,7 +155,6 @@ The groups by what each needs:
 | aviation__geopot_thickness_500 |  | aviation_diags_alg_mod.x90, pres_lev_diags_alg_mod.x90 | oper_nwp_gl |
 | aviation__snow_probability |  | aviation_diags_alg_mod.x90, pres_lev_diags_alg_mod.x90 | oper_nwp_gl |
 | aviation__uv_wind_divergence |  | aviation_diags_alg_mod.x90 | oper_nwp_gl |
-| init_area_at_msl |  | gungho_diagnostics_driver_mod.F90 | initial_diags |
 
 ## How to repeat it
 
@@ -237,7 +182,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | w_in_wth | written | gungho | diagnostics_io_mod.x90, gungho_diagnostics_driver_mod.F90 | gal_nwp, idealised, idealised1, ls_and_jedi, oper_nwp_gl, ral_ls_and_jedi, var_ops |
 | u_in_w3 | written | derived | gungho_diagnostics_driver_mod.F90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops |
 | v_in_w3 | written | derived | gungho_diagnostics_driver_mod.F90 | gal_nwp, idealised, idealised1, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops |
-| w_in_w3 | refused |  | gungho_diagnostics_driver_mod.F90 | name |
+| w_in_w3 | written | derived | gungho_diagnostics_driver_mod.F90 | name |
 | velocity_w2v | refused |  | gungho_diagnostics_driver_mod.F90 |  |
 | xi1 | refused |  | diagnostics_calc_mod.F90 |  |
 | xi2 | refused |  | diagnostics_calc_mod.F90 |  |
@@ -289,7 +234,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | init_height_w0 | refused |  | gungho_diagnostics_driver_mod.F90 |  |
 | init_height_w2h | refused |  | gungho_diagnostics_driver_mod.F90 |  |
 | init_ageofair | refused |  | gungho_diagnostics_driver_mod.F90 |  |
-| init_area_at_msl | refused |  | gungho_diagnostics_driver_mod.F90 | initial_diags |
+| init_area_at_msl | written | gungho | gungho_diagnostics_driver_mod.F90 | initial_diags |
 | lbc_u1 | refused |  | gungho_diagnostics_driver_mod.F90 |  |
 | lbc_u2 | refused |  | gungho_diagnostics_driver_mod.F90 |  |
 | lbc_u3 | refused |  | gungho_diagnostics_driver_mod.F90 |  |
@@ -676,25 +621,25 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | cloud__dcff_pc2_conv_coupling | refused |  | cld_diags_mod.x90, cld_incs_mod.x90, pc2_conv_coupling_alg_mod.x90 |  |
 | cloud__dcff_pc2_initiation | refused |  | cld_diags_mod.x90, cld_incs_mod.x90, pc2_initiation_alg_mod.x90 |  |
 | cloud__dcff_pc2_initiation_b4_conv | refused |  | cld_diags_mod.x90, cld_incs_mod.x90, pc2_initiation_alg_mod.x90 |  |
-| cloud__cloud_amount_max | refused |  | cld_diags_mod.x90 |  |
-| cloud__cloud_amount_rnd | refused |  | cld_diags_mod.x90 | gal_nwp, oper_nwp_gl |
-| cloud__cloud_amount_maxrnd | refused |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, ral, ral_ls_and_jedi, var_ops, ver |
-| cloud__ceilometer_cloud_amount_maxrnd | refused |  | cld_diags_mod.x90 | oper_nwp_gl, ral, ver |
-| cloud__cloud_base_0p1_okta | refused |  | cld_diags_mod.x90 |  |
-| cloud__cloud_base_2p5_okta | refused |  | cld_diags_mod.x90 | idealised, idealised1, ls_and_jedi, ral, ver |
-| cloud__cloud_base_4p5_okta | refused |  | cld_diags_mod.x90 | oper_nwp_gl |
-| cloud__cloud_base_7p9_okta | refused |  | cld_diags_mod.x90 |  |
-| cloud__cloud_top_2p5_okta | refused |  | cld_diags_mod.x90 |  |
-| cloud__very_low_type_cloud_amount | refused |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| cloud__low_type_cloud_amount | refused |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| cloud__medium_type_cloud_amount | refused |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| cloud__high_type_cloud_amount | refused |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, name, oper_nwp_gl, ral, ver |
-| cloud__very_high_type_cloud_amount | refused |  | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| cloud__combined_cloud_amount | refused |  | cld_diags_mod.x90 | idealised, idealised1, ral |
+| cloud__cloud_amount_max | written | cloud | cld_diags_mod.x90 |  |
+| cloud__cloud_amount_rnd | written | cloud | cld_diags_mod.x90 | gal_nwp, oper_nwp_gl |
+| cloud__cloud_amount_maxrnd | written | cloud | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, ral, ral_ls_and_jedi, var_ops, ver |
+| cloud__ceilometer_cloud_amount_maxrnd | written | cloud | cld_diags_mod.x90 | oper_nwp_gl, ral, ver |
+| cloud__cloud_base_0p1_okta | written | cloud | cld_diags_mod.x90 |  |
+| cloud__cloud_base_2p5_okta | written | cloud | cld_diags_mod.x90 | idealised, idealised1, ls_and_jedi, ral, ver |
+| cloud__cloud_base_4p5_okta | written | cloud | cld_diags_mod.x90 | oper_nwp_gl |
+| cloud__cloud_base_7p9_okta | written | cloud | cld_diags_mod.x90 |  |
+| cloud__cloud_top_2p5_okta | written | cloud | cld_diags_mod.x90 |  |
+| cloud__very_low_type_cloud_amount | written | cloud | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
+| cloud__low_type_cloud_amount | written | cloud | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
+| cloud__medium_type_cloud_amount | written | cloud | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
+| cloud__high_type_cloud_amount | written | cloud | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, name, oper_nwp_gl, ral, ver |
+| cloud__very_high_type_cloud_amount | written | cloud | cld_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
+| cloud__combined_cloud_amount | written | cloud | cld_diags_mod.x90 | idealised, idealised1, ral |
 | cloud__icing_sfip_li_bcf | refused |  | cld_diags_mod.x90 |  |
 | cloud__icing_sfip_lir_com | refused |  | cld_diags_mod.x90 |  |
-| cloud__low_cloud_base_altitude | refused |  | cld_diags_mod.x90 | ls_and_jedi, ral_ls_and_jedi, var_ops |
-| cloud__cloud_fraction_below_1000feet_asl | refused |  | cld_diags_mod.x90 | oper_nwp_gl |
+| cloud__low_cloud_base_altitude | written | cloud | cld_diags_mod.x90 | ls_and_jedi, ral_ls_and_jedi, var_ops |
+| cloud__cloud_fraction_below_1000feet_asl | written | cloud | cld_diags_mod.x90 | oper_nwp_gl |
 
 ### convection
 
@@ -825,8 +770,8 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 
 | id | port | note | sent by | suite files |
 |---|---|---|---|---|
-| forcing__dtheta_force | refused |  | external_forcing_alg_mod.X90 | idealised, idealised1 |
-| forcing__dt_force | refused | XML, of forcing__dtheta_force, exner_wth_n; not written: forcing__dtheta_force | the XML | idealised, idealised1 |
+| forcing__dtheta_force | written | external_forcing | external_forcing_alg_mod.X90 | idealised, idealised1 |
+| forcing__dt_force | from XML | of forcing__dtheta_force, exner_wth_n | the XML | idealised, idealised1 |
 | forcing__du_force | refused |  | external_forcing_diagnostics.f90 |  |
 | forcing__dv_force | refused |  | external_forcing_diagnostics.f90 |  |
 | forcing__dw_force | refused |  | external_forcing_diagnostics.f90 |  |
@@ -941,7 +886,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 
 | id | port | note | sent by | suite files |
 |---|---|---|---|---|
-| processed__sea_ice_pensolar | refused | XML, of seaice__sea_ice_pensolar, seaice__sea_ice_fraction; not written: seaice__sea_ice_fraction | the XML |  |
+| processed__sea_ice_pensolar | from XML | of seaice__sea_ice_pensolar, seaice__sea_ice_fraction | the XML |  |
 | processed__dtheta_slow | refused |  | si_diagnostics_mod.x90 |  |
 | processed__dtheta_tot | refused |  | si_diagnostics_mod.x90 |  |
 | processed__dt_tot | refused |  | si_diagnostics_mod.x90 |  |
@@ -956,22 +901,22 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | processed__du_tot | refused |  | si_diagnostics_mod.x90 |  |
 | processed__dv_tot | refused |  | si_diagnostics_mod.x90 |  |
 | processed__dw_tot | refused |  | si_diagnostics_mod.x90 |  |
-| processed__tot_col_dry_air_mass | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| processed__tot_col_m_v | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
-| processed__tot_col_m_cl | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| processed__tot_col_m_r | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| processed__tot_col_m_ci | refused |  | diagnostic_alg_mod.x90 | ral |
-| processed__tot_col_m_s | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, ral |
-| processed__tot_col_m_cf | refused | XML, of processed__tot_col_m_ci, processed__tot_col_m_s; not written: processed__tot_col_m_ci, processed__tot_col_m_s | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl |
-| processed__tot_col_m_g | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
-| processed__tot_col_wetplusdry_mass | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
+| processed__tot_col_dry_air_mass | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
+| processed__tot_col_m_v | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
+| processed__tot_col_m_cl | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
+| processed__tot_col_m_r | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
+| processed__tot_col_m_ci | written | derived | diagnostic_alg_mod.x90 | ral |
+| processed__tot_col_m_s | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, ral |
+| processed__tot_col_m_cf | from XML | of processed__tot_col_m_ci, processed__tot_col_m_s | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl |
+| processed__tot_col_m_g | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
+| processed__tot_col_wetplusdry_mass | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | processed__tot_col_int_energy | refused |  | diagnostic_alg_mod.x90 |  |
 | processed__tot_col_pot_energy | refused |  | diagnostic_alg_mod.x90 |  |
 | processed__tot_col_pot_energy_gr | refused |  | diagnostic_alg_mod.x90 |  |
 | processed__tot_col_uv_kinetic_energy | refused |  | diagnostic_alg_mod.x90 |  |
 | processed__tot_col_w_kinetic_energy | refused |  | diagnostic_alg_mod.x90 |  |
 | processed__tot_col_kinetic_energy | refused | XML, of processed__tot_col_uv_kinetic_energy, processed__tot_col_w_kinetic_energy; not written: processed__tot_col_uv_kinetic_energy, processed__tot_col_w_kinetic_energy | diagnostic_alg_mod.x90 |  |
-| processed__tot_col_encorr | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
+| processed__tot_col_encorr | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
 | processed__m_tot | from XML | of m_v, m_cl, m_ci, m_r, m_s, m_g | the XML | idealised, idealised1 |
 | processed__qv | from XML | of m_v, m_cl, m_ci, m_r, m_s, m_g | the XML | gal_clim, gal_clim_chem, gal_nwp, name, oper_nwp_gl, ral_ls_and_jedi, var_ops |
 | processed__qcl | from XML | of m_cl, m_v, m_ci, m_r, m_s, m_g | the XML | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral_ls_and_jedi, var_ops |
@@ -986,7 +931,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | processed__rh_ice | refused |  | rh_diag_alg_mod.x90 | oper_nwp_gl |
 | processed__freeze_lev | refused |  | freeze_lev_alg_mod.x90 | oper_nwp_gl |
 | processed__zenith_total_delay | refused |  | zenith_delay_alg_mod.x90 | oper_nwp_gl |
-| processed__wbig | refused |  | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
+| processed__wbig | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem |
 | processed__pressure_in_w3 | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, name, oper_nwp_gl, ral_ls_and_jedi, var_ops |
 | processed__pressure_in_wth | written | derived | diagnostic_alg_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, oper_nwp_gl, ral_ls_and_jedi, var_ops |
 | processed__pstar | from XML | of processed__pressure_in_wth | the XML | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral_ls_and_jedi, var_ops |
@@ -1016,28 +961,28 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | id | port | note | sent by | suite files |
 |---|---|---|---|---|
 | radiation__dtheta_rad | written | radiation | radiation_diags_mod.x90 |  |
-| radiation__sw_temperature_incr | refused |  | radiation_diags_mod.x90 |  |
+| radiation__sw_temperature_incr | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__sw_heating_rate | written | radiation | radiation_diags_mod.x90 | idealised, idealised1 |
-| radiation__lw_temperature_incr | refused |  | radiation_diags_mod.x90 |  |
+| radiation__lw_temperature_incr | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__lw_heating_rate | written | radiation | radiation_diags_mod.x90 | idealised, idealised1 |
 | radiation__cos_zenith_angle | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__lit_fraction | written | radiation | radiation_diags_mod.x90 |  |
-| radiation__sw_direct_toa | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| radiation__sw_up_toa | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
+| radiation__sw_direct_toa | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
+| radiation__sw_up_toa | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
 | radiation__sw_down_surf | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ral |
 | radiation__sw_direct_surf | written | radiation | radiation_diags_mod.x90 |  |
-| radiation__sw_diffuse_surf | refused |  | radiation_diags_mod.x90 |  |
+| radiation__sw_diffuse_surf | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__sw_down_blue_surf | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__sw_direct_blue_surf | written | radiation | radiation_diags_mod.x90 |  |
-| radiation__sw_up_surf | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1 |
+| radiation__sw_up_surf | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1 |
 | radiation__sw_up_tile | written | radiation | radiation_diags_mod.x90 |  |
-| radiation__sw_net_surf | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
-| radiation__lw_up_toa | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ral |
-| radiation__lw_up_clear_toa | refused | XML, of radiation__lw_up_clear_toa_rts, radiation__lw_up_surf, radiation__lw_up_surf_rts; not written: radiation__lw_up_clear_toa_rts, radiation__lw_up_surf | the XML |  |
+| radiation__sw_net_surf | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
+| radiation__lw_up_toa | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ral |
+| radiation__lw_up_clear_toa | refused | XML, of radiation__lw_up_clear_toa_rts, radiation__lw_up_surf, radiation__lw_up_surf_rts; not written: radiation__lw_up_clear_toa_rts | the XML |  |
 | radiation__lw_down_surf | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ral |
-| radiation__lw_up_surf | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1 |
-| radiation__lw_up_clear_surf | refused | XML, of radiation__lw_up_clear_surf_rts, radiation__lw_up_surf, radiation__lw_up_surf_rts; not written: radiation__lw_up_clear_surf_rts, radiation__lw_up_surf | the XML |  |
-| radiation__lw_net_surf | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
+| radiation__lw_up_surf | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1 |
+| radiation__lw_up_clear_surf | refused | XML, of radiation__lw_up_clear_surf_rts, radiation__lw_up_surf, radiation__lw_up_surf_rts; not written: radiation__lw_up_clear_surf_rts | the XML |  |
+| radiation__lw_net_surf | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
 | radiation__lw_net_skyview_incr | refused |  | radiation_diags_mod.x90 |  |
 | radiation__slope_angle | written | illuminate | illuminate_alg_mod.x90 |  |
 | radiation__slope_aspect | written | illuminate | illuminate_alg_mod.x90 |  |
@@ -1052,12 +997,12 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | radiation__sin_stellar_declination_rts | written | illuminate | illuminate_alg_mod.x90 |  |
 | radiation__stellar_eqn_of_time_rts | written | illuminate | illuminate_alg_mod.x90 |  |
 | radiation__orographic_correction_rts | written | radiation | radiation_diags_mod.x90 | ral |
-| radiation__sw_direct_orog_incr_rts | refused |  | radiation_diags_mod.x90 | ral |
+| radiation__sw_direct_orog_incr_rts | written | radiation | radiation_diags_mod.x90 | ral |
 | radiation__sw_direct_toa_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | radiation__sw_up_toa_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__sw_down_surf_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | radiation__sw_direct_surf_rts | written | radiation | radiation_diags_mod.x90 | oper_nwp_gl |
-| radiation__sw_diffuse_surf_rts | refused |  | radiation_diags_mod.x90 | oper_nwp_gl |
+| radiation__sw_diffuse_surf_rts | written | radiation | radiation_diags_mod.x90 | oper_nwp_gl |
 | radiation__sw_down_blue_surf_rts | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__sw_direct_blue_surf_rts | written | radiation | radiation_diags_mod.x90 |  |
 | radiation__sw_down_uv_surf_rts | refused |  | radiation_diags_mod.x90 | gal_nwp, oper_nwp_gl |
@@ -1067,7 +1012,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | radiation__sw_direct_uv_clear_surf_rts | refused |  | radiation_diags_mod.x90 | gal_nwp |
 | radiation__sw_up_uv_clear_surf_rts | refused |  | radiation_diags_mod.x90 | gal_nwp |
 | radiation__sw_up_surf_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| radiation__sw_net_surf_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
+| radiation__sw_net_surf_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ral |
 | radiation__sw_up_clear_toa_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__sw_down_clear_surf_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | radiation__sw_up_clear_surf_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
@@ -1092,7 +1037,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | radiation__lw_up_toa_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__lw_down_surf_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl |
 | radiation__lw_up_surf_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| radiation__lw_net_surf_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
+| radiation__lw_net_surf_rts | written | radiation | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__lw_up_clear_toa_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, oper_nwp_gl, ral |
 | radiation__lw_down_clear_surf_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | radiation__lw_up_clear_surf_rts | refused |  | radiation_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
@@ -1177,16 +1122,16 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 
 | id | port | note | sent by | suite files |
 |---|---|---|---|---|
-| seaice__sea_ice_fraction | refused |  | jules_seaice_diags_mod.x90 |  |
+| seaice__sea_ice_fraction | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | seaice__sea_ice_thickness | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | seaice__sea_ice_temperature | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | seaice__sea_ice_conductivity | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | seaice__sea_ice_pensolar | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | seaice__melt_pond_fraction | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | seaice__melt_pond_depth | written | jules_extra | jules_seaice_diags_mod.x90 |  |
-| seaice__ssi_mean_topmelt_heat_flux | refused |  | jules_seaice_diags_mod.x90 | oper_nwp_gl |
-| seaice__ice_mean_thickness | refused |  | jules_seaice_diags_mod.x90 |  |
-| seaice__ice_mean_temperature | refused |  | jules_seaice_diags_mod.x90 |  |
+| seaice__ssi_mean_topmelt_heat_flux | written | jules_extra | jules_seaice_diags_mod.x90 | oper_nwp_gl |
+| seaice__ice_mean_thickness | written | jules_extra | jules_seaice_diags_mod.x90 |  |
+| seaice__ice_mean_temperature | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 
 ### snow
 
@@ -1195,7 +1140,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | snow__snow_mass | written | jules_extra | jules_snow_diags_mod.x90 |  |
 | snow__grid_snow_mass | written | jules_extra | jules_snow_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral, var_ops |
 | snow__snowice_melt | written | jules_extra | jules_snow_diags_mod.x90 |  |
-| snow__grid_snowmelt | refused |  | jules_snow_diags_mod.x90 | gal_clim, gal_clim_chem |
+| snow__grid_snowmelt | written | jules_extra | jules_snow_diags_mod.x90 | gal_clim, gal_clim_chem |
 | snow__snow_depth | written | jules_extra | jules_snow_diags_mod.x90 |  |
 | snow__tile_snow_rgrain | written | jules_extra | jules_snow_diags_mod.x90 |  |
 | snow__snowpack_density | written | jules_extra | jules_snow_diags_mod.x90 |  |
@@ -1214,7 +1159,7 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 |---|---|---|---|---|
 | soil__surface_runoff | written | jules_extra | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
 | soil__sub_surface_runoff | written | jules_extra | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
-| soil__soil_moisture_content | refused |  | jules_soil_diags_mod.x90 | gal_nwp, oper_nwp_gl, ral |
+| soil__soil_moisture_content | written | jules_extra | jules_soil_diags_mod.x90 | gal_nwp, oper_nwp_gl, ral |
 | soil__soil_moisture | written | jules_extra | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, name, ral |
 | soil__unfrozen_soil_moisture | written | jules_extra | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, name |
 | soil__frozen_soil_moisture | written | jules_extra | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp |
@@ -1281,12 +1226,12 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | id | port | note | sent by | suite files |
 |---|---|---|---|---|
 | surface__tile_fraction | written | jules_exp | jules_exp_diags_mod.f90 | gal_clim, gal_clim_chem, ls_and_jedi, name, ral, ral_ls_and_jedi, var_ops |
-| surface__sea_ice_tile | refused |  | jules_seaice_diags_mod.x90 |  |
+| surface__sea_ice_tile | written | jules_extra | jules_seaice_diags_mod.x90 |  |
 | surface__sea_tile | from XML | of surface__tile_fraction | the XML |  |
-| surface__sea_ice_fraction | refused | XML, of surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | gal_clim, gal_clim_chem, ls_and_jedi, oper_nwp_gl, ral_ls_and_jedi, var_ops, ver |
+| surface__sea_ice_fraction | from XML | of surface__sea_ice_tile, surface__tile_fraction | the XML | gal_clim, gal_clim_chem, ls_and_jedi, oper_nwp_gl, ral_ls_and_jedi, var_ops, ver |
 | surface__urban_tile | from XML | of surface__tile_fraction | the XML | var_ops |
 | surface__land_ice_tile | from XML | of surface__tile_fraction | the XML | var_ops |
-| surface__land_fraction | refused | XML, of surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | gal_clim, gal_clim_chem, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
+| surface__land_fraction | from XML | of surface__sea_ice_tile, surface__tile_fraction | the XML | gal_clim, gal_clim_chem, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
 | surface__z0m | written | jules_exp | jules_exp_diags_mod.f90 | gal_nwp, idealised, idealised1, name, oper_nwp_gl |
 | surface__z0m_tile | written | jules_exp | jules_exp_diags_mod.f90 |  |
 | surface__z0m_sea | from XML | of surface__z0m_tile | the XML | oper_nwp_gl |
@@ -1310,9 +1255,9 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | surface__pseudotauy | refused |  | bl_imp_diags_mod.x90 | name |
 | surface__tile_temperature | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, idealised, idealised1, oper_nwp_gl |
 | surface__sea_temperature | from XML | of surface__tile_temperature | the XML |  |
-| surface__grid_surface_temperature | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| surface__land_surface_temperature | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__sea_ice_surface_temperature | refused |  | jules_imp_diags_mod.x90 |  |
+| surface__grid_surface_temperature | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
+| surface__land_surface_temperature | written | jules_imp_2 | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__sea_ice_surface_temperature | written | jules_imp_2 | jules_imp_diags_mod.x90 |  |
 | surface__t1p5m_surft | refused |  | jules_imp_diags_mod.x90 |  |
 | surface__t1p5m | written | jules_imp_1 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, name, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
 | surface__t1p5m_ssi | written | jules_imp_1 | jules_imp_diags_mod.x90 | oper_nwp_gl |
@@ -1327,9 +1272,9 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | surface__qcl1p5m_ssi | written | jules_imp_1 | jules_imp_diags_mod.x90 |  |
 | surface__qcl1p5m_land | written | jules_imp_1 | jules_imp_diags_mod.x90 |  |
 | surface__qt1p5m | from XML | of surface__q1p5m, surface__qcl1p5m | the XML | oper_nwp_gl, ral_ls_and_jedi |
-| surface__rh1p5m | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
-| surface__rh1p5m_ssi | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__rh1p5m_land | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__rh1p5m | written | jules_imp_1 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, ls_and_jedi, oper_nwp_gl, ral, ral_ls_and_jedi, var_ops, ver |
+| surface__rh1p5m_ssi | written | jules_imp_1 | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__rh1p5m_land | written | jules_imp_1 | jules_imp_diags_mod.x90 | oper_nwp_gl |
 | surface__dew_point | written | bl_extra | bl_extra_diags_mod.x90, jules_imp_diags_mod.x90 | oper_nwp_gl, ral |
 | surface__dew_point_ssi | written | bl_extra | bl_extra_diags_mod.x90, jules_imp_diags_mod.x90 | oper_nwp_gl |
 | surface__dew_point_land | written | bl_extra | bl_extra_diags_mod.x90, jules_imp_diags_mod.x90 | oper_nwp_gl |
@@ -1345,39 +1290,39 @@ The senders are found by text, so "no sender" is a hint, not a proof.
 | surface__visibility_with_precip_dust | written | bl_extra | bl_extra_diags_mod.x90 | oper_nwp_gl |
 | surface__tile_heat_flux | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, idealised, idealised1 |
 | surface__sea_tile_heat_flux | from XML | of surface__tile_heat_flux | the XML |  |
-| surface__sea_mean_heat_flux | refused | XML, of surface__tile_heat_flux, surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | oper_nwp_gl |
-| surface__land_mean_heat_flux | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__ssi_mean_heat_flux | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__sea_mean_heat_flux | from XML | of surface__tile_heat_flux, surface__sea_ice_tile, surface__tile_fraction | the XML | oper_nwp_gl |
+| surface__land_mean_heat_flux | written | jules_imp_2 | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__ssi_mean_heat_flux | written | jules_imp_2 | jules_imp_diags_mod.x90 | oper_nwp_gl |
 | surface__tile_moisture_flux | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__sea_tile_moisture_flux | from XML | of surface__tile_moisture_flux | the XML |  |
-| surface__sea_mean_moisture_flux | refused | XML, of surface__tile_moisture_flux, surface__sea_ice_tile, surface__tile_fraction; not written: surface__sea_ice_tile | the XML | oper_nwp_gl |
+| surface__sea_mean_moisture_flux | from XML | of surface__tile_moisture_flux, surface__sea_ice_tile, surface__tile_fraction | the XML | oper_nwp_gl |
 | surface__latent_heat | written | jules_imp_2 | jules_imp_diags_mod.x90 |  |
-| surface__grid_latent_heat | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
-| surface__land_mean_latent_heat | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
-| surface__ssi_mean_latent_heat | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__grid_latent_heat | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, gal_nwp, idealised, idealised1, oper_nwp_gl, ral |
+| surface__land_mean_latent_heat | written | jules_imp_2 | jules_imp_diags_mod.x90 | oper_nwp_gl |
+| surface__ssi_mean_latent_heat | written | jules_imp_2 | jules_imp_diags_mod.x90 | oper_nwp_gl |
 | surface__canopy_water | written | jules_extra | jules_soil_diags_mod.x90 | oper_nwp_gl |
-| surface__grid_canopy_water | refused |  | jules_soil_diags_mod.x90 | gal_nwp, name, oper_nwp_gl |
-| surface__throughfall | refused |  | jules_soil_diags_mod.x90 |  |
-| surface__grid_throughfall | refused |  | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem |
+| surface__grid_canopy_water | written | jules_extra | jules_soil_diags_mod.x90 | gal_nwp, name, oper_nwp_gl |
+| surface__throughfall | written | jules_extra | jules_soil_diags_mod.x90 |  |
+| surface__grid_throughfall | written | jules_extra | jules_soil_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__canopy_evap | written | jules_imp_2 | jules_imp_diags_mod.x90 |  |
 | surface__lake_evap | written | lake | lake_water_correction_alg_mod.x90 |  |
-| surface__grid_canopy_evap | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
+| surface__grid_canopy_evap | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__soil_evap | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__snowice_sublimation | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
-| surface__grid_sublimation | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, oper_nwp_gl |
+| surface__grid_sublimation | written | jules_imp_2 | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem, oper_nwp_gl |
 | surface__snomlt_surf_htf | refused |  | jules_imp_diags_mod.x90 | gal_clim, gal_clim_chem |
 | surface__surf_ht_flux | written | jules_imp_2 | jules_imp_diags_mod.x90 |  |
 | surface__soil_surf_ht_flux | refused |  | jules_imp_diags_mod.x90 | oper_nwp_gl |
 | surface__surf_sw_net | refused |  | jules_imp_diags_mod.x90 |  |
 | surface__sea_tile_sw_net | refused | XML, of surface__surf_sw_net; not written: surface__surf_sw_net | the XML |  |
-| surface__sea_mean_sw_net | refused | XML, of surface__surf_sw_net, surface__sea_ice_tile, surface__tile_fraction; not written: surface__surf_sw_net, surface__sea_ice_tile | the XML |  |
+| surface__sea_mean_sw_net | refused | XML, of surface__surf_sw_net, surface__sea_ice_tile, surface__tile_fraction; not written: surface__surf_sw_net | the XML |  |
 | surface__surf_radnet | refused |  | jules_imp_diags_mod.x90 |  |
 | surface__surf_lw_up | refused |  | jules_imp_diags_mod.x90 |  |
 | surface__surf_lw_down | refused |  | jules_imp_diags_mod.x90 |  |
 | surface__sea_lw_up | refused | XML, of surface__surf_lw_up; not written: surface__surf_lw_up | the XML |  |
 | surface__sea_lw_down | refused | XML, of surface__surf_lw_down; not written: surface__surf_lw_down | the XML |  |
 | surface__sea_tile_lw_net | refused | XML, of surface__surf_lw_down, surface__surf_lw_up; not written: surface__surf_lw_down, surface__surf_lw_up | the XML |  |
-| surface__sea_mean_lw_net | refused | XML, of surface__surf_lw_down, surface__surf_lw_up, surface__sea_ice_tile, surface__tile_fraction; not written: surface__surf_lw_down, surface__surf_lw_up, surface__sea_ice_tile | the XML | oper_nwp_gl |
+| surface__sea_mean_lw_net | refused | XML, of surface__surf_lw_down, surface__surf_lw_up, surface__sea_ice_tile, surface__tile_fraction; not written: surface__surf_lw_down, surface__surf_lw_up | the XML | oper_nwp_gl |
 | surface__gross_prim_prod | refused |  | jules_exp_diags_mod.f90 | gal_clim, gal_clim_chem |
 | surface__net_prim_prod | written | jules_exp | jules_exp_diags_mod.f90 | gal_clim, gal_clim_chem |
 | surface__gc_tile | written | jules_exp | jules_exp_diags_mod.f90 | name, oper_nwp_gl |

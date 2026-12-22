@@ -261,12 +261,13 @@ void surface_altitude_w0(Model& model, const std::shared_ptr<const FunctionSpace
 }  // namespace
 
 SurfaceAltitude read_surface_altitude(Model& model) {
-  if (model.config.finite_element.coord_order != 2 || model.settings.orography_order != 2)
-    throw std::runtime_error("gungho_model port: orography from the ancillary is ported for coord_order 2 and orography_order 2");
+  // (assign_orography takes the coordinates of order 1 at the W0 field's corner nodes: the coarser meshes' always are)
+  if ((model.config.finite_element.coord_order != 2 && model.config.finite_element.coord_order != 1) || model.settings.orography_order != 2)
+    throw std::runtime_error("gungho_model port: orography from a file is ported for coord_order 1 and 2 and orography_order 2");
   const auto fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   log_event("Initialise surface altitude: Read surface altitude from ancil.");
   SurfaceAltitude sa;
-  // init_altitude: the field surface_altitude of orography_mean_ancil (read_field_generic: the owned cells, halos dirty)
+  // init_altitude: the field surface_altitude of orography_mean_ancil, or of the start dump (read_field_generic: the owned cells, halos dirty)
   if (!model.output) throw std::runtime_error("ancillary: reading the orography needs XIOS (use_xios_io)");
   sa.w3 = Field(fs, "surface_altitude");
   model.output->read_field("surface_altitude", sa.w3);
@@ -307,10 +308,9 @@ std::vector<SurfaceAltitude> map_surface_altitude_to_chain(Model& model, const S
   if (nml.get_logical("formulation", "use_multires_coupling", false) &&
       nml.get_string("multires_coupling", "orography_mesh_name", model.config.base_mesh.prime_mesh_name) != model.config.base_mesh.prime_mesh_name)
     throw std::runtime_error("gungho_model port: an orography mesh other than the prime mesh is not ported");
-  if (model.config.base_mesh.prepartitioned)
-    throw std::runtime_error("gungho_model port: orography from the ancillary with a multigrid chain is not ported for partitioned mesh files");
   int ncid = 0;
-  const std::string mesh_file = model.config.base_mesh.file_prefix + ".nc";
+  // (a mesh partitioned beforehand: each rank's own file holds the same maps)
+  const std::string mesh_file = model.config.base_mesh.prepartitioned ? partitioned_mesh_file(model.config) : model.config.base_mesh.file_prefix + ".nc";
   if (nc_open(mesh_file.c_str(), NC_NOWRITE, &ncid) != NC_NOERR) throw std::runtime_error("cannot open " + mesh_file);
   const auto mesh = [&](const std::size_t i) -> const Mesh& { return i == 0 ? *model.meshes.prime : *model.coarse_levels[i - 1]->meshes.prime; };
   const auto has_map = [&](const std::string& from, const std::string& to) {  // query_mesh_map

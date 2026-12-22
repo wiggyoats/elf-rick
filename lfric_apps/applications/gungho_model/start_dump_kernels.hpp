@@ -152,4 +152,72 @@ struct hydrostatic_coriolis_kernel {
   }
 };
 
+// regrav_preserve_t_kernel: the Exner pressure of a column integrated upwards from the first level in hydrostatic balance (with the vertical
+// Coriolis term) for a given absolute temperature: the deep atmosphere's start. One where the mask is off.
+struct regrav_preserve_t_kernel {
+  static constexpr const char* name = "regrav_preserve_t";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, W3),   // exner
+                                              field(GH_REAL, GH_READ, Wtheta),    // temperature
+                                              field(GH_REAL, GH_READ, Wtheta),    // coriolis_term
+                                              field(GH_REAL, GH_READ, Wtheta),    // moist_dyn_gas
+                                              field(GH_REAL, GH_READ, Wtheta),    // moist_dyn_tot
+                                              field(GH_REAL, GH_READ, W3),        // phi
+                                              field(GH_REAL, GH_READ, W3),        // height_w3
+                                              field(GH_REAL, GH_READ, Wtheta),    // height_wth
+                                              field(GH_REAL, GH_READ, W3),        // mask_w3
+                                              scalar(GH_REAL, GH_READ));          // cp
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& exner, const psy::in<>& temperature,
+                               const psy::in<>& coriolis_term, const psy::in<>& moist_dyn_gas, const psy::in<>& moist_dyn_tot,
+                               const psy::in<>& phi, const psy::in<>& height_w3, const psy::in<>& height_wth, const psy::in<>& mask_w3,
+                               const r_def cp) const {
+    if (mask_w3(0, 0) < 0.5) {
+      for (int k = 0; k < col.nlayers; ++k) exner(0, k) = 1.0;
+      return;
+    }
+    for (int k = 1; k < col.nlayers; ++k) {
+      const r_def temp_virtual = moist_dyn_gas(0, k) * temperature(0, k) / moist_dyn_tot(0, k);
+      const r_def dz = height_w3(0, k) - height_w3(0, k - 1);
+      const r_def weight1 = (height_w3(0, k) - height_wth(0, k)) / dz;
+      const r_def weight2 = (height_wth(0, k) - height_w3(0, k - 1)) / dz;
+      exner(0, k) = exner(0, k - 1) * (cp * temp_virtual - (phi(0, k) - phi(0, k - 1) - coriolis_term(0, k) * dz) * weight1) /
+                    (cp * temp_virtual + (phi(0, k) - phi(0, k - 1) - coriolis_term(0, k) * dz) * weight2);
+    }
+  }
+};
+
+// regrav_geopot_kernel: the temperature of a column taken as given at geopotential heights, interpolated to the model's own (the heights
+// that have those geopotentials under constant gravity). `temp` is a copy of the temperature.
+struct regrav_geopot_kernel {
+  static constexpr const char* name = "regrav_geopot";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),  // temperature
+                                              field(GH_REAL, GH_READ, Wtheta),       // temp
+                                              field(GH_REAL, GH_READ, Wtheta),       // height_wth
+                                              scalar(GH_REAL, GH_READ));             // planet_radius
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& temperature, const psy::in<>& temp,
+                               const psy::in<>& height_wth, const r_def planet_radius) const {
+    const int top = col.nlayers;
+    const auto height_phys = [&](const int k) { return height_wth(0, k) / (1.0 - height_wth(0, k) / planet_radius); };
+    for (int kout = 0; kout <= top; ++kout) {
+      const r_def z = height_wth(0, kout);
+      if (z <= height_phys(0)) {
+        temperature(0, kout) = temp(0, 0);
+      } else if (z >= height_phys(top)) {
+        temperature(0, kout) = temp(0, top);
+      } else {
+        for (int kin = 0; kin < top; ++kin) {
+          if (height_phys(kin + 1) > z) {
+            const r_def xi = (z - height_phys(kin)) / (height_phys(kin + 1) - height_phys(kin));
+            temperature(0, kout) = (1.0 - xi) * temp(0, kin) + xi * temp(0, kin + 1);
+            break;
+          }
+        }
+      }
+    }
+  }
+};
+
 }  // namespace gungho_model::dumpk
