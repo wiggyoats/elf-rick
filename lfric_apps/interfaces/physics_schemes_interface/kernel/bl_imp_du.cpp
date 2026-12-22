@@ -1,17 +1,22 @@
 // bl_imp_du_kernel_mod (lfric_atm), ported bit for bit.
 #include "interfaces/physics_schemes_interface/kernel/bl_imp_du.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
 #include "support/fortran.hpp"
+#include "support/device_mirror_cache.hpp"
 #include "support/kcap.hpp"
 #include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 #include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
 #include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 #include "science/physics_schemes/um/modules/sci_face_selector_support_mod.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "science/physics_schemes/um/bl_du_device_gen.hpp"
+#endif
 
 namespace lfric::physics {
 
@@ -267,6 +272,78 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const int32_t ndf_w2 = r.i4s("ndf_ads2_du_bl"), ndf_w2_2d = r.i4s("ndf_as1_wind10m_w2"), ndf_w1 = r.i4s("ndf_w1"),
                 ndf_surf = r.i4s("ndf_as2_surf_interp_w2"), ndf_wth = r.i4s("ndf_wtheta"),
                 ndf_w3_2d = r.i4s("ndf_a3_fe_sr_ew");
+#ifdef KOKKOS_ENABLE_CUDA
+  // On the device the cells run at the same time: see bl_exp_du.cpp. The cells write du_bl, dissip and tau in the columns of
+  // their faces (map_w2, up to nlayers levels), the vertical faces of du_bl (map_w2(5) + 1..bl_levels, with bl_mix_w) and
+  // tau_ssi, wind10m, wind10m_neut and pseudotau at map_w2_2d, and of these arrays they read only what they write.
+  if (devphys::bl2_enabled()) {
+    using sci_face_selector_support_mod::face_from_face_selector;
+    static devphys::DisjointMemo memo_3d, memo_2d;
+    const int32_t start = r.i4s("kcap_loop_start"), ncell = r.i4s("kcap_loop_stop") - start + 1;
+    const int32_t nlayers = r.i4s("nlayers_du_bl");
+    const int bl_levels = nlsizes_namelist_mod::bl_levels;
+    const int32_t *map_w2 = r.i4("map_ads2_du_bl"), *map_w2_2d = r.i4("map_as1_wind10m_w2"), *map_w3_2d = r.i4("map_a3_fe_sr_ew");
+    const int32_t *ew = r.i4("face_selector_ew_data"), *ns = r.i4("face_selector_ns_data");
+    std::vector<std::int64_t> w3d, w2d;
+    for (int32_t c = start - 1; c < start - 1 + ncell; ++c) {
+      const int32_t k = map_w3_2d[std::size_t(c) * ndf_w3_2d] - 1;
+      for (int j = 1; j <= std::abs(ew[k]) + std::abs(ns[k]); ++j) {
+        const int df = face_from_face_selector(j, ew[k], ns[k]);
+        w3d.insert(w3d.end(), {map_w2[std::size_t(c) * ndf_w2 + df - 1], std::max<std::int64_t>(nlayers, bl_levels)});
+        w2d.insert(w2d.end(), {map_w2_2d[std::size_t(c) * ndf_w2_2d + df - 1], 1});
+      }
+      if (g_bl_mix_w) w3d.insert(w3d.end(), {map_w2[std::size_t(c) * ndf_w2 + 4] + 1, bl_levels});
+    }
+    if (devphys::ranges_disjoint(w3d, memo_3d) && devphys::ranges_disjoint(w2d, memo_2d)) {
+      if (ncell < 1) return;
+      devphys::MirrorSet m(r, true);
+      bdev_du::BlImpDuCells f;
+      const std::size_t c0 = std::size_t(start - 1);
+      f.nlayers = nlayers;
+      f.outer = r.i4s("outer");
+      f.du_bl = m("du_bl_data");
+      f.dissip = m("dissip_data");
+      f.tau = m("tau_w2_data");
+      f.wind10m = m("wind10m_w2_data");
+      f.wind10m_neut = m("wind10m_neut_w2_data");
+      f.tau_land = m("tau_land_w2_data");
+      f.tau_ssi = m("tau_ssi_w2_data");
+      f.pseudotau = m("pseudotau_w2_data");
+      f.rhokm = m("rhokm_w2_data");
+      f.rdz = m("rdz_data");
+      f.dtrdz = m("dtrdz_data");
+      f.wetrho = m("wetrho_in_w2_data");
+      f.u_physics = m("u_physics_data");
+      f.u_phys_latest = m("u_physics_star_data");
+      f.surf_interp = m("surf_interp_w2_data");
+      f.dw_bl = m("dw_bl_data");
+      f.dA = m("da_data");
+      f.height_w1 = m("height_w1_data");
+      f.height_w2 = m("height_w2_data");
+      f.face_selector_ew = m("face_selector_ew_data");
+      f.face_selector_ns = m("face_selector_ns_data");
+      const auto map = [&](const std::string& name, const int32_t ndf) {
+        const int32_t* p = m(name);
+        return p + c0 * std::size_t(ndf);
+      };
+      f.map_w2 = map("map_ads2_du_bl", f.ndf_w2 = ndf_w2);
+      f.map_w2_2d = map("map_as1_wind10m_w2", f.ndf_w2_2d = ndf_w2_2d);
+      f.map_w1 = map("map_w1", f.ndf_w1 = ndf_w1);
+      f.map_w2_surf = map("map_as2_surf_interp_w2", f.ndf_w2_surf = ndf_surf);
+      f.map_wth = map("map_wtheta", f.ndf_wth = ndf_wth);
+      f.map_w3_2d = map("map_a3_fe_sr_ew", f.ndf_w3_2d = ndf_w3_2d);
+      bdev_du::Params prm{};
+      prm.fric_heating = g_fric_heating;
+      prm.bl_mix_w = g_bl_mix_w;
+      prm.outer_iterations = g_outer_iterations;
+      bdev_du::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), true, prm);
+      // (nine work arrays of bl_levels; there is no refusal in the call tree, so no option to test)
+      devphys::launch_columns(f, ncell, std::size_t(160) * bl_levels + 4096, true, 0, "bl_imp_du");
+      m.finish();
+      return;
+    }
+  }
+#endif
   for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
     bl_imp_du_code(r.i4s("nlayers_du_bl"), r.i4s("outer"), r.r8("du_bl_data"), r.r8("dissip_data"),
                    r.r8("tau_w2_data"), r.r8("wind10m_w2_data"), r.r8("wind10m_neut_w2_data"),
@@ -286,5 +363,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("bl_imp_du", run);
+static const devphys::Bl2DeviceRegistrar bl_imp_du_device_registrar("bl_imp_du");  // LFRIC_BL2_DEVICE=1
 
 }  // namespace lfric::physics

@@ -628,12 +628,16 @@ struct consistent_wind_kernel {
   static constexpr auto gh_shape = GH_EVALUATOR;
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr int max_layers = lfric::max_column_layers;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<r_def>(2 * levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& wind_v, const psy::in<>& wind,
                                const psy::in<>& theta_metrics, const psy::in<>& height, const psy::Basis& basis_w2,
                                const psy::Basis& diff_basis_wx) const {
     const int nlayers = col.nlayers;
     const int ndf_wx = height.ndf();
-    r_def u_av[2][max_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY2(r_def, u_av, 2, column_levels);
     for (int k = 0; k <= nlayers; ++k) u_av[0][k] = u_av[1][k] = 0.0;
     for (int k = 0; k < nlayers; ++k)
       for (int df = 0; df < 4; ++df) {
@@ -670,13 +674,13 @@ inline constexpr int ffsl_xy_me = (hsl_maxs - 1) / 2;    // the centre of a one-
 // stencil_map[rel + max_extent] is the W3 dof of that column, at which the
 // whole mass arrays are read (as the Fortran does with its stencil_map_1d).
 LFRIC_KERNEL void hori_dep_dist_1d(
-    const int nlayers, const bool x_direction, const bool spherical, const psy::out<>& dep_dist,
+    const psy::Column& col, const bool x_direction, const bool spherical, const psy::out<>& dep_dist,
     const psy::out<>& frac_ref_flux, const psy::in<>& ref_flux, const psy::in_stencil2d<>& ref_mass,
     const psy::in_stencil2d<>& ref_mass_swapped, const int extent_l, const int extent_r, const int* stencil_map,
     const int max_extent, const psy::out<int>& dep_lowest_k, const psy::out<int>& dep_highest_k, const int ipanel,
     const int panel_edge_dist_l, const int panel_edge_dist_r, const int face_selector, const int ndep,
     const psy::inout<int>& error_flag, const bool cap_dep_points) {
-  constexpr int maxl = ffsl_xy_maxl;
+  const int nlayers = col.nlayers;
   const int local_dofs[2] = {x_direction ? face_W : face_S, x_direction ? face_E : face_N};
   const r_def direction = x_direction ? 1.0 : -1.0;
   const int ndep_half = (ndep - 1) / 2;
@@ -686,8 +690,13 @@ LFRIC_KERNEL void hori_dep_dist_1d(
     if (psy::abs(rotated_panel_neighbour(ipanel, local_dofs[1])) > 0) rot_edge_dist_r = psy::abs(panel_edge_dist_r);
   }
   const auto smap = [&](const int rel) { return stencil_map[rel + max_extent]; };
-  int sign_flux[maxl], sign_switch[maxl], running_num_cells[maxl], int_cell_switch[maxl];
-  r_def running_int_flux[maxl], swept_mass[maxl];
+  LFRIC_COLUMN_SCRATCH(col);
+  LFRIC_COLUMN_ARRAY(int, sign_flux, column_levels);
+  LFRIC_COLUMN_ARRAY(int, sign_switch, column_levels);
+  LFRIC_COLUMN_ARRAY(int, running_num_cells, column_levels);
+  LFRIC_COLUMN_ARRAY(int, int_cell_switch, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, running_int_flux, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, swept_mass, column_levels);
   for (int df_idx = 1; df_idx <= psy::abs(face_selector); ++df_idx) {
     const int df = local_dofs[df_idx - psy::min(0, face_selector) - 1];
     const int dof_offset = (df == face_W || df == face_S) ? 0 : 1;
@@ -807,6 +816,9 @@ struct hori_dep_dist_ffsl_sphere_kernel {
       scalar(GH_INTEGER, GH_READ),                                             // ndep
       scalar(GH_LOGICAL, GH_READ));                                            // cap_dep_points
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 4 * lfric::column_array_bytes<int>(levels) + 2 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& dep_dist, const psy::out<>& frac_ref_flux,
                                const psy::in<>& ref_flux, const psy::in_stencil2d<>& ref_mass_for_x,
                                const psy::in_stencil2d<>& ref_mass_for_y, const psy::out<int>& dep_lowest_k,
@@ -814,7 +826,6 @@ struct hori_dep_dist_ffsl_sphere_kernel {
                                const psy::in_vector<4, int>& panel_edge_dist, const psy::in<int>& face_selector_ew,
                                const psy::in<int>& face_selector_ns, const psy::inout<int>& error_flag,
                                const int ndep, const bool cap_dep_points) const {
-    const int nlayers = col.nlayers;
     const int ipanel = static_cast<int>(panel_id(0, 0));
     const int dist_W = panel_edge_dist(ped_W, 0, 0), dist_E = panel_edge_dist(ped_E, 0, 0),
               dist_S = panel_edge_dist(ped_S, 0, 0), dist_N = panel_edge_dist(ped_N, 0, 0);
@@ -824,11 +835,11 @@ struct hori_dep_dist_ffsl_sphere_kernel {
     hsl_stencil_1d(map_x, ref_mass_for_x, me, face_W, face_E, xl, xr);
     hsl_stencil_1d(map_y, ref_mass_for_y, me, face_S, face_N, yl, yr);
     const bool sph_x = crosses_rotated_panel_edge(dist_W, dist_E, psy::max(xl, xr), ipanel, face_W);
-    hori_dep_dist_1d(nlayers, true, sph_x, dep_dist, frac_ref_flux, ref_flux, ref_mass_for_x, ref_mass_for_y, xl, xr,
+    hori_dep_dist_1d(col, true, sph_x, dep_dist, frac_ref_flux, ref_flux, ref_mass_for_x, ref_mass_for_y, xl, xr,
                      map_x, me, dep_lowest_k, dep_highest_k, ipanel, dist_W, dist_E, face_selector_ew(0, 0), ndep,
                      error_flag, cap_dep_points);
     const bool sph_y = crosses_rotated_panel_edge(dist_S, dist_N, psy::max(yl, yr), ipanel, face_S);
-    hori_dep_dist_1d(nlayers, false, sph_y, dep_dist, frac_ref_flux, ref_flux, ref_mass_for_y, ref_mass_for_x, yl, yr,
+    hori_dep_dist_1d(col, false, sph_y, dep_dist, frac_ref_flux, ref_flux, ref_mass_for_y, ref_mass_for_x, yl, yr,
                      map_y, me, dep_lowest_k, dep_highest_k, ipanel, dist_S, dist_N, face_selector_ns(0, 0), ndep,
                      error_flag, cap_dep_points);
   }
@@ -904,10 +915,10 @@ struct Flux1dArgs {
 // (special = false) for order 1. With special edges the reconstruction uses
 // five cells (high_order_edges) and nirvana_special_edge near panel edges.
 template <class EdgeDist>
-LFRIC_KERNEL void ffsl_flux_xy_1d(const Flux1dArgs& a, const bool special, const EdgeDist& ped_l,
+LFRIC_KERNEL void ffsl_flux_xy_1d([[maybe_unused]] const psy::Column& col, const Flux1dArgs& a, const bool special, const EdgeDist& ped_l,
                                             const EdgeDist& ped_r, const EdgeDist& ped_sw_l,
                                             const EdgeDist& ped_sw_r) {
-  constexpr int maxl = ffsl_xy_maxl, maxs = hsl_maxs;
+  constexpr int maxs = hsl_maxs;
   const int order = 1;
   const int order_offset = special ? 1 : 0;
   const int recon_size = special ? 3 + 2 * order : 1 + 2 * order;
@@ -949,9 +960,15 @@ LFRIC_KERNEL void ffsl_flux_xy_1d(const Flux1dArgs& a, const bool special, const
     for (int rel = -a.extent_l; rel <= a.extent_r; ++rel)
       if (psy::abs(edge_dist_local[rel + a.max_extent]) > order) edge_dist_local[rel + a.max_extent] = 0;
   }
-  r_def displacement[maxl], frac_dist[maxl], flux_k[maxl];
-  int sign_disp[maxl], rel_dep_cell_idx[maxl], mono_option[maxl], spt_case[maxl];
-  r_def field_local[maxl][5];
+  LFRIC_COLUMN_SCRATCH(col);
+  LFRIC_COLUMN_ARRAY(r_def, displacement, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, frac_dist, column_levels);
+  LFRIC_COLUMN_ARRAY(r_def, flux_k, column_levels);
+  LFRIC_COLUMN_ARRAY(int, sign_disp, column_levels);
+  LFRIC_COLUMN_ARRAY(int, rel_dep_cell_idx, column_levels);
+  LFRIC_COLUMN_ARRAY(int, mono_option, column_levels);
+  LFRIC_COLUMN_ARRAY(int, spt_case, column_levels);
+  LFRIC_COLUMN_ARRAY2(r_def, field_local, column_levels, 5);
   for (int df_idx = 1; df_idx <= psy::abs(a.face_selector); ++df_idx) {
     const int df = local_dofs[df_idx - psy::min(0, a.face_selector) - 1];
     const int w2h_idx = a.flux.index(df);
@@ -1070,6 +1087,10 @@ struct ffsl_flux_xy_special_edge_kernel {
       scalar(GH_INTEGER, GH_READ),                                                             // ndep
       scalar(GH_REAL, GH_READ));                                                               // dt
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 4 * lfric::column_array_bytes<int>(levels) + 3 * lfric::column_array_bytes<r_def>(levels) +
+           lfric::column_array_bytes<r_def>(5 * levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in_stencil2d<>& field_for_x,
                                const psy::in_stencil2d<>& dry_mass_for_x, const psy::in_stencil2d<>& field_for_y,
                                const psy::in_stencil2d<>& dry_mass_for_y, const psy::in<>& dep_dist,
@@ -1105,14 +1126,14 @@ struct ffsl_flux_xy_special_edge_kernel {
                        ndep,           monotone,  edge_monotone, min_val,     dt,          pidx};
     bool special = crosses_panel_edge(dW, dE, psy::max(xl, xr), order, sel_ew, face_W, face_E, dep_highest_k, ndep,
                                       dep_highest_k.index(face_W), dep_highest_k.index(face_E));
-    ffsl_flux_xy_1d(a, special, pW, pE, pS, pN);
+    ffsl_flux_xy_1d(col, a, special, pW, pE, pS, pN);
     const Flux1dArgs b{col.nlayers, false,        flux,          field_for_y, field_for_x, dry_mass_for_y,
                        dry_mass_for_x, dep_dist,  frac_dry_flux, dep_lowest_k, dep_highest_k, yl,
                        yr,             me,        map_y,         pid_y,       ipanel,      sel_ns,
                        ndep,           monotone,  edge_monotone, min_val,     dt,          pidx};
     special = crosses_panel_edge(dS, dN, psy::max(yl, yr), order, sel_ns, face_S, face_N, dep_highest_k, ndep,
                                  dep_highest_k.index(face_S), dep_highest_k.index(face_N));
-    ffsl_flux_xy_1d(b, special, pS, pN, pE, pW);
+    ffsl_flux_xy_1d(col, b, special, pS, pN, pE, pW);
   }
 };
 

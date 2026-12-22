@@ -8,7 +8,7 @@ integer, real or character to a missing-data value (emdi, imdi, rmdi, cmdi). A f
   * the option is in required_options of gungho_model.cpp: the run stops when it is left out and used, or
   * it is in SAME below: with a missing-data value the Fortran does what the port does with its fallback (each with the reason).
 
-Fallbacks are found in the port's sources: get_logical and get_string (and their local wrappers) with a last argument,
+Fallbacks are found in the port's sources: get_logical and get_string (and their local wrappers) with a last argument, a value or a variable,
 `raw(...) ? get_...(...) : x`, and `if (raw(...)) variable = ...`, whose fallback is the variable's initial value. It also reports an option
 the port asks for by a name or group the Fortran does not have (JULES_OWN and OTHER_GROUP hold the known ones), since such a read always
 gives the fallback.
@@ -130,6 +130,11 @@ def fallbacks(sources):
                 add(g, k, value, path, text, m.start())
             elif value not in ("", "false", "none", "off"):
                 open_reads.append("%s:%d %s" % (os.path.basename(path), text.count("\n", 0, m.start()) + 1, m.group(0)))
+        # a fallback that is a variable (the prime mesh's name, say)
+        for m in re.finditer(r'(?:get_string|get_logical|\bstr|\bcfg\.[sb])\(\s*%s,\s*"(\w+)",\s*([A-Za-z_][\w.]*)(?:\(\))?\)' % name, text):
+            g = m.group(1) or groups.get(m.group(2))
+            if g and m.group(4) not in ("true", "false"):
+                add(g, m.group(3), re.sub(r"\.c_str$", "", m.group(4)), path, text, m.start())
         for m in re.finditer(r'raw\(\s*%s,\s*"(\w+)"\)\s*\?\s*[^:;]*?get_\w+\([^)]*\)\s*:\s*([^;,)]+)' % name, text):
             g = m.group(1) or groups.get(m.group(2))
             if g:

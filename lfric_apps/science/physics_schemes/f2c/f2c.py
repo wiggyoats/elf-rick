@@ -1308,8 +1308,9 @@ def main():
 
 
 # ---------------------------------------------------------------- module headers
-def modgen(need, moddir, apply=False):
-    """need: {module: set(names)}; appends missing entities to moddir/<module>.hpp"""
+def modgen(need, moddir, apply=False, search=True):
+    """need: {module: set(names)}; appends missing entities to moddir/<module>.hpp, or with search=True to the
+    committed UM mirror of that name if there is one (f2c_soc.py keeps to moddir)"""
     byfile = collections.OrderedDict()
     for mod, names in need.items():
         for n in sorted(names):
@@ -1360,7 +1361,7 @@ def modgen(need, moddir, apply=False):
                             d3[o3] = s3
                             changed = True
     for defmod, d in byfile.items():
-        path = find_header('um/modules', defmod + '.hpp') or os.path.join(moddir, defmod + '.hpp')
+        path = (search and find_header('um/modules', defmod + '.hpp')) or os.path.join(moddir, defmod + '.hpp')
         existing = open(path).read() if os.path.exists(path) else ''
         missing = []
         mi = parsed(find_module(defmod))[0][defmod]

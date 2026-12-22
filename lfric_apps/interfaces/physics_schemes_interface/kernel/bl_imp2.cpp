@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "support/column_chunks.hpp"
+#include "support/device_mirror_cache.hpp"
 #include "support/fortran.hpp"
 #include "science/physics_schemes/hoc/gen/ls_arcld.hpp"
 #include "support/kcap.hpp"
@@ -30,6 +31,9 @@
 #include "science/physics_schemes/um/pc2_bl_forced_cu.hpp"
 #include "science/physics_schemes/um/pc2_bl_inhom_ice.hpp"
 #include "science/physics_schemes/um/pc2_delta_hom_turb.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "science/physics_schemes/um/bl_imp2_device_gen.hpp"
+#endif
 
 namespace lfric::physics {
 
@@ -546,6 +550,148 @@ void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop,
 
 namespace {
 
+// Whether the configuration is one the device copy of bl_imp2 may run; device_options_ok (below) then tests the module
+// variables the kernel reads, which run() has set.
+bool device_config_ok(const NamelistFile& c) {
+  if (c.get_string("blayer", "bl_scheme", "Kprof") == "HoC") return false;  // (no case of it has been compared)
+  return !c.get_logical("mixing", "leonard_term", false);
+}
+
+}  // namespace
+
+bool bl_imp2_runs_on_device([[maybe_unused]] const NamelistFile& c) {
+  return devphys::bl2_enabled() && device_config_ok(c);
+}
+
+#ifdef KOKKOS_ENABLE_CUDA
+namespace {
+
+// Every refusal of the host call tree is a trap in the device copy, so each has its condition here and the host code, which
+// refuses by name, gets those calls. A new refusal in one of the files of the bl_imp2 target of tools/gen_bl_device.py needs
+// its condition here.
+bool device_options_ok() {
+  namespace ci = cloud_inputs_mod;
+  if (cfg.leonard_term) return false;
+  if (!cfg.cloud_um) return true;
+  if (ci::i_cld_vn == ci::i_cld_pc2) return !free_tracers_inputs_mod::l_wtrac;  // pc2_bl_forced_cu
+  if (ci::i_cld_vn == ci::i_cld_smith)  // ls_arcld, ls_cld
+    return ci::i_cld_area == pc2_constants_mod::acf_cusack && ci::ice_fraction_method == ci::min_liq_overlap;
+  if (ci::i_cld_vn == ci::i_cld_bimodal)  // bm_ctl
+    return gen_phys_inputs_mod::l_mr_physics && ci::ice_fraction_method != ci::cloud_top_temp;
+  return false;
+}
+
+// Bytes of arena per column: about 50 work arrays of nlayers doubles in bl_imp2_code, and in the cloud scheme about 40 more
+// (bimodal) or the equal of 65 (Smith, on three sublevels per level), with 32 bytes of headers each.
+std::size_t arena_bytes(const int nlayers) { return std::size_t(1600) * nlayers + 32768; }
+
+// Runs the columns on the device; false when this call needs the host code.
+bool run_device(kcap::Record& r, const NamelistFile& c, const int seg_len) {
+  if (!device_config_ok(c) || !device_options_ok()) return false;
+  if (seg_len < 1) return true;
+  devphys::MirrorSet m(r, true);
+  bdev_imp2::BlImp2Columns f;
+  f.nlayers = r.i4s("nlayers_wetrho_in_wth");
+  f.outer = r.i4s("outer");
+  f.loop = r.i4s("loop");
+  f.wetrho_in_wth = m("wetrho_in_wth_data");
+  f.exner_in_wth = m("exner_in_wth_data");
+  f.theta_latest = m("theta_latest_data");
+  f.height_w3 = m("height_w3_data");
+  f.height_wth = m("height_wth_data");
+  f.ntml_2d = m("ntml_data");
+  f.cumulus_2d = m("cumulus_data");
+  f.dtheta_bl = m("dtheta_bl_data");
+  f.diss_u = m("diss_u_data");
+  f.diss_v = m("diss_v_data");
+  f.m_v = m("mr_data");
+  f.m_cl = m("mr_1_data");
+  f.m_ci = m("mr_2_data");
+  f.m_s = m("mr_3_data");
+  f.cf_area = m("cf_area_data");
+  f.cf_ice = m("cf_fro_data");
+  f.cf_liq = m("cf_liq_data");
+  f.cf_bulk = m("cf_bulk_data");
+  f.cca = m("cca_data");
+  f.ccw = m("ccw_data");
+  f.rhokh_bl = m("rhokh_data");
+  f.bq_bl = m("bq_bl_data");
+  f.bt_bl = m("bt_bl_data");
+  f.moist_flux_bl = m("fqw_data");
+  f.heat_flux_bl = m("ftl_data");
+  f.dtrdz_tq_bl = m("dtrdz_tq_bl_data");
+  f.rdz_tq_bl = m("rdz_w3_data");
+  f.z_lcl = m("z_lcl_data");
+  f.inv_depth = m("inv_depth_data");
+  f.qcl_at_inv_top = m("qcl_at_inv_top_data");
+  f.zh_nonloc = m("zh_nonloc_data");
+  f.zh_2d = m("zh_data");
+  f.bl_type_ind = m("bl_type_ind_data");
+  f.dqw_wth = m("dqw_data");
+  f.dtl_wth = m("dtl_data");
+  f.dqw_nt_wth = m("dqw_nt_data");
+  f.dtl_nt_wth = m("dtl_nt_data");
+  f.qw_wth = m("qw_data");
+  f.tl_wth = m("tl_data");
+  f.ct_ctq_wth = m("ct_ctq_data");
+  f.fqw_star_w3 = m("fqw_star_data");
+  f.ftl_star_w3 = m("ftl_star_data");
+  f.ndf_wth = r.i4s("ndf_wtheta");
+  f.map_wth = m("map_wtheta");
+  f.ndf_w3 = r.i4s("ndf_w3");
+  f.map_w3 = m("map_w3");
+  f.ndf_2d = r.i4s("ndf_ads1_ntml");
+  f.map_2d = m("map_ads1_ntml");
+  f.ndf_bl = r.i4s("ndf_ads2_bl_type_ind");
+  f.map_bl = m("map_ads2_bl_type_ind");
+  // Inputs that only one cloud scheme reads are sent only with it; the others' members stay null, as do the two Leonard
+  // increments (thetal_inc_leonard_wth, mt_inc_leonard_wth).
+  if (cfg.cloud_um && cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_smith) {
+    f.exner_in_w3 = m("exner_data");
+    f.rh_crit_wth = m("rh_crit_data");
+    // ls_arcld and ls_cld size and index their arrays with the module's bounds. The host gives them the whole domain
+    // (n columns in one row); here each thread has one column, so the bounds are those of one column in one row, which the
+    // host code itself sets again after the call. They do nothing in these routines but loop over the columns: no
+    // column reads another's values, and the only test on the number of columns (multrhc: one critical relative humidity
+    // for all, or one a column) takes rhcrit(1,1,k), which is the column's own value here.
+    atm_fields_bounds_mod::set_bounds_all(1, 1, f.nlayers);
+  } else if (cfg.cloud_um && cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_bimodal) {
+    f.dsldzm = m("dsldzm_data");
+    f.mix_len_bm = m("mix_len_bm_data");
+    f.wvar = m("wvar_data");
+    f.gradrinr = m("gradrinr_data");
+    f.tau_dec_bm = m("tau_dec_bm_data");
+    f.tau_hom_bm = m("tau_hom_bm_data");
+    f.tau_mph_bm = m("tau_mph_bm_data");
+    f.zhsc_2d = m("zhsc_data");
+  }
+  bdev_imp2::Params prm;
+  prm.cloud_um = cfg.cloud_um;
+  prm.scheme_pc2 = cfg.scheme_pc2;
+  prm.fric_heating = cfg.fric_heating;
+  prm.leonard_term = cfg.leonard_term;
+  prm.outer_iterations = cfg.outer_iterations;
+  static_assert(int(bdev_imp2::lowest_level_constant) == int(lowest_level_constant) &&
+                int(bdev_imp2::lowest_level_flux) == int(lowest_level_flux) &&
+                int(bdev_imp2::lowest_level_gradient) == int(lowest_level_gradient));
+  prm.lowest_level = int(cfg.lowest_level);
+  bdev_imp2::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), true, prm);
+  devphys::launch_columns(f, seg_len, arena_bytes(f.nlayers), true, 0, "bl_imp2");
+  // After loop 1 the next reader of these is the bl_imp or bl_imp2 of loop 2 (jules_imp, on the host, reads rhokh, qw and tl).
+  if (f.loop == 1)
+    for (const char* n : {"dtheta_bl_data", "mr_data", "mr_1_data", "mr_3_data", "cf_area_data", "cf_fro_data", "cf_liq_data",
+                          "cf_bulk_data", "cca_data", "ccw_data", "z_lcl_data", "fqw_data", "ftl_data", "dqw_data", "dtl_data",
+                          "fqw_star_data", "ftl_star_data"})
+      m.stay(n);
+  m.finish();
+  return true;
+}
+
+}  // namespace
+#endif  // KOKKOS_ENABLE_CUDA
+
+namespace {
+
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const auto& c = ctx.config;
   nlsizes_namelist_mod::init_bl_levels(c);
@@ -573,6 +719,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   else throw std::runtime_error("bl_imp2: unknown lowest_level " + ll);
   // CASIM: l_casim only skips pc2_bl_inhom_ice and the m_s update (done in bl_imp2_code)
   if (mphys_inputs_mod::l_casim) mphys_inputs_mod::l_mcr_qcf2 = true;  // um_physics_init_mod, microphysics_casim
+
+#ifdef KOKKOS_ENABLE_CUDA
+  if (devphys::bl2_enabled() && run_device(r, c, r.i4s("ncell_2d_no_halos"))) return;
+#endif
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
   // parallel (support/column_chunks.hpp); the Fortran threads the column loops inside instead.
@@ -602,5 +752,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("bl_imp2", run);
+static const devphys::Bl2DeviceRegistrar bl_imp2_device_registrar("bl_imp2");  // LFRIC_BL2_DEVICE=1
 
 }  // namespace lfric::physics

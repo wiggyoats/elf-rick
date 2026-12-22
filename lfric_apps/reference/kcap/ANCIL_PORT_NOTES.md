@@ -24,7 +24,7 @@ Research notes, checked against the Fortran in reference/src (2026-12-14). Refer
 ## Files and variables
 Names come from rose-stem `file_def_ancil_{main,gal,hadisst}.xml`: 16 GLOMAP aerosol climatologies (AiSo___103
 and so on), plant functional types (canopy_height, leaf_area_index, 5 types), ozone (71 levels), sea
-(chlorophyll), sst, sea ice. Layout is by gid, as in port/src/apps/gungho_model/start_dump.cpp.
+(chlorophyll), sst, sea ice. Layout is by gid, as in applications/gungho_model/start_dump.cpp.
 
 ## Time axis (lfric_xios_time_axis_mod.f90)
 'yearly', interpolating, read once at init. The file's year is shifted to the model year and records rotated
@@ -43,15 +43,15 @@ differences.
   (fortran_run.log line ~575). Template: assign_analytic_orography in gungho_model.cpp.
 
 ## Port edits expected
-New ancil.{hpp,cpp} (port/CMakeLists.txt after start_dump.cpp); remove the throw at gungho_model.cpp ~465 and parse
+New ancil.{hpp,cpp} (CMakeLists.txt after start_dump.cpp); remove the throw at gungho_model.cpp ~465 and parse
 ancil_option, orog_init_option 'ancil' and the sources; extend start_dump.cpp; skip process_soil.1 in
 atm_physics.cpp in ancil mode; wire ozone, aerosol climatologies, chlorophyll, canopy height and LAI. Test: line
-near port/tests/CMakeLists.txt:348 and `ancil` in run_regression.cmake's data_link list.
+near tests/CMakeLists.txt and `ancil` in run_regression.cmake's data_link list.
 
 ## Progress (glob-gal10-dump-ancil matches)
 
 Done and checked against fortran_run.log for glob-gal10-dump-ancil:
-- port/src/apps/gungho_model/ancil.{hpp,cpp}: gid-keyed netCDF reader, surface_altitude W3 -> W0 (cell-order vertex/edge/interior
+- applications/gungho_model/ancil.{hpp,cpp}: gid-keyed netCDF reader, surface_altitude W3 -> W0 (cell-order vertex/edge/interior
   averaging by multiplicity) -> chi_3 (ancil_orography_spherical_sph). srf_alt min/max lines and the assign_orography lines match;
   prognostic, u, v and w_in_wth min/max lines match.
 - Settings: ancil_option 'none'/'fixed' (updating: see the last section), orog_init_option 'ancil', ancil_directory, orography_order.
@@ -62,8 +62,8 @@ Done and checked against fortran_run.log for glob-gal10-dump-ancil:
 - compare.py aborts if checksum files are missing; for a log-only diff pass /dev/null for the checksum args.
 
 Step 2 done: glob-gal10-dump-ancil now matches over the 4 steps (218 numeric log lines and all checksums identical; test
-atm_glob_gal10_dump_ancil added). Code: port/src/apps/gungho_model/ancil_fill.cpp (init_physics_fields: dump reads, static and
-time-varying fills, process_inputs kernels), physics/jules/dust_srce.{hpp,cpp} (CLASSIC dust emission for jules_exp, i_dust_flux).
+atm_glob_gal10_dump_ancil added). Code: applications/gungho_model/ancil_fill.cpp (init_physics_fields: dump reads, static and
+time-varying fills, process_inputs kernels), science/physics_schemes/um/dust_srce.{hpp,cpp} (CLASSIC dust emission for jules_exp, i_dust_flux).
 Bugs found on the way:
 - glomap_clim_init: the l_fix_* flags of glomap_config must be false on the climatology path (Fortran never runs init_ukca_configuration).
 - ukca_check_md_nd lines 181-190 only print (throw only if printstatus >= prstatus_oper).
@@ -123,7 +123,7 @@ aerosols, emissions, oxidants, easy aerosol):
   value of level k and band i at k*ndata + i). Read by `easyaerosol_alg` (slow_physics_alg, after radaer_alg, every n_radaer_step*n_radstep steps): the aer kernel sets
   aer_mix_ratio of the last mode (0 at k=0, 1 above), sw/lw put absorption = easy_abs/rho, scattering = (ext-abs)/rho, asymmetry = easy_asym into mode n_radaer_mode+1 of
   each band (sw: zero at unlit points when n_radaer_step is 1). `mode_dimen` = n_radaer_mode + 1 (um_physics_init), so the aer_* radiation fields grow by a mode.
-- Port: `ancil_fill.cpp` (axes, `fill_time_ndata_first`, `five_days`), `time_axis.hpp` (`AxisField::ndata_first`), `kernels/easyaerosol.cpp` (three kernels),
+- Port: `ancil_fill.cpp` (axes, `fill_time_ndata_first`, `five_days`), `time_axis.hpp` (`AxisField::ndata_first`), `interfaces/physics_schemes_interface/kernel/easyaerosol.cpp` (three kernels),
   `AtmPhysics::easyaerosol_alg`, the allocated list for albedo_obs_* and easy_*, `jules_land_albedo`/`set_soil_alb_components`/`physiol`/`sw_rad_tile`/`jules_exp`
   for l_albedo_obs. `atm_sites.inc` gained the easyaerosol sites and layouts from a capture of this case (`ATM_SITES_CASES=glob:gal10-dump-ancil-clim
   tools/gen_atm_sites.py`; only those rows merged: the generator reports layout CONFLICTs for the aer_* fields, whose sizes the mode axes override).
@@ -197,9 +197,9 @@ Ported (2026-12-15, items 4 and part of 5's set-up): UKCA's StratTrop set-up and
   tracers-only scavenging are gone); the tracer H2O (fldname_ch2o: a tracer of the list that is not transported) is copied in as zero and not copied out, as in
   conv_gr_kernel_mod.f90:1534 / 2947.
 - `case_coverage.sh` now links fastj and ancil as well as spec lut precalc dump. Coverage: `reference/coverage/glob-gal10-dump-strattrop` (5.5 min).
-  Translation: `COVCASE=glob-gal10-dump-strattrop python3 port/src/physics/ukca/f2c/f2c.py <scratch dir> <all routines declared in ukca/gen/*.hpp>`
+  Translation: `COVCASE=glob-gal10-dump-strattrop python3 ../ukca/ukca/f2c/f2c.py <scratch dir> <all routines declared in ukca/gen/*.hpp>`
   (30 s), then, per file: where the old file's non-stub lines are all in the fresh one (125 of 173 files) the fresh file replaces it; otherwise
-  `port/tools/splice_stubs.py` fills the stub blocks, new routines are added, and the new gen files (photol_setup_mod, photol_config_specification_mod,
+  `tools/splice_stubs.py` fills the stub blocks, new routines are added, and the new gen files (photol_setup_mod, photol_config_specification_mod,
   photol_environment_mod, fastjx_data, ukca_light, ukca_light_ctl, ukca_scenario_*, ukca_conserve_mod, ukca_transform_halogen, ukca_chem_defs_mod, asad_fyfixr)
   and module headers are new files. (The block-wise splice of aerosol_ukca_kernel_mod's case chains must be keyed by case label: a context-based
   splice moved the copy-out loops into the copy-in chain; difflib splices mis-align there.) Hand edits: ukca/hand/reapply.py (asad_flux_dat 9347 / 9502,
@@ -226,7 +226,7 @@ What was added:
   Other hand edits (all in reapply.py): photol_solang => ukca_solang rename, check_environ_group generic, the fastjx_solar2 `pi_over_180*longitude` actual, and
   fastjx_photoj's row actuals `rz_block(ix,:)`, `od600(ix,:)`, `pz_block(ix,:)`, `tz_block(ix,:)`: stride kpcx, which the Fortran passes as contiguous copies and the
   translation passed as the address of the first element (a general f2c hazard: a section with a non-unit stride passed to an explicit-shape dummy; the other cases so far were contiguous). Since fixed in the translator itself (ukca/f2c/f2c_ext.py `pack_section`: a contiguous copy, copied back unless intent(in)); the hand edit is gone, see JOURNAL.md 12-15.
-- Port: kernels/photol.cpp (photol runner; calc_albedo and msat by hand), atm_physics.cpp (invoke_7 builtins, msat and rel_humid_frac, calc_albedo, photol on the chemistry steps),
+- Port: interfaces/physics_schemes_interface/kernel/photol.cpp (photol runner; calc_albedo and msat by hand), atm_physics.cpp (invoke_7 builtins, msat and rel_humid_frac, calc_albedo, photol on the chemistry steps),
   atm_sites.inc (photol and calc_albedo sites, from the glob capture) and a hand site for msat.1 (atm_fields.cpp).
 - Not ported (thrown): the prescribed photolysis (pseudo_photol; the Fortran cannot run it, UPSTREAM_ISSUES N40), fastjx_numwavel /= 18, Blocking_Mode /= 2. Ported 2026-12-20 (branch chem-options): the solar cycle file reader (`fjx_solcyc_type` 1 and 2; the cycle itself is never applied by the Fortran, N41) and the convective cloud fields without PC2 (case `glob-gal10-dump-strattrop-nopc2`, bimodal cloud).
 Debugging recipe that found the last two faults: the Fortran fast-debug binary (reference/install/lfric_atm.fast-debug) under gdb in a scratch copy of the case at reference/atm/.<name>
@@ -240,7 +240,7 @@ variables are not), then print the same from the port.
 - Time axis `lbc_time` (gungho_time_axes_mod `make_lbc_time_axis`): not yearly, interpolating, window of 3 records, population every second; interpolation f1 + t*(dt_recip*(f2-f1)) as the ancillary axes. The update is at the start of `gungho_driver` step n, after the clock tick, for the date start + n*dt (init uses the start date).
 - Processing (`init_lbcs_file_alg`, then every step `update_lbcs_file_alg`): lbc_v_u = 0; `combine_lbc_winds` (combine_w2_field kernel, then times dA); `map_lbc_inputs`: qsum = 1-q-qcl-qcf-qrain, m_x = q_x/qsum; moist_dyn gas_law from m_v, total_mass = 1+m_v, water = 1; lbc_rho = 0.2 then `hydrostatic_balance` (recompute_rho, exner kept, masked by the W3 LBC mask, at `lbc_eos_height`); `define_boundary_u` (boundary_u_driving = lbc_u * w2_boundary_mask).
 - Blending (`lam_blend_lbc`, um2lfric case): u, exner, rho, theta, and only m_v, m_cl, m_s, m_r; with CASIM the number fields nr, ns, ni, ng get 1e4 in the blending zone (overwrite_blending_zone, depth rim_width). `overwrite_blending_zone` in the transport and physics predictors uses lbc_u and lbc_theta unchanged.
-- Port: `port/src/apps/gungho_model/lbc_file.cpp`. Case `lam-ral4-lbcfile-seuk` with the stand-in file from `reference/scripts/make_standin_lbcs.py`.
+- Port: `applications/gungho_model/lbc_file.cpp`. Case `lam-ral4-lbcfile-seuk` with the stand-in file from `reference/scripts/make_standin_lbcs.py`.
 - Several ranks (2026-12-16): case `lam-ral4-lbcfile-2T-seuk` (8 ranks, 2 threads, as `lam-ral4-2T-seuk`; Fortran `install/lfric_atm.xios-par`; the stand-in file converted with `nccopy -k 4`). The port needed no change beyond lifting the refusal: the reads are by global cell and edge id, and the hydrostatic balance and blending were already parallel. Bit for bit over 8 steps (the window of records is re-read at steps 4 and 8).
 
 ## Incremental analysis update (IAU, section_choice iau)
@@ -266,7 +266,7 @@ Source: `physics_schemes_interface/source/algorithm/iau/` (iau_main_alg, update_
   earlier m_v and zero condensate above); `dry_rho` (wet: rho_r2 inc / (R+z)^2 times one_minus_qs, rho += that). In dry_rho the multiplication mixes W3 and Wtheta layouts (UPSTREAM_ISSUES N28).
 - **Suite DA configs** (`rose-app-da.conf`, `-eda`, `-eda_jada`; tasks nwp_gal10_da, _eda, _eda_jada, C12, 144 steps of 1800 s, 6 ranks): all `iau_wet_density` and `iau_pc2`; da: instantaneous with
   addinf and bcorr; eda: time_window (ts_start 1, 21600 s) with multifile, pertinc, level_one_temp, iau_sst and iau_surf; eda_jada: time_mixed. All start from `checkpoint_dump` Met Office data.
-- **Port** (`port/src/apps/gungho_model/iau.cpp`, 2026-12-16): analysis increments (wet or dry density), 'instantaneous', 'time_window' and 'time_mixed' (ts_start 1), `iau_pc2`, tendency weights, `iau_use_pertinc`, `iau_use_addinf`, `iau_use_bcorr`, the multifile reads, `iau_use_level_one_temp`, `iau_surf`, `iau_sst`. Several processes are ported (2026-12-16): the Fortran reference for them is `install/lfric_atm.xios-par` (the serial-NetCDF XIOS prints "Using non parallel version of netcdf, switching in multiple_file mode for file : iau/iau_inc" and aborts at `close_context_definition`), and the stand-in increment files must be NetCDF-4 for it. Refused: `iau_outerloop`, `iau_ts_start > 1` (the Fortran segfaults: UPSTREAM_ISSUES N27), a missing file path, multifile use without `&io multifile_io`.
+- **Port** (`applications/gungho_model/iau.cpp`, 2026-12-16): analysis increments (wet or dry density), 'instantaneous', 'time_window' and 'time_mixed' (ts_start 1), `iau_pc2`, tendency weights, `iau_use_pertinc`, `iau_use_addinf`, `iau_use_bcorr`, the multifile reads, `iau_use_level_one_temp`, `iau_surf`, `iau_sst`. Several processes are ported (2026-12-16): the Fortran reference for them is `install/lfric_atm.xios-par` (the serial-NetCDF XIOS prints "Using non parallel version of netcdf, switching in multiple_file mode for file : iau/iau_inc" and aborts at `close_context_definition`), and the stand-in increment files must be NetCDF-4 for it. Refused: `iau_outerloop`, `iau_ts_start > 1` (the Fortran segfaults: UPSTREAM_ISSUES N27), a missing file path, multifile use without `&io multifile_io`.
 - **Cases** (all from `make_standin_iau.py`, synthetic values, git-ignored under `reference/atm/*/iau/`; 8 steps of 1800 s, window 5400 s unless stated): `glob-gal10-iau`, `-inst` (see above); `-da` (instantaneous, addinf and bcorr as tendencies every step, first files read at the initialisation and replaced at steps 3, 4 and 5); `-mixed` (time_mixed: the analysis increments at the initialisation, control-pert increments over the window as tendencies, level_one_temp with snow on four tiles, dry-density increments; the case's `file_def_iau.xml` gets `rho_inc` and `rho_pert_inc` fields); `-eda` (on the dump-ancil base, 80 km L70: time_window with the analysis increments in three files, pertinc, addinf, bcorr, level_one_temp, iau_surf, iau_sst). All match the Fortran bit for bit.
 - **Facts found by running the Fortran**:
   - Multifile: a context with start time T takes effect at step n = nint(T/dt) + 1 (setup_step_multifile_io runs before iau_main_alg) and replaces the collection's fields at once. The addinf and bcorr first files are read at initialisation; the analysis increments start from `iau_path`. `&iau_*_io` instances without a `name` key are ignored (the Fortran logs "missing profile name"). Needs `&io multifile_io`.

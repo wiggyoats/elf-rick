@@ -10,6 +10,7 @@
 #include <stdexcept>
 
 #include "support/column_chunks.hpp"
+#include "support/device_mirror_cache.hpp"
 #include "support/device_physics.hpp"
 #include "support/fortran.hpp"
 #include "support/kcap.hpp"
@@ -999,258 +1000,130 @@ bool run_device(kcap::Record& r, const int nlayers, const int seg_len) {
   if (seg_len < 1) return true;
   BlExpDevice f;
   f.nlayers = nlayers;
-  int slot = 0;
-  const auto in = [&](const char* name) { return devphys::mirror(r, name, slot++); };
-  const auto m_theta_in_wth = in("theta_data");
-  const auto m_rho_in_w3 = in("rho_data");
-  const auto m_rho_in_wth = in("rho_in_wth_data");
-  const auto m_wetrho_in_wth = in("wetrho_in_wth_data");
-  const auto m_exner_in_w3 = in("exner_data");
-  const auto m_exner_in_wth = in("exner_in_wth_data");
-  const auto m_u_in_w3 = in("u_in_w3_data");
-  const auto m_v_in_w3 = in("v_in_w3_data");
-  const auto m_w_in_wth = in("w_in_wth_data");
-  const auto m_velocity_w2v = in("velocity_w2v_data");
-  const auto m_m_v_n = in("mr_n_data");
-  const auto m_m_cl_n = in("mr_n_1_data");
-  const auto m_m_ci_n = in("mr_ice_data");
-  const auto m_height_w3 = in("height_w3_data");
-  const auto m_height_wth = in("height_wth_data");
-  const auto m_dz_wth = in("dz_wth_data");
-  const auto m_rdz_w3 = in("rdz_w3_data");
-  const auto m_dtrdz_wth = in("dtrdz_wth_data");
-  const auto m_shear = in("shear_data");
-  const auto m_delta = in("delta_data");
-  const auto m_max_diff_smag = in("max_diff_smag_data");
-  const auto m_zh_2d = in("zh_data");
-  const auto m_ntml_2d = in("ntml_data");
-  const auto m_cumulus_2d = in("cumulus_data");
-  const auto m_tile_fraction = in("tile_fraction_data");
-  const auto m_sd_orog_2d = in("sd_orog_data");
-  const auto m_peak_to_trough_orog = in("peak_to_trough_orog_data");
-  const auto m_silhouette_area_orog = in("silhouette_area_orog_data");
-  const auto m_tile_temperature = in("tile_temperature_data");
-  const auto m_rhostar_2d = in("rhostar_data");
-  const auto m_recip_l_mo_sea_2d = in("recip_l_mo_sea_data");
-  const auto m_t1_sd_2d = in("t1_sd_2d_data");
-  const auto m_q1_sd_2d = in("q1_sd_2d_data");
-  const auto m_dtl_mphys = in("dtl_mphys_data");
-  const auto m_dmt_mphys = in("dmt_mphys_data");
-  const auto m_sw_heating_rate = in("sw_heating_rate_data");
-  const auto m_lw_heating_rate = in("lw_heating_rate_data");
-  const auto m_cf_bulk = in("cf_bulk_data");
-  const auto m_cf_liquid = in("cf_liquid_data");
-  const auto m_rh_crit = in("rh_crit_data");
-  const auto m_tnuc = in("tnuc_data");
-  const auto m_tnuc_nlcl = in("tnuc_nlcl_data");
-  const auto m_dsldzm = in("dsldzm_data");
-  const auto m_mix_len_bm = in("mix_len_bm_data");
-  const auto m_wvar = in("wvar_data");
-  const auto m_visc_m_blend = in("visc_m_data");
-  const auto m_visc_h_blend = in("visc_h_data");
-  const auto m_dw_bl = in("dw_bl_data");
-  const auto m_rhokm_bl = in("rhokm_bl_data");
-  const auto m_surf_interp = in("surf_interp_data");
-  const auto m_rhokh_bl = in("rhokh_bl_data");
-  const auto m_tke_bl = in("tke_bl_data");
-  const auto m_ngstress_bl = in("ngstress_bl_data");
-  const auto m_bq_bl = in("bq_bl_data");
-  const auto m_bt_bl = in("bt_bl_data");
-  const auto m_moist_flux_bl = in("moist_flux_bl_data");
-  const auto m_heat_flux_bl = in("heat_flux_bl_data");
-  const auto m_dtrdz_tq_bl = in("dtrdz_tq_bl_data");
-  const auto m_fd_taux = in("fd_taux_data");
-  const auto m_fd_tauy = in("fd_tauy_data");
-  const auto m_sea_u_current = in("sea_u_current_ptr_data");
-  const auto m_sea_v_current = in("sea_v_current_ptr_data");
-  const auto m_lmix_bl = in("lmix_bl_data");
-  const auto m_gradrinr = in("gradrinr_data");
-  const auto m_z0m_eff = in("z0m_eff_data");
-  const auto m_ustar = in("ustar_data");
-  const auto m_zh_nonloc = in("zh_nonloc_data");
-  const auto m_zhsc_2d = in("zhsc_data");
-  const auto m_z_lcl = in("z_lcl_data");
-  const auto m_inv_depth = in("inv_depth_data");
-  const auto m_qcl_at_inv_top = in("qcl_at_inv_top_data");
-  const auto m_shallow_flag = in("shallow_flag_data");
-  const auto m_uw0_flux = in("uw0_flux_data");
-  const auto m_vw0_flux = in("vw0_flux_data");
-  const auto m_lcl_height = in("lcl_height_data");
-  const auto m_parcel_top = in("parcel_top_data");
-  const auto m_level_parcel_top = in("level_parcel_top_data");
-  const auto m_wstar_2d = in("wstar_data");
-  const auto m_thv_flux = in("thv_flux_data");
-  const auto m_parcel_buoyancy = in("parcel_buoyancy_data");
-  const auto m_qsat_at_lcl = in("qsat_at_lcl_data");
-  const auto m_bl_weight_1dbl = in("bl_weight_1dbl_data");
-  const auto m_bl_type_ind = in("bl_type_ind_data");
-  const auto m_level_ent = in("level_ent_data");
-  const auto m_level_ent_dsc = in("level_ent_dsc_data");
-  const auto m_ent_we_lim = in("ent_we_lim_data");
-  const auto m_ent_t_frac = in("ent_t_frac_data");
-  const auto m_ent_zrzi = in("ent_zrzi_data");
-  const auto m_ent_we_lim_dsc = in("ent_we_lim_dsc_data");
-  const auto m_ent_t_frac_dsc = in("ent_t_frac_dsc_data");
-  const auto m_ent_zrzi_dsc = in("ent_zrzi_dsc_data");
-  const auto m_map_wth = in("map_wtheta");
-  const auto m_map_w3 = in("map_w3");
-  const auto m_map_2d = in("map_ads1_zh");
-  const auto m_map_tile = in("map_ads2_tile_fraction");
-  const auto m_map_surf = in("map_ads3_surf_interp");
-  const auto m_map_bl = in("map_ads4_bl_type_ind");
-  const auto m_map_ent = in("map_ads5_ent_we_lim");
-  f.theta_in_wth = m_theta_in_wth.ptr<double>();
-  f.rho_in_w3 = m_rho_in_w3.ptr<double>();
-  f.rho_in_wth = m_rho_in_wth.ptr<double>();
-  f.wetrho_in_wth = m_wetrho_in_wth.ptr<double>();
-  f.exner_in_w3 = m_exner_in_w3.ptr<double>();
-  f.exner_in_wth = m_exner_in_wth.ptr<double>();
-  f.u_in_w3 = m_u_in_w3.ptr<double>();
-  f.v_in_w3 = m_v_in_w3.ptr<double>();
-  f.w_in_wth = m_w_in_wth.ptr<double>();
-  f.velocity_w2v = m_velocity_w2v.ptr<double>();
-  f.m_v_n = m_m_v_n.ptr<double>();
-  f.m_cl_n = m_m_cl_n.ptr<double>();
-  f.m_ci_n = m_m_ci_n.ptr<double>();
-  f.height_w3 = m_height_w3.ptr<double>();
-  f.height_wth = m_height_wth.ptr<double>();
-  f.dz_wth = m_dz_wth.ptr<double>();
-  f.rdz_w3 = m_rdz_w3.ptr<double>();
-  f.dtrdz_wth = m_dtrdz_wth.ptr<double>();
-  f.shear = m_shear.ptr<double>();
-  f.delta = m_delta.ptr<double>();
-  f.max_diff_smag = m_max_diff_smag.ptr<double>();
-  f.zh_2d = m_zh_2d.ptr<double>();
-  f.ntml_2d = m_ntml_2d.ptr<int32_t>();
-  f.cumulus_2d = m_cumulus_2d.ptr<int32_t>();
-  f.tile_fraction = m_tile_fraction.ptr<double>();
-  f.sd_orog_2d = m_sd_orog_2d.ptr<double>();
-  f.peak_to_trough_orog = m_peak_to_trough_orog.ptr<double>();
-  f.silhouette_area_orog = m_silhouette_area_orog.ptr<double>();
-  f.tile_temperature = m_tile_temperature.ptr<double>();
-  f.rhostar_2d = m_rhostar_2d.ptr<double>();
-  f.recip_l_mo_sea_2d = m_recip_l_mo_sea_2d.ptr<double>();
-  f.t1_sd_2d = m_t1_sd_2d.ptr<double>();
-  f.q1_sd_2d = m_q1_sd_2d.ptr<double>();
-  f.dtl_mphys = m_dtl_mphys.ptr<double>();
-  f.dmt_mphys = m_dmt_mphys.ptr<double>();
-  f.sw_heating_rate = m_sw_heating_rate.ptr<double>();
-  f.lw_heating_rate = m_lw_heating_rate.ptr<double>();
-  f.cf_bulk = m_cf_bulk.ptr<double>();
-  f.cf_liquid = m_cf_liquid.ptr<double>();
-  f.rh_crit = m_rh_crit.ptr<double>();
-  f.tnuc = m_tnuc.ptr<double>();
-  f.tnuc_nlcl = m_tnuc_nlcl.ptr<double>();
-  f.dsldzm = m_dsldzm.ptr<double>();
-  f.mix_len_bm = m_mix_len_bm.ptr<double>();
-  f.wvar = m_wvar.ptr<double>();
-  f.visc_m_blend = m_visc_m_blend.ptr<double>();
-  f.visc_h_blend = m_visc_h_blend.ptr<double>();
-  f.dw_bl = m_dw_bl.ptr<double>();
-  f.rhokm_bl = m_rhokm_bl.ptr<double>();
-  f.surf_interp = m_surf_interp.ptr<double>();
-  f.rhokh_bl = m_rhokh_bl.ptr<double>();
-  f.tke_bl = m_tke_bl.ptr<double>();
-  f.ngstress_bl = m_ngstress_bl.ptr<double>();
-  f.bq_bl = m_bq_bl.ptr<double>();
-  f.bt_bl = m_bt_bl.ptr<double>();
-  f.moist_flux_bl = m_moist_flux_bl.ptr<double>();
-  f.heat_flux_bl = m_heat_flux_bl.ptr<double>();
-  f.dtrdz_tq_bl = m_dtrdz_tq_bl.ptr<double>();
-  f.fd_taux = m_fd_taux.ptr<double>();
-  f.fd_tauy = m_fd_tauy.ptr<double>();
-  f.sea_u_current = m_sea_u_current.ptr<double>();
-  f.sea_v_current = m_sea_v_current.ptr<double>();
-  f.lmix_bl = m_lmix_bl.ptr<double>();
-  f.gradrinr = m_gradrinr.ptr<double>();
-  f.z0m_eff = m_z0m_eff.ptr<double>();
-  f.ustar = m_ustar.ptr<double>();
-  f.zh_nonloc = m_zh_nonloc.ptr<double>();
-  f.zhsc_2d = m_zhsc_2d.ptr<double>();
-  f.z_lcl = m_z_lcl.ptr<double>();
-  f.inv_depth = m_inv_depth.ptr<double>();
-  f.qcl_at_inv_top = m_qcl_at_inv_top.ptr<double>();
-  f.shallow_flag = m_shallow_flag.ptr<int32_t>();
-  f.uw0_flux = m_uw0_flux.ptr<double>();
-  f.vw0_flux = m_vw0_flux.ptr<double>();
-  f.lcl_height = m_lcl_height.ptr<double>();
-  f.parcel_top = m_parcel_top.ptr<double>();
-  f.level_parcel_top = m_level_parcel_top.ptr<int32_t>();
-  f.wstar_2d = m_wstar_2d.ptr<double>();
-  f.thv_flux = m_thv_flux.ptr<double>();
-  f.parcel_buoyancy = m_parcel_buoyancy.ptr<double>();
-  f.qsat_at_lcl = m_qsat_at_lcl.ptr<double>();
-  f.bl_weight_1dbl = m_bl_weight_1dbl.ptr<double>();
-  f.bl_type_ind = m_bl_type_ind.ptr<int32_t>();
-  f.level_ent = m_level_ent.ptr<int32_t>();
-  f.level_ent_dsc = m_level_ent_dsc.ptr<int32_t>();
-  f.ent_we_lim = m_ent_we_lim.ptr<double>();
-  f.ent_t_frac = m_ent_t_frac.ptr<double>();
-  f.ent_zrzi = m_ent_zrzi.ptr<double>();
-  f.ent_we_lim_dsc = m_ent_we_lim_dsc.ptr<double>();
-  f.ent_t_frac_dsc = m_ent_t_frac_dsc.ptr<double>();
-  f.ent_zrzi_dsc = m_ent_zrzi_dsc.ptr<double>();
+  // Without LFRIC_BL2_DEVICE=1 every array is mirrored and every constant uploaded on every call, as before; with it the
+  // unchanged ones are reused (support/device_mirror_cache.hpp has the rules that keep a mirror from going stale).
+  const bool cached = devphys::bl2_enabled();
+  devphys::MirrorSet in(r, cached);
+  f.theta_in_wth = in.input("theta_data");
+  f.rho_in_w3 = in.input("rho_data");
+  f.rho_in_wth = in.input("rho_in_wth_data");
+  f.wetrho_in_wth = in.input("wetrho_in_wth_data");
+  f.exner_in_w3 = in.input("exner_data");
+  f.exner_in_wth = in.input("exner_in_wth_data");
+  f.u_in_w3 = in.input("u_in_w3_data");
+  f.v_in_w3 = in.input("v_in_w3_data");
+  f.w_in_wth = in.input("w_in_wth_data");
+  f.velocity_w2v = in.input("velocity_w2v_data");
+  f.m_v_n = in.input("mr_n_data");
+  f.m_cl_n = in.input("mr_n_1_data");
+  f.m_ci_n = in.input("mr_ice_data");
+  f.height_w3 = in.input("height_w3_data");
+  f.height_wth = in.input("height_wth_data");
+  f.dz_wth = in.input("dz_wth_data");
+  f.rdz_w3 = in.input("rdz_w3_data");
+  f.dtrdz_wth = in.input("dtrdz_wth_data");
+  f.shear = in.input("shear_data");
+  f.delta = in.input("delta_data");
+  f.max_diff_smag = in.input("max_diff_smag_data");
+  f.zh_2d = in("zh_data");
+  f.ntml_2d = in("ntml_data");
+  f.cumulus_2d = in("cumulus_data");
+  f.tile_fraction = in.input("tile_fraction_data");
+  f.sd_orog_2d = in.input("sd_orog_data");
+  f.peak_to_trough_orog = in.input("peak_to_trough_orog_data");
+  f.silhouette_area_orog = in.input("silhouette_area_orog_data");
+  f.tile_temperature = in.input("tile_temperature_data");
+  f.rhostar_2d = in.input("rhostar_data");
+  f.recip_l_mo_sea_2d = in.input("recip_l_mo_sea_data");
+  f.t1_sd_2d = in.input("t1_sd_2d_data");
+  f.q1_sd_2d = in.input("q1_sd_2d_data");
+  f.dtl_mphys = in.input("dtl_mphys_data");
+  f.dmt_mphys = in.input("dmt_mphys_data");
+  f.sw_heating_rate = in.input("sw_heating_rate_data");
+  f.lw_heating_rate = in.input("lw_heating_rate_data");
+  f.cf_bulk = in.input("cf_bulk_data");
+  f.cf_liquid = in.input("cf_liquid_data");
+  f.rh_crit = in("rh_crit_data");
+  f.tnuc = in.input("tnuc_data");
+  f.tnuc_nlcl = in("tnuc_nlcl_data");
+  f.dsldzm = in("dsldzm_data");
+  f.mix_len_bm = in("mix_len_bm_data");
+  f.wvar = in("wvar_data");
+  f.visc_m_blend = in("visc_m_data");
+  f.visc_h_blend = in("visc_h_data");
+  f.dw_bl = in("dw_bl_data");
+  f.rhokm_bl = in("rhokm_bl_data");
+  f.surf_interp = in("surf_interp_data");
+  f.rhokh_bl = in("rhokh_bl_data");
+  f.tke_bl = in("tke_bl_data");
+  f.ngstress_bl = in("ngstress_bl_data");
+  f.bq_bl = in("bq_bl_data");
+  f.bt_bl = in("bt_bl_data");
+  f.moist_flux_bl = in("moist_flux_bl_data");
+  f.heat_flux_bl = in("heat_flux_bl_data");
+  f.dtrdz_tq_bl = in("dtrdz_tq_bl_data");
+  f.fd_taux = in("fd_taux_data");
+  f.fd_tauy = in("fd_tauy_data");
+  f.sea_u_current = in.input("sea_u_current_ptr_data");
+  f.sea_v_current = in.input("sea_v_current_ptr_data");
+  f.lmix_bl = in("lmix_bl_data");
+  f.gradrinr = in("gradrinr_data");
+  f.z0m_eff = in.input("z0m_eff_data");
+  f.ustar = in.input("ustar_data");
+  f.zh_nonloc = in("zh_nonloc_data");
+  f.zhsc_2d = in("zhsc_data");
+  f.z_lcl = in("z_lcl_data");
+  f.inv_depth = in("inv_depth_data");
+  f.qcl_at_inv_top = in("qcl_at_inv_top_data");
+  f.shallow_flag = in("shallow_flag_data");
+  f.uw0_flux = in("uw0_flux_data");
+  f.vw0_flux = in("vw0_flux_data");
+  f.lcl_height = in("lcl_height_data");
+  f.parcel_top = in("parcel_top_data");
+  f.level_parcel_top = in("level_parcel_top_data");
+  f.wstar_2d = in("wstar_data");
+  f.thv_flux = in("thv_flux_data");
+  f.parcel_buoyancy = in("parcel_buoyancy_data");
+  f.qsat_at_lcl = in("qsat_at_lcl_data");
+  f.bl_weight_1dbl = in("bl_weight_1dbl_data");
+  f.bl_type_ind = in("bl_type_ind_data");
+  f.level_ent = in("level_ent_data");
+  f.level_ent_dsc = in("level_ent_dsc_data");
+  f.ent_we_lim = in("ent_we_lim_data");
+  f.ent_t_frac = in("ent_t_frac_data");
+  f.ent_zrzi = in("ent_zrzi_data");
+  f.ent_we_lim_dsc = in("ent_we_lim_dsc_data");
+  f.ent_t_frac_dsc = in("ent_t_frac_dsc_data");
+  f.ent_zrzi_dsc = in("ent_zrzi_dsc_data");
+  f.map_wth = in("map_wtheta");
+  f.map_w3 = in("map_w3");
+  f.map_2d = in("map_ads1_zh");
+  f.map_tile = in("map_ads2_tile_fraction");
+  f.map_surf = in("map_ads3_surf_interp");
+  f.map_bl = in("map_ads4_bl_type_ind");
+  f.map_ent = in("map_ads5_ent_we_lim");
   f.ndf_wth = r.i4s("ndf_wtheta");
   f.undf_wth = r.i4s("undf_wtheta");
-  f.map_wth = m_map_wth.ptr<int32_t>();
   f.ndf_w3 = r.i4s("ndf_w3");
   f.undf_w3 = r.i4s("undf_w3");
-  f.map_w3 = m_map_w3.ptr<int32_t>();
   f.ndf_2d = r.i4s("ndf_ads1_zh");
   f.undf_2d = r.i4s("undf_ads1_zh");
-  f.map_2d = m_map_2d.ptr<int32_t>();
   f.ndf_tile = r.i4s("ndf_ads2_tile_fraction");
   f.undf_tile = r.i4s("undf_ads2_tile_fraction");
-  f.map_tile = m_map_tile.ptr<int32_t>();
   f.ndf_surf = r.i4s("ndf_ads3_surf_interp");
   f.undf_surf = r.i4s("undf_ads3_surf_interp");
-  f.map_surf = m_map_surf.ptr<int32_t>();
   f.ndf_bl = r.i4s("ndf_ads4_bl_type_ind");
   f.undf_bl = r.i4s("undf_ads4_bl_type_ind");
-  f.map_bl = m_map_bl.ptr<int32_t>();
   f.ndf_ent = r.i4s("ndf_ads5_ent_we_lim");
   f.undf_ent = r.i4s("undf_ads5_ent_we_lim");
-  f.map_ent = m_map_ent.ptr<int32_t>();
-  const auto t_launch = std::chrono::steady_clock::now();
-  cudaStream_t stream = Kokkos::DefaultExecutionSpace().cuda_stream();
-  bdev::upload(stream);
-  // The columns run in chunks so that the per-thread arenas stay a modest managed buffer.
-  const std::size_t slice = bl_exp_arena_bytes(nlayers);
-  const int chunk = int(std::max<std::size_t>(64, std::min<std::size_t>(4096, (std::size_t(192) << 20) / slice)));
-  void* arena = devphys::scratch(slot, std::size_t(std::min(chunk, seg_len)) * slice);
-  for (int first = 0; first < seg_len; first += chunk) {
-    f.first = first;
-    devarena::column_launch(f, std::min(chunk, seg_len - first), arena, slice);
-  }
-  devphys::wait();
-  if (std::getenv("LFRIC_BDEV_PEAK")) {  // the highest arena use of any column (to size bl_exp_arena_bytes)
-    std::size_t peak = 0;
-    for (int c = 0; c < std::min(chunk, seg_len); ++c)
-      peak = std::max(peak, reinterpret_cast<const std::size_t*>(static_cast<const char*>(arena) + std::size_t(c) * slice)[2]);
-    std::fprintf(stderr, "bl_exp device: arena peak %zu of %zu bytes, %d columns, launch+kernel %.3f s\n", peak, slice, seg_len,
-                 std::chrono::duration<double>(std::chrono::steady_clock::now() - t_launch).count());
-  }
-  for (const auto* m : {
-  &m_zh_2d, &m_ntml_2d, &m_cumulus_2d, &m_rh_crit, &m_tnuc_nlcl, &m_dsldzm,
-  &m_mix_len_bm, &m_wvar, &m_visc_m_blend, &m_visc_h_blend, &m_dw_bl, &m_rhokm_bl,
-  &m_surf_interp, &m_rhokh_bl, &m_tke_bl, &m_ngstress_bl, &m_bq_bl, &m_bt_bl,
-  &m_moist_flux_bl, &m_heat_flux_bl, &m_dtrdz_tq_bl, &m_fd_taux, &m_fd_tauy, &m_lmix_bl,
-  &m_gradrinr, &m_zh_nonloc, &m_zhsc_2d, &m_z_lcl, &m_inv_depth, &m_qcl_at_inv_top,
-  &m_shallow_flag, &m_uw0_flux, &m_vw0_flux, &m_lcl_height, &m_parcel_top, &m_level_parcel_top,
-  &m_wstar_2d, &m_thv_flux, &m_parcel_buoyancy, &m_qsat_at_lcl, &m_bl_weight_1dbl, &m_bl_type_ind,
-  &m_level_ent, &m_level_ent_dsc, &m_ent_we_lim, &m_ent_t_frac, &m_ent_zrzi, &m_ent_we_lim_dsc,
-  &m_ent_t_frac_dsc, &m_ent_zrzi_dsc})
-    m->out();
-  for (const auto* m : {
-  &m_theta_in_wth, &m_rho_in_w3, &m_rho_in_wth, &m_wetrho_in_wth, &m_exner_in_w3, &m_exner_in_wth,
-  &m_u_in_w3, &m_v_in_w3, &m_w_in_wth, &m_velocity_w2v, &m_m_v_n, &m_m_cl_n,
-  &m_m_ci_n, &m_height_w3, &m_height_wth, &m_dz_wth, &m_rdz_w3, &m_dtrdz_wth,
-  &m_shear, &m_delta, &m_max_diff_smag, &m_tile_fraction, &m_sd_orog_2d, &m_peak_to_trough_orog,
-  &m_silhouette_area_orog, &m_tile_temperature, &m_rhostar_2d, &m_recip_l_mo_sea_2d, &m_t1_sd_2d, &m_q1_sd_2d,
-  &m_dtl_mphys, &m_dmt_mphys, &m_sw_heating_rate, &m_lw_heating_rate, &m_cf_bulk, &m_cf_liquid,
-  &m_tnuc, &m_sea_u_current, &m_sea_v_current, &m_z0m_eff, &m_ustar, &m_map_wth,
-  &m_map_w3, &m_map_2d, &m_map_tile, &m_map_surf, &m_map_bl, &m_map_ent})
-    m->done();
+  bdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), cached);
+#ifdef LFRIC_BDEV_INTERLEAVED
+  bdev::launch_interleaved(f, seg_len, bl_exp_arena_bytes(nlayers), "bl_exp");
+#else
+  devphys::launch_columns(f, seg_len, bl_exp_arena_bytes(nlayers), cached, in.next_slot(), "bl_exp");
+#endif
+  // everything but the maps and the arrays marked input goes back to the record
+  in.finish();
   return true;
 }
 

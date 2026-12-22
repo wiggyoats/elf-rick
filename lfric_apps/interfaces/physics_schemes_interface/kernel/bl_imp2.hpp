@@ -2,6 +2,8 @@
 #pragma once
 #include <cstdint>
 
+#include "infrastructure/namelist.hpp"
+
 namespace lfric::physics {
 
 void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop, const double* wetrho_in_wth,
@@ -21,5 +23,9 @@ void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop,
                   double* fqw_star_w3, double* ftl_star_w3, int32_t ndf_wth, int32_t undf_wth,
                   const int32_t* map_wth, int32_t ndf_w3, int32_t undf_w3, const int32_t* map_w3, int32_t ndf_2d,
                   int32_t undf_2d, const int32_t* map_2d, int32_t ndf_bl, int32_t undf_bl, const int32_t* map_bl);
+
+// Whether bl_imp2 runs on the device with this configuration (LFRIC_BL2_DEVICE=1): bl_imp then leaves the fields that only
+// bl_imp2 reads there.
+bool bl_imp2_runs_on_device(const NamelistFile& nml);
 
 }  // namespace lfric::physics

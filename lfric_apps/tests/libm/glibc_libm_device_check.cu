@@ -1,6 +1,6 @@
 // Checks the device build of lfric::glibc_libm against the installed (host) libm, bit for bit.
 //   nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I lfric_core/support glibc_libm_device_check.cu -o dcheck
-//   gpu_run.py -- ./dcheck <exp|log|pow|sin|cos|acos|asin|tan|atan|atan2|log10|tanh|expm1|all> <millions of random samples> [sweep]
+//   gpu_run.py -- ./dcheck <exp|log|pow|sin|cos|acos|asin|tan|atan|atan2|log10|tanh|expm1|erf|all> <millions of random samples> [sweep]
 // Run through gpu_run.py (it is a GPU job).
 #include <cuda_runtime.h>
 #include "glibc_libm_check_common.hpp"
@@ -22,12 +22,13 @@ __global__ void kern(int fn, const double* a, const double* b, double* out, long
     case 9: r = g::atan2(a[i], b[i]); break;
     case 10: r = g::log10(a[i]); break;
     case 11: r = g::tanh(a[i]); break;
-    default: r = g::expm1(a[i]); break;
+    case 12: r = g::expm1(a[i]); break;
+    default: r = g::erf(a[i]); break;
   }
   out[i] = r;
 }
 
-static const char* names[] = {"exp", "log", "pow", "sin", "cos", "acos", "asin", "tan", "atan", "atan2", "log10", "tanh", "expm1"};
+static const char* names[] = {"exp", "log", "pow", "sin", "cos", "acos", "asin", "tan", "atan", "atan2", "log10", "tanh", "expm1", "erf"};
 
 struct Dev {
   double *a, *b, *o;
@@ -61,7 +62,7 @@ int main(int argc, char** argv) {
   const long B = 1 << 22;
   Dev d(B);
   int rc = 0;
-  for (int fn = 0; fn < 13; ++fn) {
+  for (int fn = 0; fn < 14; ++fn) {
     const std::string f = names[fn];
     if (which != "all" && which != f) continue;
     long bad = 0, printed = 0, tot = 0;

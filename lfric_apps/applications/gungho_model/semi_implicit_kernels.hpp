@@ -50,10 +50,15 @@ struct tri_solve_kernel {
                                               field(GH_REAL, GH_READ, W3),                 // x
                                               field_vector<3>(GH_REAL, GH_READ, W3));      // tri_0, tri_plus, tri_minus
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 2 * lfric::column_array_bytes<Real>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<Real>& y, const psy::in<Real>& x,
                                const psy::in_vector<3, Real>& tri) const {
     const int nlayers = col.nlayers;
-    Real x_new[max_layers], tri_plus_new[max_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(Real, x_new, column_levels);
+    LFRIC_COLUMN_ARRAY(Real, tri_plus_new, column_levels);
     Real denom = Real(1) / tri(0, 0, 0);
     tri_plus_new[0] = tri(1, 0, 0) * denom;
     x_new[0] = x(0, 0) * denom;
@@ -192,6 +197,9 @@ struct apply_variable_hx_kernel {
                                               scalar(GH_REAL, GH_READ));                    // const_theta
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr int max_ndf = 12;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<Real>(2 * levels * max_ndf);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<Real>& lhs, const psy::in<Real>& x,
                                const psy::in<Real>& mt_inv, const psy::in<Real>& pressure,
                                const psy::in_operator<Real>& div, const psy::in_operator<Real>& p3t,
@@ -206,7 +214,8 @@ struct apply_variable_hx_kernel {
     int ie = mt_inv.index(0);
     for (int df = 1; df < ndf_wt; ++df) ie = mt_inv.index(df) > ie ? mt_inv.index(df) : ie;
     ie = ie + nlayers - 1;
-    Real t[2 * max_layers * max_ndf];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(Real, t, 2 * column_levels * max_ndf);
     for (int i = 0; i <= ie - is; ++i) t[i] = 0;
     for (int k = 0; k < nlayers; ++k)
       for (int df = 0; df < ndf_wt; ++df) {
@@ -303,6 +312,9 @@ struct apply_mixed_wp_operator_kernel {
                                               scalar(GH_REAL, GH_READ),                      // const_t
                                               scalar(GH_REAL, GH_READ));                     // const_r
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<Real>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& lhs_w, const psy::inout<Real>& lhs_p,
                                const psy::in<Real>& uv, const psy::in<Real>& w, const psy::in<Real>& exner,
                                const psy::in_operator<Real>& pt2, const psy::in<Real>& mt_inv,
@@ -314,7 +326,8 @@ struct apply_mixed_wp_operator_kernel {
     const int nlayers = col.nlayers;
     const auto u_e = [&](const int k, const int df) { return df < 4 ? uv(df, k) : w(df - 4, k); };
     // The theta increment the wind implies, at each level of the column.
-    Real t_col[max_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(Real, t_col, column_levels);
     for (int k = 0; k <= nlayers; ++k) t_col[k] = 0;
     for (int df = 0; df < 6; ++df) {
       for (int k = 0; k < nlayers; ++k) t_col[k] = t_col[k] - pt2(k, 0, df) * u_e(k, df);
@@ -357,6 +370,9 @@ struct apply_mixed_lu_operator_kernel {
                                               field(GH_REAL, GH_READ, W2),                   // norm_u
                                               scalar(GH_REAL, GH_READ));                     // const_u
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<Real>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& lhs_u, const psy::in<Real>& u,
                                const psy::in<Real>& theta, const psy::in<Real>& exner,
                                const psy::in_operator<Real>& mu_cd, const psy::in_operator<Real>& p2t,
@@ -364,7 +380,8 @@ struct apply_mixed_lu_operator_kernel {
                                const Real& const_u) const {
     const int nlayers = col.nlayers;
     for (int df1 = 0; df1 < lhs_u.ndf(); ++df1) {
-      Real lhs_t[max_layers];
+      LFRIC_COLUMN_SCRATCH(col);
+      LFRIC_COLUMN_ARRAY(Real, lhs_t, column_levels);
       for (int k = 0; k < nlayers; ++k) lhs_t[k] = 0;
       for (int df2 = 0; df2 < u.ndf(); ++df2)
         for (int k = 0; k < nlayers; ++k) lhs_t[k] = lhs_t[k] + mu_cd(k, df1, df2) * u(df2, k);

@@ -1,8 +1,8 @@
-// Checks the device build of lfric::glibc_libm's single-precision routines (expf, logf, powf, tanf) against the installed
-// (host) libm, bit for bit: every one of the 2^32 inputs for expf, logf and tanf; for powf random pairs and every x for
+// Checks the device build of lfric::glibc_libm's single-precision routines (expf, logf, powf, tanf, sinf, acosf) against the installed
+// (host) libm, bit for bit: every one of the 2^32 inputs for expf, logf, tanf, sinf and acosf; for powf random pairs and every x for
 // a set of exponents.
 //   nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I lfric_core/support glibc_libm_f32_device_check.cu -o dfcheck
-//   gpu_run.py -- ./dfcheck <expf|logf|tanf|powf|all> [host threads] [powf random pairs in millions]
+//   gpu_run.py -- ./dfcheck <expf|logf|tanf|sinf|acosf|powf|all> [host threads] [powf random pairs in millions]
 // Run through gpu_run.py (it is a GPU job).
 #include <cuda_runtime.h>
 #include <atomic>
@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 #include "glibc_libm.hpp"
+#include "glibc_libm_sincosf.hpp"
 
 namespace g = lfric::glibc_libm;
 static inline std::uint32_t bitsf(float x) { std::uint32_t u; std::memcpy(&u, &x, 4); return u; }
@@ -34,6 +35,8 @@ __global__ void kern(int fn, const float* a, const float* b, float* out, long n)
     case 0: r = g::expf(a[i]); break;
     case 1: r = g::logf(a[i]); break;
     case 2: r = g::tanf(a[i]); break;
+    case 3: r = g::sinf(a[i]); break;
+    case 4: r = g::acosf(a[i]); break;
     default: r = g::powf(a[i], b[i]); break;
   }
   out[i] = r;
@@ -44,6 +47,8 @@ static float ref(int fn, float a, float b) {
     case 0: return std::exp(a);
     case 1: return std::log(a);
     case 2: return std::tan(a);
+    case 3: return std::sin(a);
+    case 4: return std::acos(a);
     default: return std::pow(a, b);
   }
 }
@@ -79,13 +84,13 @@ int main(int argc, char** argv) {
   cudaMallocManaged(&da, B * 4);
   cudaMallocManaged(&db, B * 4);
   cudaMallocManaged(&dout, B * 4);
-  const char* names[] = {"expf", "logf", "tanf", "powf"};
+  const char* names[] = {"expf", "logf", "tanf", "sinf", "acosf", "powf"};
   int rc = 0;
-  for (int fn = 0; fn < 4; ++fn) {
+  for (int fn = 0; fn < 6; ++fn) {
     if (which != "all" && which != names[fn]) continue;
     long bad = 0, tot = 0;
     std::atomic<long> printed{0};
-    if (fn < 3) {
+    if (fn < 5) {
       for (std::uint64_t u = 0; u < (1ull << 32);) {
         long n = 0;
         for (; n < B && u < (1ull << 32); ++n, ++u) { da[n] = fromf(static_cast<std::uint32_t>(u)); db[n] = 0; }

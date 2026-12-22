@@ -6,9 +6,9 @@ options, values and uses come from `tools/option_audit.py`; the conclusions were
 
 | port | options | meaning |
 |---|---|---|
-| used | 1268 | the port reads it. Values it refuses are in the note |
+| used | 1273 | the port reads it. Values it refuses are in the note |
 | ported now | 12 | was ignored or refused, and tasks of the suite set the value: see below |
-| refused | 74 | matters only together with something the port already refuses by name |
+| refused | 69 | matters only together with something the port already refuses by name |
 | refused now | 15 | was silently ignored, or silently run as another value; `refuse_ignored_options` in `applications/gungho_model/gungho_model.cpp` stops the run (`smag_l_calc`: `smagorinsky.cpp`) |
 | no effect | 68 | does not change the model's results (output, logging, tiles, segments, code that is not run) |
 | derived | 23 | the configuration module works it out from other options |
@@ -23,7 +23,7 @@ belongs to is on there (`tools/option_coverage.py`).
 |---|---|---|
 | cases | 981 | every value the suite's tasks set is also set in a reference case (most of them are regression tests) |
 | cases, no task | 86 | set in a reference case; no task of the suite uses it |
-| reading | 186 | a task sets a value that no reference case has, or none sets it at all, and the port's use was read against the Fortran's |
+| reading | 191 | a task sets a value that no reference case has, or none sets it at all, and the port's use was read against the Fortran's |
 | name | 27 | set by neither; only checked by name: the port reads it, and the variable it goes to is used |
 
 "cases" is a statement about values one at a time, not about combinations, and the comparison is only as good as the case is long. For the
@@ -33,10 +33,10 @@ constants of the planet and the orbit of camembert_case3_gj1214b "reading" means
 What the reading found, beside the options below:
 
 - **Options left out of the namelist.** The Fortran's configuration modules give a logical `.false.` and everything else a missing-data value.
-  The port had other fallbacks for 101 of the 532 options it reads with one, besides 17 logicals it took as `.true.` (`monitor_convergence` and
+  The port had other fallbacks for 102 of the 539 options it reads with one, besides 17 logicals it took as `.true.` (`monitor_convergence` and
   `fail_on_non_converged` of three solvers, `split_w`, `use_wavedynamics`, `sample_physics_scalars` and `_winds`, `normal_only`,
   `panel_edge_high_order`, `share_stencil_extent`, `shallow`, `init_exner_bt`, `rehabilitate`, `adv_turb_field`). The logicals are now
-  `.false.`; 73 of the others stop the run by name when they are used and left out (`required_options` in `gungho_model.cpp`); with the
+  `.false.`; 74 of the others stop the run by name when they are used and left out (`required_options` in `gungho_model.cpp`); with the
   other 28 the Fortran does with a missing value what the port does (`SAME` in `tools/option_defaults.py` has the reason for each).
 - **`o3_rad_opt` and the other gases' options** were asked for in `&radiation` in three places; they are in `&radiative_gases`. A prognostic gas
   is now refused as was meant (no configuration has one, but for the water vapour).
@@ -74,7 +74,7 @@ No reference case and none of the 101 suite configurations sets these values (th
 - `multires_coupling:coarse_aerosol_transport`: `.true.` (aerosol was transported on the prime mesh)
 - `multires_coupling:orography_mesh_name`: a mesh other than the prime mesh, with orography
 - `orography:n_orog_smooth`: > 0 with the ancillary orography (was not smoothed)
-- `orography:w0_multigrid_mapping`: `.true.` for the ancillary orography with coarse nudging (was mapped through W3). Elsewhere it has nothing to act on: the ancillary orography is refused with a multigrid chain
+- `orography:w0_multigrid_mapping`: `.true.` for the ancillary orography with coarse nudging or the aerosol mesh (was mapped through W3), and with a multigrid chain (`ancil::map_surface_altitude_to_chain`). Elsewhere it has nothing to act on
 - `time:calendar_type`: `d360` with physics (the day of the year, the gas concentrations and the ancillary times were Gregorian)
 - `timestepping:spinup_alpha`: `.true.` with `spinup_period` > 0 (ran with the namelist's alpha)
 - `timestepping:spinup_period`: `.true.` with `spinup_period` > 0 (ran with the namelist's alpha)
@@ -112,7 +112,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | easyaerosol_lw | logical | used | cases |  | atm_physics.cpp, aerosol_config_mod_soc.hpp |
 | easyaerosol_sw | logical | used | cases |  | atm_physics.cpp, aerosol_config_mod_soc.hpp |
 | emissions | enumeration | used | cases |  | ancil_fill.cpp, checkpoint.cpp +2 |
-| glomap_mode | enumeration | used | reading | `climatology` is ported now | ancil_fill.cpp, start_dump.cpp +8 |
+| glomap_mode | enumeration | used | reading | `climatology` with or without the aerosol mesh since 2026-12-22 (no reference case yet) | ancil_fill.cpp, start_dump.cpp +8 |
 | horiz_d | real | used | cases |  | aerosol_config_mod.hpp |
 | l_dust_mp_ageing | logical | used | cases |  | aerosol_config_mod.hpp |
 | l_radaer | logical | used | cases |  | checkpoint.cpp, atm_physics.cpp +2 |
@@ -462,7 +462,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | ancil_directory | character | used | reading |  | gungho_model.cpp |
 | checkpoint_stem_name | character | used | reading |  | config.cpp |
 | cloud_drop_no_conc_ancil_path | character | used | cases, no task |  | gungho_model.cpp, ancil.cpp |
-| coarse_ancil_directory | character | refused |  | a coarse or urban ancillary, refused (coarse_*_ancil, l_urban2t) |  |
+| coarse_ancil_directory | character | used | reading | the coarse ozone and aerosol ancillaries (`read_aerosol_mesh`, since the aerosol mesh was ported, 2026-12-22); the urban ones refused (l_urban2t) | gungho_model.cpp |
 | diag_stem_name | character | no effect |  | output only |  |
 | dms_conc_ocean_ancil_path | character | used | cases |  | gungho_model.cpp, ancil.cpp |
 | ea_ancil_directory | character | used | reading |  | gungho_model.cpp |
@@ -1193,20 +1193,20 @@ which namelists leave out an option where they differ, or whose fallback changed
 
 | option | type | port | compared | note | read in |
 |---|---|---|---|---|---|
-| aerosol_mesh_name | character | refused |  | used with `coarse_rad_aerosol` or `coarse_aerosol_transport` only, both refused |  |
+| aerosol_mesh_name | character | used | reading | with `coarse_rad_aerosol` or the coarse ancillaries; refused: the prime mesh itself (`read_aerosol_mesh`, since the aerosol mesh was ported, 2026-12-22) | gungho_model.cpp |
 | coarse_aerosol_transport | logical | refused now |  | `.true.` (aerosol was transported on the prime mesh) | gungho_model.cpp |
 | coarse_nudging | logical | used | cases |  | gungho_model.cpp |
 | coarse_rad_aerosol | logical | used | reading |  | checkpoint.cpp, atm_physics.cpp |
 | dynamics_mesh_name | character | not used by the Fortran |  |  |  |
-| lowest_order_aero_flag | logical | refused |  | used with `coarse_rad_aerosol` or `coarse_aerosol_transport` only, both refused |  |
+| lowest_order_aero_flag | logical | used | reading | with the aerosol mesh (`read_aerosol_mesh`, since the aerosol mesh was ported, 2026-12-22) | gungho_model.cpp |
 | multires_coupling_mesh_tags | character | no effect |  | the list of meshes to make; the port makes those it needs |  |
 | multires_coupling_mode | enumeration | not used by the Fortran |  |  |  |
-| negative_correction | enumeration | refused |  | used with `coarse_rad_aerosol` or `coarse_aerosol_transport` only, both refused |  |
+| negative_correction | enumeration | refused |  | used by the reversible reconstruction only, which `read_aerosol_mesh` refuses (2026-12-22) | gungho_model.cpp |
 | nudging_mesh_name | character | used | cases |  | gungho_model.cpp |
 | orography_mesh_name | character | refused now |  | a mesh other than the prime mesh, with orography | gungho_model.cpp |
 | physics_mesh_name | character | not used by the Fortran |  |  |  |
-| reconstruction | enumeration | refused |  | used with `coarse_rad_aerosol` or `coarse_aerosol_transport` only, both refused |  |
-| recovery_order | enumeration | refused |  | used with `coarse_rad_aerosol` or `coarse_aerosol_transport` only, both refused |  |
+| reconstruction | enumeration | used | reading | with the aerosol mesh; refused: any but `simple` (`read_aerosol_mesh`, since the aerosol mesh was ported, 2026-12-22) | gungho_model.cpp |
+| recovery_order | enumeration | used | reading | with the aerosol mesh; refused: any but `linear` and `constant` (`read_aerosol_mesh`, since the aerosol mesh was ported, 2026-12-22) | gungho_model.cpp |
 
 ### &nudging
 
@@ -1277,7 +1277,7 @@ which namelists leave out an option where they differ, or whose fallback changed
 | orog_init_option | enumeration | ported now | reading | `start_dump` is ported now | gungho_model.cpp |
 | orography_order | integer | used | cases |  | gungho_model.cpp |
 | profile | enumeration | used | cases, no task |  | gungho_model.cpp |
-| w0_multigrid_mapping | logical | refused now |  | `.true.` for the ancillary orography with coarse nudging (was mapped through W3). Elsewhere it has nothing to act on: the ancillary orography is refused with a multigrid chain | gungho_model.cpp |
+| w0_multigrid_mapping | logical | refused now |  | `.true.` for the ancillary orography with coarse nudging or the aerosol mesh (was mapped through W3), and with a multigrid chain (`ancil::map_surface_altitude_to_chain`). Elsewhere it has nothing to act on | gungho_model.cpp |
 
 ### &orography_agnesi_cartesian
 

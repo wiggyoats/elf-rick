@@ -1,5 +1,6 @@
 // bl_imp_kernel_mod (lfric_atm), ported bit for bit.
 #include "interfaces/physics_schemes_interface/kernel/bl_imp.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bl_imp2.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -10,6 +11,7 @@
 
 #include "support/fortran.hpp"
 #include "support/column_chunks.hpp"
+#include "support/device_mirror_cache.hpp"
 #include "support/device_physics.hpp"
 #include "support/kcap.hpp"
 #include "science/physics_schemes/um/bdy_impl3.hpp"
@@ -275,118 +277,74 @@ struct BlImpDevice {
 namespace {
 
 // Bytes of arena per column thread.
-std::size_t bl_imp_arena_bytes(const int nlayers) { return std::size_t(4000) * nlayers + 65536; }
+// About 25 work arrays of nlayers doubles are alive at once (22 in bl_imp_code, 3 in bdy_impl3) with 32 bytes of headers each:
+// 200 * nlayers + a few kB. The first figure was 20 times that, so a C12 mesh went through 300 MB of arena in two launches.
+std::size_t bl_imp_arena_bytes(const int nlayers, const bool cached) {
+  return cached ? std::size_t(600) * nlayers + 16384 : std::size_t(4000) * nlayers + 65536;
+}
 
 // Runs the columns on the device; false when this call needs the host code.
-bool run_device_bl_imp(kcap::Record& r, const int seg_len) {
+bool run_device_bl_imp(kcap::Record& r, const kcap::Context& ctx, const int seg_len) {
   using bl_imp_dev::BlImpDevice;
   if (seg_len < 1) return true;
   BlImpDevice f;
-  int slot = 0;
-  const auto in = [&](const char* name) { return devphys::mirror(r, name, slot++); };
-  const auto m_theta_in_wth = in("theta_data");
-  const auto m_exner_in_wth = in("exner_in_wth_data");
-  const auto m_m_v_n = in("mr_n_data");
-  const auto m_m_cl_n = in("mr_n_1_data");
-  const auto m_m_cf_n = in("mrn_ice_data");
-  const auto m_theta_latest = in("theta_latest_data");
-  const auto m_height_w3 = in("height_w3_data");
-  const auto m_height_wth = in("height_wth_data");
-  const auto m_m_v = in("mr_data");
-  const auto m_m_cl = in("mr_1_data");
-  const auto m_m_cf = in("mr_ice_data");
-  const auto m_dtrdz_tq_bl = in("dtrdz_tq_bl_data");
-  const auto m_rdz_tq_bl = in("rdz_w3_data");
-  const auto m_blend_height_tq = in("blend_height_tq_data");
-  const auto m_bl_type_ind = in("bl_type_ind_data");
-  const auto m_rhokh_bl = in("rhokh_data");
-  const auto m_moist_flux_bl = in("fqw_data");
-  const auto m_heat_flux_bl = in("ftl_data");
-  const auto m_dqw_wth = in("dqw_data");
-  const auto m_dtl_wth = in("dtl_data");
-  const auto m_dqw_nt_wth = in("dqw_nt_data");
-  const auto m_dtl_nt_wth = in("dtl_nt_data");
-  const auto m_qw_wth = in("qw_data");
-  const auto m_tl_wth = in("tl_data");
-  const auto m_ct_ctq_wth = in("ct_ctq_data");
-  const auto m_dqw1_2d = in("dqw1_data");
-  const auto m_dtl1_2d = in("dtl1_data");
-  const auto m_ct_ctq1_2d = in("ct_ctq1_data");
-  const auto m_map_wth = in("map_wtheta");
-  const auto m_map_w3 = in("map_w3");
-  const auto m_map_2d = in("map_ads1_blend_height_tq");
-  const auto m_map_bl = in("map_ads2_bl_type_ind");
+  // Without LFRIC_BL2_DEVICE=1 every array is mirrored and every constant uploaded on every call, as before; with it the
+  // unchanged ones are reused (support/device_mirror_cache.hpp has the rules that keep a mirror from going stale).
+  const bool cached = devphys::bl2_enabled();
+  devphys::MirrorSet in(r, cached);
+  f.theta_in_wth = in("theta_data");
+  f.exner_in_wth = in("exner_in_wth_data");
+  f.m_v_n = in("mr_n_data");
+  f.m_cl_n = in("mr_n_1_data");
+  f.m_cf_n = in("mrn_ice_data");
+  f.theta_latest = in("theta_latest_data");
+  f.height_w3 = in("height_w3_data");
+  f.height_wth = in("height_wth_data");
+  f.m_v = in("mr_data");
+  f.m_cl = in("mr_1_data");
+  f.m_cf = in("mr_ice_data");
+  f.dtrdz_tq_bl = in("dtrdz_tq_bl_data");
+  f.rdz_tq_bl = in("rdz_w3_data");
+  f.blend_height_tq = in("blend_height_tq_data");
+  f.bl_type_ind = in("bl_type_ind_data");
+  f.rhokh_bl = in("rhokh_data");
+  f.moist_flux_bl = in("fqw_data");
+  f.heat_flux_bl = in("ftl_data");
+  f.dqw_wth = in("dqw_data");
+  f.dtl_wth = in("dtl_data");
+  f.dqw_nt_wth = in("dqw_nt_data");
+  f.dtl_nt_wth = in("dtl_nt_data");
+  f.qw_wth = in("qw_data");
+  f.tl_wth = in("tl_data");
+  f.ct_ctq_wth = in("ct_ctq_data");
+  f.dqw1_2d = in("dqw1_data");
+  f.dtl1_2d = in("dtl1_data");
+  f.ct_ctq1_2d = in("ct_ctq1_data");
+  f.map_wth = in("map_wtheta");
+  f.map_w3 = in("map_w3");
+  f.map_2d = in("map_ads1_blend_height_tq");
+  f.map_bl = in("map_ads2_bl_type_ind");
   f.nlayers = r.i4s("nlayers_theta");
   f.loop = r.i4s("loop");
-  f.theta_in_wth = m_theta_in_wth.ptr<double>();
-  f.exner_in_wth = m_exner_in_wth.ptr<double>();
-  f.m_v_n = m_m_v_n.ptr<double>();
-  f.m_cl_n = m_m_cl_n.ptr<double>();
-  f.m_cf_n = m_m_cf_n.ptr<double>();
-  f.theta_latest = m_theta_latest.ptr<double>();
-  f.height_w3 = m_height_w3.ptr<double>();
-  f.height_wth = m_height_wth.ptr<double>();
-  f.m_v = m_m_v.ptr<double>();
-  f.m_cl = m_m_cl.ptr<double>();
-  f.m_cf = m_m_cf.ptr<double>();
-  f.dtrdz_tq_bl = m_dtrdz_tq_bl.ptr<double>();
-  f.rdz_tq_bl = m_rdz_tq_bl.ptr<double>();
-  f.blend_height_tq = m_blend_height_tq.ptr<int32_t>();
-  f.bl_type_ind = m_bl_type_ind.ptr<int32_t>();
-  f.rhokh_bl = m_rhokh_bl.ptr<double>();
-  f.moist_flux_bl = m_moist_flux_bl.ptr<double>();
-  f.heat_flux_bl = m_heat_flux_bl.ptr<double>();
-  f.dqw_wth = m_dqw_wth.ptr<double>();
-  f.dtl_wth = m_dtl_wth.ptr<double>();
-  f.dqw_nt_wth = m_dqw_nt_wth.ptr<double>();
-  f.dtl_nt_wth = m_dtl_nt_wth.ptr<double>();
-  f.qw_wth = m_qw_wth.ptr<double>();
-  f.tl_wth = m_tl_wth.ptr<double>();
-  f.ct_ctq_wth = m_ct_ctq_wth.ptr<double>();
-  f.dqw1_2d = m_dqw1_2d.ptr<double>();
-  f.dtl1_2d = m_dtl1_2d.ptr<double>();
-  f.ct_ctq1_2d = m_ct_ctq1_2d.ptr<double>();
   f.ndf_wth = r.i4s("ndf_wtheta");
   f.unused32 = r.i4s("undf_wtheta");
-  f.map_wth = m_map_wth.ptr<int32_t>();
   f.ndf_w3 = r.i4s("ndf_w3");
   f.unused35 = r.i4s("undf_w3");
-  f.map_w3 = m_map_w3.ptr<int32_t>();
   f.ndf_2d = r.i4s("ndf_ads1_blend_height_tq");
   f.unused38 = r.i4s("undf_ads1_blend_height_tq");
-  f.map_2d = m_map_2d.ptr<int32_t>();
   f.ndf_bl = r.i4s("ndf_ads2_bl_type_ind");
   f.unused41 = r.i4s("undf_ads2_bl_type_ind");
-  f.map_bl = m_map_bl.ptr<int32_t>();
-  const auto t_launch = std::chrono::steady_clock::now();
-  cudaStream_t stream = Kokkos::DefaultExecutionSpace().cuda_stream();
-  bdev::upload(stream);
-  // The columns run in chunks so that the per-thread arenas stay a modest managed buffer.
-  const std::size_t slice = bl_imp_arena_bytes(f.nlayers);
-  const int chunk = int(std::max<std::size_t>(64, std::min<std::size_t>(4096, (std::size_t(192) << 20) / slice)));
-  void* arena = devphys::scratch(slot, std::size_t(std::min(chunk, seg_len)) * slice);
-  for (int first = 0; first < seg_len; first += chunk) {
-    f.first = first;
-    devarena::column_launch(f, std::min(chunk, seg_len - first), arena, slice);
-  }
-  devphys::wait();
-  if (std::getenv("LFRIC_BDEV_PEAK")) {  // the highest arena use of any column (to size bl_imp_arena_bytes)
-    std::size_t peak = 0;
-    for (int c = 0; c < std::min(chunk, seg_len); ++c)
-      peak = std::max(peak, reinterpret_cast<const std::size_t*>(static_cast<const char*>(arena) + std::size_t(c) * slice)[2]);
-    std::fprintf(stderr, "bl_imp device: arena peak %zu of %zu bytes, %d columns, launch+kernel %.3f s\n", peak, slice, seg_len,
-                 std::chrono::duration<double>(std::chrono::steady_clock::now() - t_launch).count());
-  }
-  for (const auto* m : {
-    &m_moist_flux_bl, &m_heat_flux_bl, &m_dqw_wth, &m_dtl_wth, &m_dqw_nt_wth, &m_dtl_nt_wth,
-    &m_qw_wth, &m_tl_wth, &m_ct_ctq_wth, &m_dqw1_2d, &m_dtl1_2d, &m_ct_ctq1_2d})
-    m->out();
-  for (const auto* m : {
-    &m_theta_in_wth, &m_exner_in_wth, &m_m_v_n, &m_m_cl_n, &m_m_cf_n, &m_theta_latest,
-    &m_height_w3, &m_height_wth, &m_m_v, &m_m_cl, &m_m_cf, &m_dtrdz_tq_bl,
-    &m_rdz_tq_bl, &m_blend_height_tq, &m_bl_type_ind, &m_rhokh_bl, &m_map_wth, &m_map_w3,
-    &m_map_2d, &m_map_bl})
-    m->done();
+  bdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), cached);
+#ifdef LFRIC_BDEV_INTERLEAVED
+  bdev::launch_interleaved(f, seg_len, bl_imp_arena_bytes(f.nlayers, true), "bl_imp");
+#else
+  devphys::launch_columns(f, seg_len, bl_imp_arena_bytes(f.nlayers, cached), cached, in.next_slot(), "bl_imp");
+#endif
+  // bl_imp2 reads these next (jules_imp, on the host between the two, does not)
+  if (bl_imp2_runs_on_device(ctx.config))
+    for (const char* n : {"dqw_data", "dtl_data", "dqw_nt_data", "dtl_nt_data", "ct_ctq_data"}) in.stay(n);
+  // the members of the functor that are pointers to non-const go back to the record, the others are inputs
+  in.finish();
   return true;
 }
 
@@ -401,7 +359,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   planet_constants_mod::init(ctx.config);
   extrusion_config_mod::init_planet_radius(ctx.config);
 #ifdef KOKKOS_ENABLE_CUDA
-  if (devphys::enabled() && run_device_bl_imp(r, r.i4s("ncell_2d_no_halos"))) return;
+  if (devphys::enabled() && run_device_bl_imp(r, ctx, r.i4s("ncell_2d_no_halos"))) return;
 #endif
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
   // parallel (support/column_chunks.hpp).
