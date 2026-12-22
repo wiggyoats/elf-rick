@@ -6923,3 +6923,22 @@ NOT BUILT, NOT TESTED (each changed file syntax-checked only). The entry above c
 
 To verify: build, then the whole host suite (every gungho_model case goes through the new check).
 `python3 lfric_apps/tools/option_defaults.py --against origin/review-fixes <lfric_atm working dir>,<gungho_model working dir> lfric_apps/reference <suite>`
+
+## 2026-12-22 - h2o_rad_opt 'prognostic' in a dry model: no effect
+
+By reading only; the one change is NOT BUILT, NOT TESTED (syntax-checked only). `create_physics_prognostics` puts the chemistry field `h2o` in the advected collection
+`pos_tracer_last_outer` for this combination, which looked like a transport the port lacks. It is not one, so there is nothing to port or refuse:
+
+- **Transport:** `gungho_transport_control_alg` transports the tracer collections only if the moisture formulation is not dry. The port's `collections`
+  returns none for a dry model either.
+- **Radiation:** `radiation_alg` reads the field for `h2o_rad_opt` 'ancil' only, else `mr(imr_v)`; so does the port. (The Fortran's comment says otherwise: N66.)
+- **Flexible chemistry:** it computes the field anew from pressure and temperature each step (`flexchem_bs1999`) and then writes the diagnostic, so it does not depend on the last step's.
+- **Checkpoint:** the Fortran writes the field to it. The port refuses a checkpoint with this combination by name, as before.
+- **Checksum:** rho, theta and u only in a dry model.
+- **`scm-gal10_cbl_dry`** matches because, besides this, it has no radiation, no chemistry, no checkpoint, and `use_wavedynamics` false, so no transport at all. It is the only
+  configuration with the combination (with its suite task).
+
+The same gate showed a difference: with `transport_ageofair` in a dry model the port transported the age of air, the Fortran does not. The port now returns before it. No
+reference or suite configuration has both.
+
+To verify: build, then `ctest -R "atm_scm_gal10_cbl_dry|ageofair|ageenc"`, and the host suite with the parent branch.
