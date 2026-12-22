@@ -18,7 +18,7 @@ method as the microphysics' generator):
 
 Three more headers are generated the same way, each with its own namespace (TARGETS below), for kernels that run on the
 device only with LFRIC_BL2_DEVICE=1:
-  * science/physics_schemes/um/bl_imp2_device_gen.hpp   bl_imp2 with PC2 or no cloud scheme (lfric::physics::bdev_imp2)
+  * science/physics_schemes/um/bl_imp2_device_gen.hpp   bl_imp2 (lfric::physics::bdev_imp2)
   * science/physics_schemes/um/bl_du_device_gen.hpp     bl_exp_du and bl_imp_du (lfric::physics::bdev_du)
   * interfaces/jules_interface/kernel/sw_rad_tile_device_gen.hpp   sw_rad_tile and the JULES albedos (bdev_sw)
 They also hold the functor of each kernel (one member per argument, the maps offset to the column), made from its signature.
@@ -113,8 +113,8 @@ def replace_throws(t):
 
 
 def strip_namespaces(t):
-    t = re.sub(r"^namespace lfric::physics \{\s*$", "", t, flags=re.M)
-    t = re.sub(r"^\}  // namespace lfric::physics\s*$", "", t, flags=re.M)
+    t = re.sub(r"^namespace lfric::physics(::hoc)? \{\s*$", "", t, flags=re.M)
+    t = re.sub(r"^\}  // namespace lfric::physics(::hoc)?\s*$", "", t, flags=re.M)
     t = re.sub(r"^namespace \{\s*$", "", t, flags=re.M)
     t = re.sub(r"^\}  // namespace\s*$", "", t, flags=re.M)
     t = re.sub(r"^#include .*$", "", t, flags=re.M)
@@ -347,7 +347,7 @@ def generic(t, rel="", tgt=None):
     t = replace_throws(t)
     if tgt:  # (the newer targets)
         # by value: std::min / max bind references, which a host constexpr cannot give in device code
-        t = re.sub(r"\bstd::(min|max)\(", r"d\1(", t)
+        t = re.sub(r"\bstd::(min|max)(<int>)?\(", r"d\1\2(", t)
         t = re.sub(r"\bstd::abs\(", "Kokkos::abs(", t)
         t = re.sub(r"^\s*(const )?std::string \w+( = \"[^\"]*\")?;\n", "", t, flags=re.M)  # routinename, errmsg
         t = re.sub(r"^\s*errmsg = \"[^\"]*\";\n", "", t, flags=re.M)
@@ -355,7 +355,7 @@ def generic(t, rel="", tgt=None):
     t = re.sub(r"\bstd::vector<", "dvec<", t)
     t = re.sub(r"(?<![\w])(bl_option_mod::)?alpha_cd\(", "alpha_cd_dev(", t)
     t = re.sub(r"(\w+)\.get\(\)", r"\1.data()", t)
-    for fn in ("exp", "log", "sin", "cos", "acos", "asin", "pow", "tanh") + (("log10",) if tgt else ()):
+    for fn in ("exp", "log", "sin", "cos", "acos", "asin", "pow", "tanh") + (("log10", "erf") if tgt else ()):
         t = re.sub(r"std::%s\(" % fn, "lfric::dlibm::%s(" % fn, t)
     return t
 
@@ -506,8 +506,8 @@ def generate_bl(apps):
 # what the generated bodies may call besides the functions of the header itself and their own arrays and lambdas
 CALLS = set("""fipow frpow fmax2 fmin2 fsign fint fext uninit_value dmin dmax alpha_cd_dev qsat_wat_mix_point qsat_wat_point
 BDEV_FAIL int double bool sizeof static_cast if for while switch return Kokkos::abs std::size_t int32_t A1 A2 A3
-std::numeric_limits<double>::epsilon std::numeric_limits<double>::max std::numeric_limits<double>::min""".split())
-CALLS |= {"lfric::dlibm::" + f for f in ("exp", "log", "log10", "pow", "sin", "cos", "acos", "asin", "tanh")}
+std::numeric_limits<double>::epsilon std::numeric_limits<double>::max std::numeric_limits<double>::min std::numeric_limits<double>::signaling_NaN ptr""".split())
+CALLS |= {"lfric::dlibm::" + f for f in ("exp", "log", "log10", "pow", "sin", "cos", "acos", "asin", "tanh", "erf")}
 # types, constexpr functions, and the functions for which CUDA's headers have device versions with the host's rounding
 STD_NAMES = {"abs", "fabs", "sqrt", "max", "min", "size_t", "numeric_limits", "isnan"}
 CALLS |= {"std::" + f for f in ("abs", "fabs", "sqrt", "max", "min", "isnan")}
@@ -597,6 +597,7 @@ def check_bodies(name, parts, runtime, functions=(), traps=None):
 
 JULES = "../jules/jules"
 SW_KERNEL = "interfaces/jules_interface/kernel"
+HOC = "science/physics_schemes/hoc/gen"
 
 VEC_MAX = 64  # elements of the device copy of a std::vector module variable (fits() checks the host's)
 
@@ -612,24 +613,40 @@ TARGETS = [
     {
         "out": UM + "/bl_imp2_device_gen.hpp",
         "ns": "bdev_imp2",
-        "what": "bl_imp2 (the implicit boundary layer's second part) for PC2 or no cloud scheme; the Smith and bimodal schemes "
-                "are cut out (bl_imp2.cpp runs them on the host: Smith's ls_arcld reads module bounds of the whole domain, "
-                "the bimodal bm_cld needs glibc's erf, which is not ported)",
+        "what": "bl_imp2 (the implicit boundary layer's second part) with the PC2, Smith and bimodal cloud schemes or none. "
+                "Smith's ls_arcld and ls_cld take their array bounds from atm_fields_bounds_mod: the host sets them to the "
+                "whole domain, the device copy gets the bounds of one column (bl_imp2.cpp says why that is the same)",
         "files": [UM + "/qsat_mod.cpp", UM + "/bdy_impl4.cpp", UM + "/bl_lsp.cpp", UM + "/pc2_bl_inhom_ice.cpp",
-                  UM + "/pc2_bl_forced_cu.cpp", UM + "/pc2_delta_hom_turb.cpp", KERNEL + "/bl_imp2.cpp"],
+                  UM + "/pc2_bl_forced_cu.cpp", UM + "/pc2_delta_hom_turb.cpp", UM + "/bm_ql_mean.cpp", UM + "/bm_ez_diagnosis.cpp",
+                  UM + "/bm_entrain_parcel.cpp", UM + "/bm_cld.cpp", UM + "/bm_ctl.cpp", HOC + "/ls_cld_c.cpp",
+                  HOC + "/ls_cld.cpp", HOC + "/ls_arcld.cpp", KERNEL + "/bl_imp2.cpp"],
         "kernel_funcs": {KERNEL + "/bl_imp2.cpp": (None, "bl_imp2_code")},
+        "support": ["support/device_libm_erf.hpp"],
         "params": [("bool", "cloud_um"), ("bool", "scheme_pc2"), ("bool", "fric_heating"), ("bool", "leonard_term"),
                    ("int", "outer_iterations"), ("int", "lowest_level")],
-        "prelude": "enum LowestLevel { lowest_level_constant, lowest_level_flux, lowest_level_gradient };  // as bl_imp2.cpp's\n",
+        "prelude": "enum LowestLevel { lowest_level_constant, lowest_level_flux, lowest_level_gradient };  // as bl_imp2.cpp's\n"
+                   "using lg = unsigned char;  // f2c_rt.hpp, with ptr\n"
+                   "template <class T>\nKOKKOS_INLINE_FUNCTION T* ptr(A2<T>& a) { return a.v.data(); }\n"
+                   "template <class T>\nKOKKOS_INLINE_FUNCTION T* ptr(A3<T>& a) { return a.v.data(); }\n"
+                   "template <class T>\nKOKKOS_INLINE_FUNCTION T* ptr(V2<T> a) { return a.p; }\n",
         "patches": {
             UM + "/qsat_mod.cpp": [(re.compile(r"\nnamespace \{\n// qsat_mix_real32_1D.*\Z", re.S), "\n", 1)],
             KERNEL + "/bl_imp2.cpp": [
-                between("      } else if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_smith) {",
-                        "      // update cloud fractions only if using cloud scheme",
-                        "      } else {\n        BDEV_FAIL();  // the Smith and bimodal schemes: host only\n      }\n\n"),
+                # (the runner uploads the bounds of one column)
+                (re.compile(r"        atm_fields_bounds_mod::set_bounds_all\([^;]*;\n"), "", 2),
+                ("        hoc::ls_arcld(", "        ls_arcld(", 1),
                 (re.compile(r"\bcfg\."), "prm.", None)],
+            UM + "/bm_ctl.cpp": [
+                ("    std::vector<int> idx;\n", "    dvec<int> idx(n, 0);\n    int n_idx = 0;\n", 1),
+                ("      if (lcld[i - 1]) idx.push_back(i);\n    const int qc_points = int(idx.size());\n",
+                 "      if (lcld[i - 1]) idx[n_idx++] = i;\n    const int qc_points = n_idx;\n", 1)],
+            # ice_fraction_method = cloud_top_temp: the host code refuses it a few lines above
+            HOC + "/ls_cld.cpp": [
+                between("  if ((ice_fraction_method == cloud_top_temp)) {\n    { const int _e1 ", "  { const int _e9 = levels;", ""),
+                between("    if ((ice_fraction_method == cloud_top_temp)) {\n      if (l_mixing_ratio) {", "    { const int _e27 ", ""),
+                ("  cfl_max = decltype(cfl_max)();\n", "", 1)],
         },
-        "traps": {"pc2_bl_forced_cu": 1, "bl_imp2_code": 2},
+        "traps": {"pc2_bl_forced_cu": 1, "bl_imp2_code": 1, "bm_ctl": 3, "ls_cld": 1, "ls_arcld": 2},
         "functors": [("bl_imp2_code", "BlImp2Columns")],
     },
     {
@@ -796,7 +813,8 @@ def strip_comments(t):
 
 
 def header_modules(path):
-    """The module namespaces of a header: name -> {variable: (is_constexpr, element type of a std::vector or None)}."""
+    """The module namespaces of a header: name -> (its full name, {variable: (is_constexpr, element type of a std::vector or
+    None)}). The HoC mirrors sit one level deeper."""
     res = {}
 
     def walk(t, prefix):
@@ -810,8 +828,9 @@ def header_modules(path):
             full = (prefix + "::" if prefix else "") + m.group(1)
             if full == "lfric::physics":
                 walk(body, full)
-            elif full.startswith("lfric::physics::") and full.count("::") == 2:
-                d = res.setdefault(full.split("::")[-1], {})
+            elif re.match(r"lfric::physics::(hoc::)?\w+_mod$|lfric::physics::\w+$", full):
+                d = res.setdefault(full.split("::")[-1], (full, {}))[1]
+                body = re.sub(r"(\w)\{\}(?=\s*[,;])", r"\1", body)
                 names = parse_body(body)
                 vec = {}
                 for s in re.finditer(r"\binline\s+std::vector<(\w+)>\s+([^;{]*);", body):
@@ -923,12 +942,14 @@ def generate(apps, tgt):
         for inc in re.findall(r'^#include "([^"]+)"', sources[rel], re.M):
             if ("/modules/" in inc or "/host/" in inc) and inc not in headers:
                 headers.append(inc)
-    known, where = {}, {}
+    known, where, path = {}, {}, {}
     for inc in headers:
         p = resolve(inc, apps)
         if p is None:
             raise SystemExit("header not found: " + inc)
-        for ns, names in header_modules(p).items():
+        for ns, (full, names) in header_modules(p).items():
+            if path.setdefault(ns, full) != full:
+                raise SystemExit("two modules %s: %s and %s" % (ns, path[ns], full))
             known.setdefault(ns, {}).update(names)
             where.setdefault(ns, []).append(inc)
     used = {}
@@ -948,7 +969,7 @@ def generate(apps, tgt):
     replica, ups, fits, includes = [], [], [], []
 
     def constant(ns, nm):
-        host = "lfric::physics::%s::%s" % (ns, nm)
+        host = "%s::%s" % (path[ns], nm)
         replica.append("__constant__ std::remove_cv_t<std::remove_reference_t<decltype(%s)>> %s;" % (host, nm))
         ups.append(("%s::%s::%s" % (tgt["ns"], ns, nm), host))
 
@@ -975,22 +996,22 @@ def generate(apps, tgt):
                 ups.append(("%s::%s::%s" % (tgt["ns"], ns, nm), "VECTOR %s lfric::physics::%s::%s" % (elem, ns, nm)))
                 fits.append("lfric::physics::%s::%s.size() <= %d" % (ns, nm, VEC_MAX))
             elif is_c:
-                replica.append("using lfric::physics::%s::%s;" % (ns, nm))
+                replica.append("using %s::%s;" % (path[ns], nm))
             else:
                 constant(ns, nm)
         replica.append("}  // namespace %s" % ns)
 
     if any("qsat_wat" in f or "qsat_mod" in f for f in tgt["files"]):
         includes.append(UM + "/qsat_inline.hpp")
-    includes.extend(tgt.get("includes", []))
+    includes.extend(tgt.get("includes", []) + tgt.get("support", []))
     pre = PRELUDE2.replace("@WHAT@", tgt["what"]).replace("@NS@", tgt["ns"])
     runtime = {tuple(u[0].split("::")[1:]) for u in ups if u[0].count("::") == 2}
     check_bodies(tgt["out"], parts, runtime, [v for d in views.values() for v in d], tgt["traps"])
     out = [pre.replace("@MODULE_INCLUDES@", "\n".join('#include "%s"' % i for i in includes)) + tgt["prelude"]]
     if "tables" in tgt:
-        inc, path, hostns = tgt["tables"]
+        inc, tpath, hostns = tgt["tables"]
         out.append("namespace %s {\n#include \"%s\"\n}  // namespace %s\n" % (hostns, inc, hostns))
-        for nm, n in re.findall(r"^inline constexpr double (\w+)\[(\d+)\]", open(os.path.join(apps, path)).read(), re.M):
+        for nm, n in re.findall(r"^inline constexpr double (\w+)\[(\d+)\]", open(os.path.join(apps, tpath)).read(), re.M):
             replica.append("__constant__ double %s[%s];" % (nm, n))
             ups.append(("%s::%s" % (tgt["ns"], nm), "%s::%s" % (hostns, nm)))
     out.append("// Values that the host keeps in the kernel's own file: the runner passes them to upload().\nstruct Params {")
