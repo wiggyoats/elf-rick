@@ -170,30 +170,63 @@ About 2,285 "not ported" refusals exist, but almost all guard options no suite t
 
 ## GPU (CUDA) backend
 
-The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fmad=false`). Fields live in managed memory
+The port builds with CUDA (in `build/cuda` under lfric_apps, configure line in TESTING.md: CUDA 13.1, Kokkos AMPERE86,
+`--fmad=false`, which lfric_core adds itself). Fields live in managed memory
 (`lfric::View` = `Kokkos::SharedSpace`).
 
 Done (2026-12-16):
 - On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
 - Kernels that call libm run on the device through `lfric::dlibm`, bit-for-bit ports of glibc 2.43's double-precision exp, log,
-  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and tan followed on 2026-12-19; no kernel keeps `host_libm`.
+  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and
+  tan followed on 2026-12-19, and double-precision tanh and expm1 on 2026-12-21.
+  Three kernels still declare `host_libm` and run on the host: `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`),
+  `dg_convert_hdiv_field_kernel` and `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`).
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
   for 512 layers (CUDA's local-memory reservation failed and launches silently did nothing); `lfric::max_column_layers` is 128
   on CUDA builds, and a failed launch now throws. The LAM, BiP and planar multi-rank cases match too, within the card's memory.
 - **Speed** (1 rank): glob_aqua 86 s to 29 s, glob_gal10 132 s to 47 s, by prefetching managed memory to the space each loop
-  runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`port/tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
+  runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
   glob_gal10_mpi6 102 s to 40 s.
 
 Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and without MPS (967 s without, 409 s with; JOURNAL.md).
-**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- port/tests/gpu_mps_run.sh ctest -R <cases>`.
+**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- tests/gpu_mps_run.sh ctest -R <cases>`.
+
+Done since (2026-12-19 to 2026-12-21, details in JOURNAL.md):
+- **Field allocation and halo exchange (2026-12-20)**: field zero-fills are deferred and batched (alloc 1.4 s to 0.12 s on glob_aqua),
+  and the halo exchange gathers and scatters on the device, with a GPU-aware MPI path (`LFRIC_GPU_AWARE_MPI`). That path has not
+  run with a CUDA-aware MPI or on any card but the RTX 3070.
+- **Host physics on threads (2026-12-19)**: the translated physics splits its columns into fixed chunks over the host threads
+  (`../lfric_core/support/column_chunks.hpp`), with the same bits for any thread count: run GPU atm jobs with `OMP_NUM_THREADS=8` (cases
+  `atm_glob_aqua_threads_8`, `atm_glob_gal10_threads_8`). glob_aqua 24.4 s to 21.4 s (physics 7.9 s to 3.0 s), glob_gal10 39.0 s
+  to 30.5 s (physics 14.2 s to 6.0 s).
+- **Physics on the device, started**: a kernel marked `LFRIC_KCAP_DEVICE_KERNEL` runs one thread per column, on fields used in place
+  in managed memory (`../lfric_core/support/device_physics.hpp`), with its scratch in managed memory too (`bl_exp` and `bl_imp`: a
+  per-thread arena, `../lfric_core/support/dev_arena.hpp`). `LFRIC_PHYS_DEVICE=0` runs the host code instead. Four kernels so far, all bit for bit:
+
+  | kernel | since | against the host code on the C12 cases |
+  |---|---|---|
+  | `pc2_checks`, `pc2_conv_coupling` | 2026-12-20 | no gain (pc2_checks 0.083 s, host 0.081 s) |
+  | `bl_exp` | 2026-12-21 | slower: glob_aqua 0.301 s, host 0.255 s; glob_gal10 0.635 s, host 0.434 s |
+  | `bl_imp` | 2026-12-21 | slower: glob_aqua 0.387 s, host 0.087 s; glob_gal10 0.622 s, host 0.123 s |
+
+  C12 has a few hundred columns, too few per launch to pay for the launch and the page moves; whether more columns per rank
+  change that has not been measured. The device code of `bl_exp` and `bl_imp` is generated from the host code by
+  `tools/gen_bl_device.py`. `bl_exp` stays on the host with `l_use_surf_in_ri`, `cldbase_opt_dp` or `cldbase_opt_md` 3, `l_rp2`
+  or a non-scalar `zht`, `oblen` or `cape` argument (no suite case).
 
 Not done:
-- **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
-  `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
-- **Device libm**: float exp, log, pow, tan are ported (2026-12-19) and no kernel runs on the host for libm or stack reasons any more; cbrt, sinh, cosh, tanh, erf and the other float functions are unported and must not be called from device kernels.
-- **Host physics on threads (2026-12-19)**: the translated physics already splits its columns into fixed chunks over the host threads (`column_chunks.hpp`), and the GPU build gets the same bits with any thread count: run GPU atm jobs with `OMP_NUM_THREADS=8` (cases `atm_glob_aqua_threads_8`, `atm_glob_gal10_threads_8`). glob_aqua 24.4 s to 21.4 s (physics 7.9 s to 3.0 s), glob_gal10 39.0 s to 30.5 s (physics 14.2 s to 6.0 s). The physics code itself still runs on the host: putting it on the device (Fortran-translated lw, sw, mphys, conv_gr with their `std::vector` scratch and large call trees) is not started.
-- **Device physics (2026-12-20)**: zero-copy framework (`physics/device_physics.hpp`) plus `pc2_checks` and `pc2_conv_coupling` on the device, bit for bit; field zero-fills deferred (alloc 1.4 s to 0.12 s); halo exchange has a device gather/scatter and GPU-aware MPI path (untested with a CUDA-aware MPI or on H100). Still on the host: lw, sw, mphys, conv_gr, bl_exp and the rest (std::vector scratch, module globals, deep call trees).
-- **Next speed lever**: the remaining host physics (lw, mphys, sw, conv_gr); the ordered reductions are no longer a lever (device products are bit for bit but no faster, `LFRIC_DEVICE_PRODUCTS=1`; JOURNAL.md, 2026-12-19).
-- Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops, batch prefetch, skipping repeat prefetches, device-formed inner products.
+- **Physics still on the host**: `lw` and `sw` (SOCRATES), `mphys`, `conv_gr`, `sw_rad_tile`, `bl_imp2`, `bl_exp_du`, `bl_imp_du` and every other
+  physics kernel not in the table above. What stands in the way is `std::vector` scratch, module variables and deep call trees; the `_du` kernels
+  also update dofs shared between cells, so their columns are not independent. This is the next speed lever: before the threads, the
+  physics was a third of the time steps' 22 s (glob_aqua) and 34 s (glob_gal10).
+- **Cases too big for the 8 GB card or the default 128 layers**: three 10-rank planar tests run out of memory. The 8-rank LAM cases
+  (`lam_ral4_2T_seuk`, `lam_ral4_lbcfile_2T_seuk`) pass in a build with `LFRIC_MAX_COLUMN_LAYERS=80`, the 150-layer planar cases with 160
+  and `agnesi_mountain` with 320 (2026-12-20). The 300-level 10-rank case cannot run on this card.
+- **Device libm**: cbrt, sinh, cosh, erf and the float versions of everything but exp, log, pow and tan are unported and must not be
+  called from device kernels (`tools/check_device_libm.sh`, the ctest `lint_device_libm`).
+- **After the split**: the CUDA suite has not been rerun on the six separate repositories; it passed (apart from the 15 cases above) on
+  the monorepo with identical trees.
+- Tried without gain: device-formed inner products (`LFRIC_DEVICE_PRODUCTS=1`: bit for bit, no faster), prefetching before the host
+  physics, dropping fences between device loops, batch prefetch, skipping repeat prefetches.

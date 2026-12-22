@@ -133,7 +133,7 @@ layer 1 where the other layers use W3 heights: deliberate, not an error.
 
 Port: `slow_physics` computes `cosp_this_tstep` (l_cosp and any COSP diagnostic sampled; refuses `n_cosp_step != 1` when it
 runs), `rad_cloud_alg(rad, rad_inc, cosp)` runs on COSP-only steps, `AtmPhysics::cosp_alg` runs after the PC2 response
-(`atm_physics.cpp`; site "cosp" in `hand_site_table` of `atm_fields.cpp`), the kernel is `physics/kernels/cosp.cpp`
+(`atm_physics.cpp`; site "cosp" in `hand_site_table` of `atm_fields.cpp`), the kernel is `interfaces/socrates_interface/kernel/cosp.cpp`
 (`cosp_code`: the LW and SW `runes` calls, `sunlit_mask`, `d_mass`/surface values). `sampled()` now honours a
 time-averaging field group's `freq_op` (the lfric_cosp file is sampled every step). `cosp_config_mod::n_subcol_gen`,
 the four COSP XIOS axes in `multidata_axis_dimensions` (with l_cosp) and the two `ice_re` / `ice_conv_re` stubs of
@@ -157,8 +157,8 @@ pointers into the diagnostics (cosp_kernel_mod 460-520 of the Fortran) and the 4
 
 ## Phase 2 status: done (ISCCP bit for bit)
 
-Port: `physics/kernels/cosp_mod.{hpp,cpp}` (new: `cosp_mod::cosp`, the part of the COSP driver ISCCP reaches),
-`physics/kernels/cosp.cpp` (the `CospDiag` pointers, the `do k = 0, nlayers` loop calling `cosp()`; `cosp_code` gained the
+Port: `interfaces/socrates_interface/kernel/cosp_mod.{hpp,cpp}` (new: `cosp_mod::cosp`, the part of the COSP driver ISCCP reaches),
+`interfaces/socrates_interface/kernel/cosp.cpp` (the `CospDiag` pointers, the `do k = 0, nlayers` loop calling `cosp()`; `cosp_code` gained the
 `ndf/undf/map` triples of the four diagnostic function spaces `ads2_isccp_ctp_tau`, `a3_co_cf_40_ls_lq`, `a4_co_tl_br`,
 `a5_co_cd_sr_40_ls`, from which the `ptau_1`/`c40_1`/`subcol_0`/`atb40_1` offsets come).
 
@@ -214,7 +214,7 @@ assigned to an integer, harmless).
 
 ## Phase 3 status: done (CALIPSO bit for bit; COSP no longer refused)
 
-Port: `physics/kernels/cosp_mod.cpp` (hand-ported, float throughout like phase 2): the vertical grid of `cosp_init` (40 levels,
+Port: `interfaces/socrates_interface/kernel/cosp_mod.cpp` (hand-ported, float throughout like phase 2): the vertical grid of `cosp_init` (40 levels,
 480 m, stored top first) and `cosp_calipso_init` (alpha/beta/gamma), `lidar_optics` (532 nm, `cosp_lidar_ice_type` 0; ice type 1
 throws), `lidar_subcolumn` (with the phase optics: `cmp_backsignal`, `cmp_beta`, the perpendicular signal),
 `cosp_change_vertical_grid` (no log units), `hist1D`, `lidar_column` (regrid to the 40 levels, SR, `cosp_cldfrac`'s cloud detection,

@@ -1,7 +1,8 @@
 # Brief: port one lfric_atm physics kernel to C++, bit for bit
 
 You are porting a physics kernel of the Met Office's lfric_atm (Fortran) to
-C++ inside the LFRic C++/Kokkos port in `~/game-opt/lfric-kokkos`. The port
+C++ inside the LFRic C++/Kokkos port in `~/game-opt/lfric-kokkos`. Paths below are
+relative to its `lfric_apps/` folder; `../lfric_core` and `../jules` are the folders beside it. The port
 already reproduces the Fortran dynamical core bit for bit; the physics is new.
 The result must reproduce the Fortran **bit for bit** on calls captured from
 the Fortran reference run. A close answer is a failure.
@@ -10,13 +11,13 @@ the Fortran reference run. A close answer is a failure.
 
 - **The Fortran.** Read the preprocessed sources the reference was built from
   (macros already resolved), under
-  `~/game-opt/lfric-kokkos/reference/src/lfric_apps/applications/lfric_atm/working/`:
+  `~/game-opt/lfric-kokkos/lfric_apps/reference/src/lfric_apps/applications/lfric_atm/working/`:
   the kernel is `kernel/<kernel>_kernel_mod.f90`; UM routines are in
   `boundary_layer/`, `large_scale_cloud/`, `large_scale_precipitation/`,
   `convection/`, `atmosphere_service/`, ...; JULES under `jules/`. Find a routine
   with `grep -rl "subroutine <name>" --include=*.f90 <working dir>`. Do not edit
   anything under `reference/`.
-- **What actually runs.** `~/game-opt/lfric-kokkos/reference/kcap/annotate.sh <file stem>`
+- **What actually runs.** `~/game-opt/lfric-kokkos/lfric_apps/reference/kcap/annotate.sh <file stem>`
   (e.g. `annotate.sh pc2_checks`) prints a source annotated with how often each
   line ran in the reference case ("#####" = never ran). Port every line that
   runs. Branches that never run and belong to other configurations may instead
@@ -35,30 +36,30 @@ the Fortran reference run. A close answer is a failure.
   `tdims`/`tdims_l` bounds); check the calling algorithm
   (`working/algorithm/*_alg_mod.f90`) to know the bounds a UM routine really
   gets, and do not assume `row_length = 1`.
-- **The harness.** `port/src/physics/kcap.hpp` (read its header comment: the
-  record API and the conventions). `port/tools/kcap_check.sh <kernel> [extra
+- **The harness.** `../lfric_core/support/kcap.hpp` (read its header comment: the
+  record API and the conventions). `tools/kcap_check.sh <kernel> [extra
   .cpp files...]` compiles your kernel file with the test driver and runs it on
   every captured call, printing the first differing values (decimal and hex)
   per argument. That is your test; iterate until it prints `0 failed`.
-- **Fortran-exact helpers**: `port/src/physics/fortran.hpp` (integer and real
+- **Fortran-exact helpers**: `../lfric_core/support/fortran.hpp` (integer and real
   powers, SIGN, MAX/MIN, NINT).
 
 ## What to write
 
-1. `port/src/physics/kernels/<kernel>.cpp`: the kernel (`<kernel>_code`, the
+1. `interfaces/<physics_schemes, jules or socrates>_interface/kernel/<kernel>.cpp`: the kernel (`<kernel>_code`, the
    Fortran's argument order, raw pointers, maps 1-based as in Fortran) and its
    runner registered with `LFRIC_KCAP_KERNEL("<kernel>", runner)`. Declare the
-   kernel in `port/src/physics/kernels/<kernel>.hpp`. Namespace
+   kernel in `interfaces/<physics_schemes, jules or socrates>_interface/kernel/<kernel>.hpp`. Namespace
    `lfric::physics`.
 2. Each UM/JULES routine the kernel calls, in its own file named after the
-   Fortran file: `port/src/physics/um/<fortran file stem>.{hpp,cpp}` (JULES:
-   `port/src/physics/jules/...`). Keep the Fortran's structure, loop order and
+   Fortran file: `science/physics_schemes/um/<fortran file stem>.{hpp,cpp}` (JULES:
+   `../jules/jules/...`). Keep the Fortran's structure, loop order and
    variable names, with a one-line comment naming the Fortran routine. If the
    file already exists (another kernel's port), use it; you may add to it but
    do not change what is there without a test showing it was wrong.
 3. Module state: UM routines read module variables (`use cloud_inputs_mod,
    only: ...`). Mirror each Fortran module you need as
-   `port/src/physics/um/modules/<module name>.hpp` (namespace-scope `inline`
+   `science/physics_schemes/um/modules/<module name>.hpp` (namespace-scope `inline`
    variables with the Fortran's default values, plus parameters as `constexpr`).
    Values that LFRic sets from the namelist are set in
    `interfaces/physics_schemes_interface/source/support/um_physics_init_mod.f90`
@@ -72,7 +73,7 @@ the Fortran reference run. A close answer is a failure.
 4. Your runner may only read the record and `ctx.config`; it must not use
    anything else captured (no peeking at outputs).
 
-Build check: `port/tools/kcap_check.sh <kernel> port/src/physics/um/<your files>.cpp ...`
+Build check: `tools/kcap_check.sh <kernel> science/physics_schemes/um/<your files>.cpp ...`
 (list every .cpp you need besides the kernel file; kcap.cpp and the namelist
 reader are included automatically).
 
@@ -111,5 +112,5 @@ extended, anything left unported (with the option that would need it), any
 Fortran oddity you found (uninitialised reads, dead code, suspicious logic),
 and, if failing, the exact remaining differences and your best diagnosis.
 
-Do not commit, do not touch `port/CMakeLists.txt` or files outside
-`port/src/physics/` (and `port/build/`), and do not edit other kernels' files.
+Do not commit, do not touch `CMakeLists.txt` or files outside
+`interfaces/`, `science/physics_schemes/` and `../jules/jules/` (and `build/`), and do not edit other kernels' files.
