@@ -2,8 +2,8 @@
 // is interleaved between the threads of a warp (dev_column.hpp), CUDA builds only. An opt-in for the generated copy of bl_exp and
 // bl_imp: tools/gen_bl_device.py --interleaved, or -DLFRIC_BDEV_INTERLEAVED.
 //
-// Element i of an array of several elements lies `stride` elements after element i - 1, and the 32 threads of a warp have theirs
-// side by side, so a warp in step reads one 256-byte row where farray_dev.hpp's contiguous slices touch 32 separate cache lines.
+// Element i of an array of several elements lies one row (stride_of<T> elements) after element i - 1, and the 32 threads of a warp
+// have theirs side by side, so a warp in step reads one 256-byte row where farray_dev.hpp's contiguous slices touch 32 separate cache lines.
 // An array of one element (all those over the points: a thread has one column) is kept in the object, so in the thread's
 // registers or stack, without the arena's bookkeeping.
 //
@@ -11,6 +11,10 @@
 // reads one element (the qsat routines with one point), but not be indexed as a contiguous array: the generator
 // stops when the boundary layer's code does anything else with one. That is also why the code of the other
 // kernels (bm_ctl, ls_cld, the JULES albedos), which index raw pointers, keeps farray_dev.hpp.
+//
+// An element narrower than 8 bytes still has a word of its own. Packed rows (32 ints in 128 bytes) would be right only while every
+// thread of the warp has its arena counter at the same place: a thread's int would lie in another thread's word, and once
+// their counters differ (a branch that allocates in some columns only) that word can belong to a live array of the other thread.
 //
 // Memory: arrays are locals and go back in reverse order; one that is not on top of the arena when it is destroyed (an array
 // assigned from a temporary) stays until the column ends, which costs space but never frees memory in use. An arena that runs
@@ -32,18 +36,18 @@
 namespace lfric::physics::bdev {
 inline namespace col {  // (its own names: another translation unit has farray_dev.hpp's types)
 
-constexpr std::size_t stride = devarena::column_lanes;
+// Elements of T from one element of an array to the next: a row of 32 words.
+template <class T>
+constexpr std::size_t stride_of = devarena::column_lanes * (8 / sizeof(T));
 
 namespace detail {
-// n elements in whole 8-byte words; `start` and `words` say which part of the arena they are.
+// n elements, a word each; `start` and `words` say which part of the arena they are.
 template <class T>
 KOKKOS_INLINE_FUNCTION T* col_take(const std::size_t n, std::uint64_t& start, std::uint64_t& words) {
   static_assert(8 % sizeof(T) == 0, "farray_dev_col: an element must divide a word");
-  words = (n * sizeof(T) + 7) / 8;
+  words = n;
 #ifdef __CUDA_ARCH__
-  const std::uint64_t* o = devarena::detail::col_alloc(words, start);
-  const std::size_t lane = (std::size_t(blockIdx.x) * blockDim.x + threadIdx.x) % stride;
-  return reinterpret_cast<T*>(const_cast<std::uint64_t*>(o - lane)) + lane;
+  return reinterpret_cast<T*>(devarena::detail::col_alloc(words, start));
 #else
   start = 0;
   Kokkos::abort("farray_dev_col: device code only");
@@ -83,14 +87,14 @@ class dvec {
       one_ = v;
     } else if (n > 1) {
       p_ = detail::col_take<T>(n, start_, words_);
-      for (std::size_t i = 0; i < n; ++i) p_[i * stride] = v;
+      for (std::size_t i = 0; i < n; ++i) p_[i * stride_of<T>] = v;
     }
   }
-  // The address of element 0; element i is at data() + i * stride.
+  // The address of element 0; element i is at data() + i * stride_of<T>.
   KOKKOS_INLINE_FUNCTION T* data() { return n_ == 1 ? &one_ : p_; }
   KOKKOS_INLINE_FUNCTION const T* data() const { return n_ == 1 ? &one_ : p_; }
-  KOKKOS_INLINE_FUNCTION T& operator[](std::size_t i) { return data()[i * stride]; }
-  KOKKOS_INLINE_FUNCTION const T& operator[](std::size_t i) const { return data()[i * stride]; }
+  KOKKOS_INLINE_FUNCTION T& operator[](std::size_t i) { return data()[i * stride_of<T>]; }
+  KOKKOS_INLINE_FUNCTION const T& operator[](std::size_t i) const { return data()[i * stride_of<T>]; }
   KOKKOS_INLINE_FUNCTION std::size_t size() const { return n_; }
   KOKKOS_INLINE_FUNCTION bool empty() const { return n_ == 0; }
 
@@ -129,7 +133,7 @@ struct V1 {
   T* p = nullptr;
   int lo = 1;
   int n = 0;
-  KOKKOS_INLINE_FUNCTION T& operator()(int i) const { return p[std::size_t(i - lo) * stride]; }
+  KOKKOS_INLINE_FUNCTION T& operator()(int i) const { return p[std::size_t(i - lo) * stride_of<T>]; }
   KOKKOS_INLINE_FUNCTION int lb(int = 1) const { return lo; }
   KOKKOS_INLINE_FUNCTION int ub(int = 1) const { return lo + n - 1; }
   KOKKOS_INLINE_FUNCTION int size(int = 0) const { return n; }
@@ -141,7 +145,7 @@ struct V2 {
   T* p = nullptr;
   int lo1 = 1, n1 = 1, lo2 = 1;
   int n2 = 0;
-  KOKKOS_INLINE_FUNCTION T& operator()(int i, int k) const { return p[std::size_t((i - lo1) + std::size_t(k - lo2) * n1) * stride]; }
+  KOKKOS_INLINE_FUNCTION T& operator()(int i, int k) const { return p[std::size_t((i - lo1) + std::size_t(k - lo2) * n1) * stride_of<T>]; }
   KOKKOS_INLINE_FUNCTION int lb(int d = 1) const { return d == 1 ? lo1 : lo2; }
   KOKKOS_INLINE_FUNCTION int ub(int d = 1) const { return d == 1 ? lo1 + n1 - 1 : lo2 + n2 - 1; }
   KOKKOS_INLINE_FUNCTION int size(int d = 0) const { return d == 0 ? n1 * n2 : (d == 1 ? n1 : n2); }
@@ -154,7 +158,7 @@ struct V3 {
   int lo1 = 1, n1 = 1, lo2 = 1, n2 = 1, lo3 = 1;
   int n3 = 0;
   KOKKOS_INLINE_FUNCTION T& operator()(int i, int j, int k) const {
-    return p[std::size_t((i - lo1) + std::size_t(j - lo2) * n1 + std::size_t(k - lo3) * n1 * n2) * stride];
+    return p[std::size_t((i - lo1) + std::size_t(j - lo2) * n1 + std::size_t(k - lo3) * n1 * n2) * stride_of<T>];
   }
   KOKKOS_INLINE_FUNCTION int lb(int d = 1) const { return d == 1 ? lo1 : (d == 2 ? lo2 : lo3); }
   KOKKOS_INLINE_FUNCTION int ub(int d = 1) const {
