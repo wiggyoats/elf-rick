@@ -1550,7 +1550,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   // GLOMAP climatology's particle properties and cloud droplet number) and strat_aerosol_alg
   if (coarse_aerosol_ && coarse_aerosol_->rad()) {
     if (sc.mphys || sc.rad) coarse_slow_aerosol();
-  } else if (nml_.get_string("section_choice", "aerosol", "none") == "um") {
+  } else if (nml_.get_string("section_choice", "aerosol", "none") == "um" && (sc.mphys || sc.rad)) {  // (the Fortran's block: UM microphysics or Socrates)
     const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
     const bool radaer = nml_.get_logical("aerosol", "l_radaer", false);
     const bool strat = nml_.get_logical("aerosol", "sulphuric_strat_climatology", false);
