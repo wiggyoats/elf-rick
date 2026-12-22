@@ -2,24 +2,29 @@
 # but derived types, arrays of any rank, assumed-shape and optional dummies, array sections and internal
 # procedures).  Code that the reference runs never execute is turned into a throw, as in f2c.py.
 #
-#   COVCASES=rad_gas python3 f2c_soc.py <outdir> <routine> [<routine> ...]
+#   COVCASES=glob-gal10-dump,lam-ral4-seuk python3 f2c_soc.py <outdir> <routine> [<routine> ...]
 #
-# COVCASES: comma-separated reference/atm case names whose gcov counts are summed; a line counts as run if
-# any runs it. SOC_ANNOTATE must name a script like reference/kcap/annotate.sh that reads the gcda files of
-# case $COVCASE (the 12-04 one kept private copies of each case's gcda files outside the repo; it is gone,
-# so it has to be recreated before the generator is run again).
-# Writes <outdir>/<fortran file stem>.{cpp,hpp} for every routine reached (callees included); routines named in
-# <outdir>/skip.txt are not translated (hand-written C++ is expected); type definitions are written to
-# <outdir>/<module file stem>.hpp.
+# Lives in lfric_apps only: its output belongs to two repositories, socrates (socrates/, socrates/modules/) and
+# lfric_apps (interfaces/socrates_interface/{.,kernel,modules}), and the Fortran it reads is under lfric_apps/reference.
+# Point <outdir> at a scratch directory and compare: the committed files were edited by hand after they were
+# generated, from the coverage of cases (rad_gas and others) that is no longer kept.
+#
+# COVCASES: comma-separated names of coverage trees (reference/coverage/<case> or scm-<case>, made by
+# reference/scripts) whose gcov counts are summed; a line counts as run if any runs it. SOC_ANNOTATE names the
+# script that prints the annotated source for case $COVCASE (default reference/kcap/annotate_case.sh).
+# Writes <outdir>/<fortran file stem>.{cpp,hpp} for every routine reached (callees included) and new module mirrors
+# to <outdir>/modules; the lw/sw kernels with their kcap runner go to F2C_KERNEL_DIR (default <outdir>/kernel).
+# Routines named in <outdir>/skip.txt, or in the socrates clone's socrates/skip.txt if <outdir> has none, are not
+# translated (hand-written C++ is expected); type definitions are written to <outdir>/<module file stem>.hpp.
 import re, os, sys, subprocess, collections
 from f2c_parse import *
 import f2c
 from f2c import mangle, lit_real, find_routine, module_sym, parsed, find_module, INDEX, Unsupported
 
-ANNOTATE = os.environ.get('SOC_ANNOTATE')
-if not ANNOTATE:
-    sys.exit('f2c_soc.py: set SOC_ANNOTATE to a per-case coverage script (see the header comment)')
-COVCASES = [c for c in os.environ.get('COVCASES', 'rad_gas').split(',') if c]
+ANNOTATE = os.environ.get('SOC_ANNOTATE') or os.path.join(ROOT, 'reference', 'kcap', 'annotate_case.sh')
+COVCASES = [c for c in os.environ.get('COVCASES', '').split(',') if c]
+if not COVCASES:
+    sys.exit('f2c_soc.py: set COVCASES to the coverage case(s) to use (see the header comment)')
 RT = 'socrates/fio.hpp'
 
 SKIP_CALLS = {'dr_hook', 'log_event', 'umprint', 'umprintflush', 'release_file_unit'}
@@ -36,6 +41,8 @@ def coverage(path):
     tot = None
     for c in COVCASES:
         p = subprocess.run([ANNOTATE, stem], capture_output=True, text=True, env=dict(os.environ, COVCASE=c))
+        if 'no coverage tree' in p.stderr:
+            sys.exit('f2c_soc.py: ' + p.stderr.strip())
         if p.returncode != 0 or not p.stdout:
             continue
         cov = {}
@@ -1601,7 +1608,6 @@ def translate(rname):
 
 
 MODNEED = {}
-UMMOD = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'um', 'modules') + '/'
 
 
 # modules whose C++ mirror lives under another name (a full, generated copy, independent of the UM mirror
@@ -1612,14 +1618,16 @@ MODRENAME = {'radiation_config_mod': 'radiation_config_mod_all', 'gas_calc_all_m
 
 def modpath(m):
     if m in MODRENAME:
-        return 'physics/socrates/modules/%s.hpp' % MODRENAME[m]
-    here = os.path.dirname(os.path.abspath(__file__))
-    if not os.path.exists(os.path.join(here, '..', 'socrates', 'modules', m + '.hpp')):
-        if os.path.exists(os.path.join(here, '..', 'jules', 'modules', m + '.hpp')):
-            return 'physics/jules/modules/%s.hpp' % m
-        if os.path.exists(UMMOD + m + '.hpp'):
-            return 'physics/um/modules/%s.hpp' % m
-    return 'physics/socrates/modules/%s.hpp' % m
+        return inc('physics/socrates/modules/%s.hpp' % MODRENAME[m])
+    for d in ('socrates', 'jules', 'um'):
+        if find_header(d + '/modules', m + '.hpp'):
+            return inc('physics/%s/modules/%s.hpp' % (d, m))
+    return inc('physics/socrates/modules/%s.hpp' % m)
+
+
+def soc_inc(stem):
+    """include path of the header of a translated file: socrates/ or interfaces/socrates_interface/"""
+    return inc('physics/socrates/%s.hpp' % stem)
 
 
 def main():
@@ -1633,7 +1641,10 @@ def main():
             if fn.endswith('.f90'):
                 tpaths.add(os.path.join(d, fn))
     load_types(sorted(tpaths))
-    skip = set(open(os.path.join(outdir, 'skip.txt')).read().split()) if os.path.exists(os.path.join(outdir, 'skip.txt')) else set()
+    skipf = os.path.join(outdir, 'skip.txt')
+    if not os.path.exists(skipf):
+        skipf = find_header('socrates', 'skip.txt')
+    skip = set(open(skipf).read().split()) if skipf else set()
     done = {}
     work = list(roots)
     byfile = collections.OrderedDict()
@@ -1685,18 +1696,18 @@ def main():
                     type_incs[os.path.basename(p)[:-4]] = 1
         with open(os.path.join(outdir, stem + '.cpp'), 'w') as f:
             f.write('// %s (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py\n' % stem)
-            f.write('#include "physics/socrates/%s.hpp"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "%s"\n' % (stem, RT))
+            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "%s"\n' % (soc_inc(stem), RT))
             for m in mods:
                 f.write('#include "%s"\n' % modpath(m))
             m0 = items[0][1].R.module
-            if m0 and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'socrates', 'modules', m0 + '.hpp')) and m0 not in mods:
-                f.write('#include "physics/socrates/modules/%s.hpp"\n' % m0)
+            if m0 and find_header('socrates/modules', m0 + '.hpp') and m0 not in mods:
+                f.write('#include "%s"\n' % inc('physics/socrates/modules/%s.hpp' % m0))
             for cs in hdr_incs:
                 if cs != stem:
-                    f.write('#include "physics/socrates/%s.hpp"\n' % cs)
+                    f.write('#include "%s"\n' % soc_inc(cs))
             for ts in type_incs:
                 if ts != stem and ts not in hdr_incs:
-                    f.write('#include "physics/socrates/%s.hpp"\n' % ts)
+                    f.write('#include "%s"\n' % soc_inc(ts))
             f.write('\nnamespace lfric::physics {\n\n')
             own = collections.OrderedDict()
             for n, g, lines in items:
@@ -1707,8 +1718,8 @@ def main():
                 f.write('namespace {\n')
                 for nm, (sy, g) in own.items():
                     modname = items[0][1].R.module
-                    hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'socrates', 'modules', '%s.hpp' % modname)
-                    if modname and os.path.exists(hp) and re.search(r'\b%s\b' % re.escape(nm), open(hp).read()):
+                    hp = modname and find_header('socrates/modules', '%s.hpp' % modname)
+                    if hp and re.search(r'\b%s\b' % re.escape(nm), open(hp).read()):
                         f.write('using %s::%s;\n' % (modname, mangle(nm)))
                         continue
                     try:
@@ -1737,7 +1748,7 @@ def main():
                     if st2 != stem and re.search(r'\b%s\b' % t2, sg):
                         deps[st2] = 1
             for d in deps:
-                f.write('#include "physics/socrates/%s.hpp"\n' % d)
+                f.write('#include "%s"\n' % soc_inc(d))
             # order types so that components come first
             emitted = set()
             stext = []
@@ -1780,14 +1791,11 @@ def main():
         if kcode in done:
             write_kernel(outdir, done[kcode], key)
     os.makedirs(os.path.join(outdir, 'modules'), exist_ok=True)
-    # module headers are only ever created under socrates/modules (never added to the UM ones other kernels use)
+    # module headers are only ever created under <outdir>/modules (never added to the committed ones)
     def ext_header(m):
         if os.path.exists(os.path.join(outdir, 'modules', m + '.hpp')):
             return None
-        for d in (os.path.join(UMMOD, '..', '..', 'jules', 'modules') + '/', UMMOD):
-            if os.path.exists(d + m + '.hpp'):
-                return d + m + '.hpp'
-        return None
+        return find_header('jules/modules', m + '.hpp') or find_header('um/modules', m + '.hpp')
     soc_need = {m: v for m, v in MODNEED.items() if m not in MODRENAME and ext_header(m) is None}
     for m, v in MODNEED.items():
         if m not in soc_need and m not in MODRENAME:
@@ -1795,7 +1803,7 @@ def main():
             miss = sorted(n for n in v if not re.search(r'\b%s\b' % re.escape(n), txt))
             if miss:
                 print('MISSING in %s: %s' % (ext_header(m), ' '.join(miss)))
-    r = f2c.modgen(soc_need, os.path.join(outdir, 'modules'), apply=True)
+    r = f2c.modgen(soc_need, os.path.join(outdir, 'modules'), apply=True, search=False)
     fix_array_params(os.path.join(outdir, 'modules'))
     print('\n'.join(r))
     print('translated', ' '.join(done))
@@ -1853,16 +1861,17 @@ def fix_array_params(moddir):
 
 
 def write_kernel(outdir, g, key):
-    """kernels/<key>.{cpp,hpp}: the translated kernel routine plus its kcap runner"""
+    """<kernel dir>/<key>.{cpp,hpp}: the translated kernel routine plus its kcap runner"""
     R = g.R
-    kdir = os.path.join(outdir, '..', 'kernels')
+    kdir = os.environ.get('F2C_KERNEL_DIR') or os.path.join(outdir, 'kernel')
+    os.makedirs(kdir, exist_ok=True)
     stem = os.path.basename(R.file)[:-4]
     argsf = os.path.join(ROOT, 'reference/atm/scm-rad_gas/kcap/%s.args' % key)
     rec = [l.strip().split('|')[1] for l in open(argsf)]
     if len(rec) != len(R.args):
         print('WARNING: %s: %d recorded args, %d dummies' % (key, len(rec), len(R.args)))
     src = open(os.path.join(outdir, stem + '.cpp')).read()
-    src = src.replace('#include "physics/socrates/%s.hpp"' % stem, '#include "physics/kernels/%s.hpp"\n#include "support/kcap.hpp"\n#include "interfaces/socrates_interface/socrates_setup.hpp"' % key)
+    src = src.replace('#include "%s"' % soc_inc(stem), '#include "interfaces/socrates_interface/kernel/%s.hpp"\n#include "support/kcap.hpp"\n#include "interfaces/socrates_interface/socrates_setup.hpp"' % key)
     calls = []
     for a, rn in zip(R.args, rec):
         sy = g.tab[a]
@@ -1911,7 +1920,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("%s", run);
-''' % (key, ncell, R.name, ',\n      '.join(calls), key, key)
+''' % (key, ncell, R.name, ',\n      '.join(calls), key)
     idx = src.rindex('}  // namespace lfric::physics')
     src = src[:idx] + runner + '\n' + src[idx:]
     src = src.replace('#include <cmath>', '#include <cmath>\n#include <cstdlib>', 1)

@@ -1,12 +1,13 @@
-# Generates a C++ mirror (socrates/modules/<module>.hpp) of a namelist configuration module of lfric_atm
+# Generates a C++ mirror (interfaces/socrates_interface/modules/<module>.hpp of lfric_apps) of a namelist configuration module of lfric_atm
 # (working/configuration/<name>_config_mod.f90): the enumeration constants, the variables with their defaults,
 # and init(NamelistFile), which sets each variable present in the namelist group (enumerations by key).
 #   python3 gen_config.py radiation_config_mod:radiation_config_mod_all radiative_gases_config_mod ...
 # (module:name writes the mirror under another name; used where another kernel has its own partial mirror)
+# F2C_OUT: write to this directory instead. The two mirrors above regenerate byte for byte.
 import re, sys, os
-from f2c_parse import logical_lines, WORK
+from f2c_parse import logical_lines, WORK, ROOT
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'socrates', 'modules')
+OUT = os.environ.get('F2C_OUT') or os.path.join(ROOT, 'interfaces', 'socrates_interface', 'modules')
 
 
 def gen(spec):
