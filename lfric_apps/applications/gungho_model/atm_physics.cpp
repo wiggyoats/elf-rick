@@ -1817,6 +1817,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     if (formdrag != "dist_drag" && formdrag != "none") throw std::runtime_error("atm physics: formdrag other than dist_drag and none is not ported");
     if (formdrag == "dist_drag") w2_from_w3("fd_tau_w2", "fd_taux", "fd_tauy");
     store.call("bl_hoc_exp_du.1", {}, {});
+    write_site("bl_hoc_exp");
   }
 
   // bl_exp_alg
@@ -2197,6 +2198,7 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     Fld& du_s = w2like("du");
     Store::setval(du_s, 0.0);
     store.call("conv_ll");
+    if (outer == m.settings.outer_iterations) write_site("conv_ll");
     setval_X(store["dbcf_conv"], store["dcfl_conv"]);
     export_field(du_s, du, nc);
   }
@@ -2239,12 +2241,10 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
                           "massflux_down", "cape_diluted", "conv_rain", "conv_rain_3d", "conv_snow", "conv_snow_3d", "cca_2d"})
       if (store.has(n)) Store::setval(store[n], 0.0);
     // (initialise_diags_for_conv: cv_base is zeroed because the kernel tests it, cv_top is overwritten)
-    if (!comorph) {
-      Store::setval(fresh("cv_base"), 0.0);
-      convection_diagnostics();
-    }
+    if (!comorph) Store::setval(fresh("cv_base"), 0.0);
+    convection_diagnostics(comorph);
     store.call(comorph ? "conv_comorph" : "conv_gr", {{"outer", outer}});
-    if (!comorph && outer == m.settings.outer_iterations) write_site("conv_gr");
+    if (outer == m.settings.outer_iterations) write_site(comorph ? "conv_comorph" : "conv_gr");
     // set_wind of the convective wind increments (the vertical one zero) into du
     lfric::Field& pdu = pf("du_conv", FsKind::W3);
     lfric::Field& pdv = pf("dv_conv", FsKind::W3);

@@ -57,8 +57,8 @@ void AtmPhysics::optional_diagnostic(const std::string& id, const std::string& n
   store.add(std::move(f));
 }
 
-// initialise_diags_for_conv, but for cv_base and cv_top, which the kernel always makes
-void AtmPhysics::convection_diagnostics() {
+// initialise_diags_for_conv and initialise_diags_for_comorph, but for cv_base and cv_top, which the kernels always make
+void AtmPhysics::convection_diagnostics(const bool comorph) {
   const auto id = [](const std::string& n) { return "convection__" + n; };
   // some are made from others
   const std::map<std::string, bool> needed = {
@@ -71,13 +71,15 @@ void AtmPhysics::convection_diagnostics() {
   const auto make = [&](const char* like, const std::vector<std::string>& names) {
     for (const std::string& n : names) optional_diagnostic(id(n), n, like, needed.count(n) && needed.at(n));
   };
-  make("zh", {"deep_in_col", "shallow_in_col", "mid_in_col", "freeze_level", "deep_prec", "shallow_prec", "mid_prec", "deep_term", "cape_timescale",
-              "lowest_cv_base", "lowest_cv_top", "pres_cv_base", "pres_cv_top", "pres_lowest_cv_base", "pres_lowest_cv_top", "lowest_cca_2d",
-              "deep_cfl_limited", "mid_cfl_limited"});
-  make("theta", {"entrain_up", "entrain_down", "detrain_up", "detrain_down", "dd_dt", "dd_dq", "deep_dt", "deep_dq", "deep_massflux", "shallow_dt",
+  make("zh", {"lowest_cv_base", "lowest_cv_top", "pres_cv_base", "pres_cv_top", "pres_lowest_cv_base", "pres_lowest_cv_top", "lowest_cca_2d"});
+  make("theta", {"entrain_up", "entrain_down", "detrain_up", "detrain_down"});
+  make("u_in_w3", {"massflux_up_half"});
+  if (comorph) return;
+  make("zh", {"deep_in_col", "shallow_in_col", "mid_in_col", "freeze_level", "deep_prec", "shallow_prec", "mid_prec", "deep_term", "cape_timescale", "deep_cfl_limited", "mid_cfl_limited"});
+  make("theta", {"dd_dt", "dd_dq", "deep_dt", "deep_dq", "deep_massflux", "shallow_dt",
                  "shallow_dq", "shallow_massflux", "mid_dt", "mid_dq", "mid_massflux", "deep_tops", "cca_unadjusted", "ccw_unadjusted",
                  "dth_conv_noshal", "dmv_conv_noshal"});
-  make("u_in_w3", {"massflux_up_half", "massflux_up_cmpta"});
+  make("u_in_w3", {"massflux_up_cmpta"});
 }
 
 // The made diagnostics of a site of diagnostic_table.inc: those with an empty field name there
@@ -161,7 +163,21 @@ void AtmPhysics::write_made_fields(const std::string& site) {
     }
   } else if (site == "cloud") {
     cloud_amounts();
-  } else if (site == "conv_gr") {
+  } else if (site == "conv_gr" || site == "conv_comorph") {
+    if (site == "conv_comorph") {
+      // output_diags_for_comorph shares the large-scale rain and snow with the convection
+      const Fld& fraction = store["conv_ppn_frac"];
+      const struct { const char *id, *flux; bool convective; } shares[] = {{"convection__conv_rain", "ls_rain", true},
+                                                                          {"convection__conv_snow", "ls_snow", true},
+                                                                          {"microphysics__ls_rain", "ls_rain", false},
+                                                                          {"microphysics__ls_snow", "ls_snow", false}};
+      for (const auto& [id, flux, convective] : shares) {
+        if (!diagnostic_requested(id)) continue;
+        Fld f = store[flux];
+        for (std::size_t i = 0; i < f.r.size(); ++i) f.r[i] = (convective ? fraction.r[i] : 1.0 - fraction.r[i]) * f.r[i];
+        write_diagnostic(id, f, store);
+      }
+    }
     // icao_heights_kernel
     const double g_over_r = lfric::physics::planet_constants_mod::g / lfric::physics::planet_constants_mod::r;
     const std::pair<const char*, const char*> heights[] = {{"convection__conv_cloud_base_icao_height", "pres_cv_base"},

@@ -54,12 +54,6 @@ def not_with(get):
     out = set()
     if um('aerosol') and get('coarse_rad_aerosol').lower() == '.true.':
         out.add('glomap_prime_mesh')
-    if um('convection') and value('cv_scheme', 'gregory_rowntree') != 'gregory_rowntree':
-        out.add('conv_gr')
-    if um('convection') and value('cv_scheme') == 'comorph':
-        out.add('mphys_rain')
-    if um('boundary_layer') and value('bl_scheme', 'Kprof') == 'HoC':
-        out.add('bl_exp')
     if not any(um(s) for s in ('microphysics', 'convection', 'boundary_layer', 'aerosol', 'cloud')) and value('radiation') != 'socrates':
         out |= {'derived', 'external_forcing'}
     return out

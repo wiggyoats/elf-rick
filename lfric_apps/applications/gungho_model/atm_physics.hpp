@@ -157,7 +157,7 @@ class AtmPhysics {
   // init_diagnostic_field of an optional output of a kernel: the store's field `name`, made like `like` and zero when a file takes the
   // diagnostic at this step (or another one `needs` it), else empty, which the kernel takes as not wanted
   void optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, bool needed = false);
-  void convection_diagnostics();
+  void convection_diagnostics(bool comorph);
   std::pair<lfric::Field, lfric::Field> winds_of_the_surface(const std::string& w2_field);
   // ... for the routines that run every &io diagnostic_frequency steps only
   void write_site_at_frequency(const char* site);
