@@ -8,6 +8,9 @@
 
 namespace gungho_model {
 
+// get_dx_at_w2 on the prime mesh: the one field the shear, the horizontal mixing and pmsl_alg share, with its halo state
+const lfric::Field& get_dx_at_w2(Model& model);
+
 // smagorinsky_shear_kernel: the shear at Wtheta from the wind over the face
 // areas (u_physics), owned cells.
 void smagorinsky_shear(Model& model, const lfric::Field& shear, const lfric::Field& u_physics);

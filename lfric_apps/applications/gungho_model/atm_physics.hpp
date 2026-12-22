@@ -154,6 +154,9 @@ class AtmPhysics {
   void column_totals();
   void cloud_amounts();
   void column_diagnostics();
+  void mean_sea_level_pressure();  // pmsl.cpp
+  // SKEB's copy of dx_at_w2, once a diagnostic has exchanged the model's
+  void stph_dx_exchanged(const lfric::Field& dx_at_w2);
   // init_diagnostic_field of an optional output of a kernel: the store's field `name`, zero and on `like` ("2d", "w3", "wtheta", or a field of the store) when a file takes the
   // diagnostic at this step (or another one `needs` it), else empty, which the kernel takes as not wanted
   void optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, bool needed = false);
