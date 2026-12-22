@@ -6871,3 +6871,30 @@ script that lists them `tools/option_audit.py`.
 To verify: build, then the whole suite on the host (no case may stop with "is not ported" that ran before), and copies of a case with a refused value,
 e.g. `glob-gal10` with `calculate_detj='averaged'` and a Smagorinsky case without boundary layer with `smag_l_calc='use_geo'`, which must stop with the
 option's name. `python3 lfric_apps/tools/gen_bl_device.py --check` and `python3 lfric_apps/tools/bl_device_traps.py`.
+
+## 2026-12-22 - The options the audit left: internal flux, idealised ancillaries, checkpoint dump (branch suite-options-3)
+
+NOT BUILT, NOT TESTED (each changed file syntax-checked only). Based on review-fixes, where the three are refused by name.
+
+- **`surf_temp_forcing='int_flux'`**: `AtmPhysics::surf_temp_forcing_alg` (internal_flux_kernel) before `jules_exp`; the flux uniform or from the file
+  `int_flux_ancil`. The field is checkpointed.
+- **`ancil_option='idealised'`**: `ancil::read_idealised_fields`, the gases whose `*_rad_opt` is 'ancil' from `gas_mmr_ancil`.
+- **`init_option='checkpoint_dump'`**: `starts_from_checkpoint` is true for it and for a restart. A checkpoint dump is a new run otherwise: the random seed
+  and the energy correction start afresh, `zero_w2v_wind` applies, the time-varying ancillaries are populated, `process_inputs_alg` does the sea ice, the sea
+  surface temperature and the snow analysis. With it the ancillary orography and the sources 'surf' (one record, no interpolation).
+- **`amip_ice_thick`** and daily series of the sea surface temperature and sea ice, which the climate tasks use.
+- **Port errors fixed on the way:** the two sea axes were always yearly climatologies; a restart with an IAU added the analysis increments again;
+  `fail_on_non_converged` and `adv_turb_field` were true when left out of the namelist (the Fortran: false); a record in the year before the calendar origin stopped
+  the run; `iau_sst` stopped every checkpoint for a field that exists only with the ocean coupling.
+- **Audit:** `OPTION_AUDIT.md` has a column for what was compared; `tools/option_coverage.py` lists the values of the suite that no reference case has.
+- **Cases** (`make_glob_cases.sh`, stand-in inputs of `make_standin_option_inputs.py`; tests left out until the checksums exist): camembert, camembert-nonuni,
+  gal10-ckptdump, gal10-ckptdump-anc, gal10-dump-ancil-upd-reynolds. Nothing was made or run except the stand-in files, in a scratch directory.
+- **Doubts:** whether the Fortran runs camembert with the ga9 spectra (they lack hydrogen's bands; hd209458b runs with them); the yearly test of the sea axes asks XIOS
+  for the field's axis after the context is closed, a call the port did not make before; the snow analysis' values are ours and may meet limits in JULES;
+  no case has the internal flux in a checkpoint or a restart with an IAU.
+
+To verify, in this order: build; the whole host suite (the changes to the time axes, the solvers' defaults and the IAU touch cases that ran); then in the reference tree
+`bash lfric_apps/reference/scripts/make_glob_cases.sh camembert camembert-nonuni gal10-ckptdump gal10-ckptdump-anc gal10-dump-ancil-upd-reynolds`,
+`bash lfric_apps/reference/scripts/run_atm.sh glob-<case>` for each, configure again, and
+`ctest -R "atm_glob_(camembert|gal10_ckptdump|gal10_dump_ancil_upd_reynolds)"`. The two ckptdump cases need the checkpoint of
+`glob-gal10-dump-ancil-ckpt-w2` (run it first if its restart file is not there).
