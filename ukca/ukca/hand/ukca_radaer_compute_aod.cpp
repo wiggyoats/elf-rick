@@ -91,7 +91,7 @@ void ukca_radaer_compute_aod(int n_profile, int n_layer, int n_ukca_mode, int n_
 
     for (int i_layr = 1; i_layr <= n_layer; ++i_layr)
       for (int i_prof = 1; i_prof <= n_profile; ++i_prof) {
-        // (levels counted from the top, whatever the caller's l_inverted: UPSTREAM_ISSUES N60)
+        // (levels counted from the top, whatever the caller's l_inverted: UPSTREAM_ISSUES N54)
         const lg l_in_stratosphere = i_layr <= trindxrad(i_prof);
         if (!(ukca_modal_mmr(i_prof, i_layr, i_mode) > threshold_mmr && ukca_modal_number(i_prof, i_layr, i_mode) > threshold_nbr &&
               ukca_modal_volume(i_prof, i_layr, i_mode) > threshold_vol))
