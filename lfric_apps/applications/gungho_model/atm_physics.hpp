@@ -152,6 +152,7 @@ class AtmPhysics {
   // ... and the diagnostics that routine makes from other fields (made_diags.cpp)
   void write_made_fields(const std::string& site);
   void column_totals();
+  void cloud_amounts();
   // ... for the routines that run every &io diagnostic_frequency steps only
   void write_site_at_frequency(const char* site);
   void easyaerosol_alg();

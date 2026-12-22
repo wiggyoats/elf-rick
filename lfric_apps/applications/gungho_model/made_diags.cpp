@@ -14,6 +14,7 @@
 #include "components/science/builtins.hpp"
 #include "infrastructure/psy.hpp"
 #include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "interfaces/physics_schemes_interface/kernel/cld_diags.hpp"
 
 namespace gungho_model {
 
@@ -116,6 +117,8 @@ void AtmPhysics::write_made_fields(const std::string& site) {
       }
       write_diagnostic("radiation__sw_direct_orog_incr_rts", f, store);
     }
+  } else if (site == "cloud") {
+    cloud_amounts();
   } else if (site == "derived") {
     column_totals();
     const PhysicsFields& p = *model_.physics;
@@ -127,6 +130,65 @@ void AtmPhysics::write_made_fields(const std::string& site) {
       write_diagnostic("processed__wbig", f, store);
     }
   }
+}
+
+// output_diags_for_cld's cloud amounts, bases and tops, from the large-scale and convective cloud together. (Not its icing indices.)
+void AtmPhysics::cloud_amounts() {
+  using lfric::physics::CldDiags;
+  static const struct { const char* id; double* CldDiags::*out; } diags[] = {
+      {"cloud__cloud_amount_max", &CldDiags::cld_amount_max},
+      {"cloud__cloud_amount_rnd", &CldDiags::cld_amount_rnd},
+      {"cloud__cloud_amount_maxrnd", &CldDiags::cld_amount_maxrnd},
+      {"cloud__ceilometer_cloud_amount_maxrnd", &CldDiags::ceil_cld_amount_maxrnd},
+      {"cloud__cloud_base_0p1_okta", &CldDiags::cld_base_0p1_okta},
+      {"cloud__cloud_base_2p5_okta", &CldDiags::cld_base_2p5_okta},
+      {"cloud__cloud_base_4p5_okta", &CldDiags::cld_base_4p5_okta},
+      {"cloud__cloud_base_7p9_okta", &CldDiags::cld_base_7p9_okta},
+      {"cloud__cloud_top_2p5_okta", &CldDiags::cld_top_2p5_okta},
+      {"cloud__low_cloud_base_altitude", &CldDiags::low_cld_base_altitude},
+      {"cloud__very_low_type_cloud_amount", &CldDiags::very_low_cld_amount},
+      {"cloud__low_type_cloud_amount", &CldDiags::low_cld_amount},
+      {"cloud__medium_type_cloud_amount", &CldDiags::medium_cld_amount},
+      {"cloud__high_type_cloud_amount", &CldDiags::high_cld_amount},
+      {"cloud__very_high_type_cloud_amount", &CldDiags::very_high_cld_amount},
+      {"cloud__cloud_fraction_below_1000feet_asl", &CldDiags::cloud_fraction_below_1000feet_asl}};
+  constexpr std::size_t n = sizeof diags / sizeof diags[0];
+  std::vector<Fld> made(n);
+  bool any = false;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!diagnostic_requested(diags[i].id)) continue;
+    made[i] = store["zh"];
+    any = true;
+  }
+  const bool combined_wanted = diagnostic_requested("cloud__combined_cloud_amount");
+  if (!any && !combined_wanted) return;
+  const Fld &cca = store["cca"], &area = store["area_fraction"];
+  Fld combined = area;
+  for (std::size_t i = 0; i < combined.r.size(); ++i) {
+    const double ls_fraction = (1.0 - cca.r[i]) * area.r[i];
+    combined.r[i] = ls_fraction + cca.r[i];
+  }
+  if (combined_wanted) write_diagnostic("cloud__combined_cloud_amount", combined, store);
+  if (!any) return;
+  Fld mr_ice = store["mr(imr_s)"];
+  if (nml_.get_logical("microphysics", "microphysics_casim", false)) atm::inc_X_plus_Y(mr_ice, store["mr(imr_ci)"]);
+  const Fld &frozen = store["frozen_fraction"], &rho = store["rho_in_wth"];
+  const auto z_wth = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model_.height_wth.data());
+  const auto z_w3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model_.height_w3.data());
+  const lfric::FunctionSpace &wth = model_.height_wth.fs(), &w3 = model_.height_w3.fs();
+  const bool filter = nml_.get_logical("cloud", "filter_optical_depth", false);
+  const double thresh = filter ? nml_.get_real("cloud", "opt_depth_thresh") : 0.0;
+  for (int c = 0; c < store.nowned; ++c) {
+    const int w = wth.dofmap_host(c, 0), h = w3.dofmap_host(c, 0);
+    CldDiags out;
+    for (std::size_t i = 0; i < n; ++i)
+      if (!made[i].r.empty()) out.*(diags[i].out) = &made[i].r[base(made[i], c)];
+    const std::size_t above = static_cast<std::size_t>(h) + static_cast<std::size_t>(store.nlayers);
+    lfric::physics::cld_diags_code(store.nlayers, &combined.r[w], out, &mr_ice.r[w], &frozen.r[w], &z_wth(w), &rho.r[w], &z_w3(h),
+                                   above < z_w3.extent(0) ? z_w3(above) : 0.0, thresh, filter);
+  }
+  for (std::size_t i = 0; i < n; ++i)
+    if (!made[i].r.empty()) write_diagnostic(diags[i].id, made[i], store);
 }
 
 // column_total_diagnostics_alg, but for the energies: the column integrals of the dry density and of each species' density, their sum, and the
