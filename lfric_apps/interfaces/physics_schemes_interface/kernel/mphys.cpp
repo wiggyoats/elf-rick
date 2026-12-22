@@ -8,12 +8,17 @@
 // precipitation fraction, the prognostic murk (scavenged by the precipitation), no diagnostic output fields.
 #include "interfaces/physics_schemes_interface/kernel/mphys.hpp"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "support/column_chunks.hpp"
+#include "support/device_physics.hpp"
 #include "support/fortran.hpp"
 #include "support/kcap.hpp"
 #include "science/physics_schemes/um/ls_ppn.hpp"
@@ -34,6 +39,11 @@
 #include "jules/host/stochastic_physics_run_mod.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
 #include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "support/dev_column.hpp"
+#include "support/device_run.hpp"
+#include "science/physics_schemes/um/mphys_device_gen.hpp"
+#endif
 
 namespace lfric::physics {
 
@@ -324,6 +334,149 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   }
 }
 
+
+#ifdef KOKKOS_ENABLE_CUDA
+namespace mphys_dev {
+
+// One thread per column: the device copy of mphys_code (science/physics_schemes/um/mphys_device_gen.hpp, generated from the
+// host code) with seg_len = 1 and the maps offset to the column, the same call the host makes for a chunk of one column.
+struct MphysDevice {
+  int32_t nlayers, ndf_wth, undf_wth, ndf_w3, undf_w3, ndf_orog, undf_orog, ndf_farr, undf_farr, first;
+  const double *mv, *ml, *ms, *mr, *mg, *cf, *cfl, *cff, *u, *v, *theta, *exner, *wetrho, *dryrho, *hw3, *hwth, *cdnc;
+  double* murk;
+  const double* sd_orog;
+  double *dmv, *dml, *dms, *dmr, *dmg, *ls_rain, *ls_snow, *ls_graup, *lsca, *precfrac, *ls_rain3d, *ls_snow3d,
+      *dtheta, *dcfl, *dcff, *dbcf;
+  const double *f_arr, *tnuc;
+  double* conv_ppn_frac;
+  const int32_t *map_wth, *map_w3, *map_orog, *map_farr;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {
+    const int32_t col = first + c;
+    mdev::mphys_code(nlayers, 1, mv, ml, ms, mr, mg, cf, cfl, cff, u, v, theta, exner, wetrho, dryrho, hw3, hwth, cdnc,
+                     murk, sd_orog, dmv, dml, dms, dmr, dmg, ls_rain, ls_snow, ls_graup, lsca, precfrac, ls_rain3d,
+                     ls_snow3d, /*autoconv*/ nullptr, /*accretion*/ nullptr, /*rim_cry*/ nullptr, /*rim_agg*/ nullptr,
+                     dtheta, dcfl, dcff, dbcf, f_arr, tnuc, nullptr,
+                     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, conv_ppn_frac, ndf_wth, undf_wth,
+                     map_wth + std::size_t(col) * ndf_wth, ndf_w3, undf_w3, map_w3 + std::size_t(col) * ndf_w3, ndf_orog,
+                     undf_orog, map_orog + std::size_t(col) * ndf_orog, ndf_farr, undf_farr,
+                     map_farr + std::size_t(col) * ndf_farr);
+  }
+};
+
+}  // namespace mphys_dev
+
+namespace {
+
+// Runs the columns on the device; false when this call needs the host code: diagnostic output fields, process-rate
+// diagnostics, random parameters, or an option the host code refuses (mdev_host::device_options_ok, generated with the device copy
+// from the refusals' conditions: tools/gen_mphys_device.py stops when a refusal has none).
+bool run_device(kcap::Record& r, const bool constants_due) {
+  using devrun::DeviceTiming;
+  using mphys_dev::MphysDevice;
+  using namespace mphys_diags_mod;
+  if (!mdev_host::device_options_ok()) return false;
+  if (murk_inputs_mod::l_murk_advect && r.get("murk_data").count() <= 1) return false;
+  if (constants_due || l_praut_diag || l_pracw_diag || l_piacw_diag || l_psacw_diag) return false;
+  for (const char* d : {"superc_liq_data", "superc_rain_data", "sfwater_data", "sfrain_data", "sfsnow_data",
+                        "refl_tot_data", "refl_1km_data"})
+    if (r.get(d).count() > 1) return false;
+  const int32_t seg_len = r.i4s("ncell_2d_no_halos");
+  if (seg_len < 1) return true;
+  // LFRIC_MPHYS_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_MPHYS_STAGE=0: the managed fields in place
+  static DeviceTiming timing("mphys", "LFRIC_MPHYS_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_MPHYS_STAGE", '0');
+  timing.start(seg_len);
+
+  MphysDevice f;
+  f.nlayers = r.i4s("nlayers_mr_n");
+  f.ndf_wth = r.i4s("ndf_wtheta");
+  f.undf_wth = r.i4s("undf_wtheta");
+  f.ndf_w3 = r.i4s("ndf_w3");
+  f.undf_w3 = r.i4s("undf_w3");
+  f.ndf_orog = r.i4s("ndf_ads1_sd_orog");
+  f.undf_orog = r.i4s("undf_ads1_sd_orog");
+  f.ndf_farr = r.i4s("ndf_ads2_f_arr");
+  f.undf_farr = r.i4s("undf_ads2_f_arr");
+  // (the process rates autoconv, accretion, rim_cry and rim_agg are written only with their diagnostics, which run on the host)
+  devrun::DeviceArrays arrays(r, staged);
+  arrays.in("mr_n_data", f.mv);
+  arrays.in("mr_n_1_data", f.ml);
+  arrays.in("mr_n_2_data", f.ms);
+  arrays.in("mr_n_3_data", f.mr);
+  arrays.in("mr_n_4_data", f.mg);
+  arrays.in("bcf_in_data", f.cf);
+  arrays.in("cfl_in_data", f.cfl);
+  arrays.in("cff_in_data", f.cff);
+  arrays.in("u_in_w3_data", f.u);
+  arrays.in("v_in_w3_data", f.v);
+  arrays.in("theta_data", f.theta);
+  arrays.in("exner_in_wth_data", f.exner);
+  arrays.in("wetrho_in_w3_data", f.wetrho);
+  arrays.in("dry_rho_in_w3_data", f.dryrho);
+  arrays.in("height_w3_data", f.hw3);
+  arrays.in("height_wth_data", f.hwth);
+  arrays.in("cloud_drop_no_conc_data", f.cdnc);
+  arrays.in("sd_orog_data", f.sd_orog);
+  arrays.in("f_arr_data", f.f_arr);
+  arrays.in("tnuc_data", f.tnuc);
+  arrays.in("map_wtheta", f.map_wth);
+  arrays.in("map_w3", f.map_w3);
+  arrays.in("map_ads1_sd_orog", f.map_orog);
+  arrays.in("map_ads2_f_arr", f.map_farr);
+  arrays.inout("dmr_mphys_data", f.dmv);
+  arrays.inout("dmr_mphys_1_data", f.dml);
+  arrays.inout("dmr_mphys_2_data", f.dms);
+  arrays.inout("dmr_mphys_3_data", f.dmr);
+  arrays.inout("dmr_mphys_4_data", f.dmg);
+  arrays.inout("ls_rain_data", f.ls_rain);
+  arrays.inout("ls_snow_data", f.ls_snow);
+  arrays.inout("ls_graup_data", f.ls_graup);
+  arrays.inout("lsca_2d_data", f.lsca);
+  arrays.inout("precfrac_data", f.precfrac);
+  arrays.inout("ls_rain_3d_data", f.ls_rain3d);
+  arrays.inout("ls_snow_3d_data", f.ls_snow3d);
+  arrays.inout("dtheta_mphys_data", f.dtheta);
+  arrays.inout("dcfl_mphys_data", f.dcfl);
+  arrays.inout("dcff_mphys_data", f.dcff);
+  arrays.inout("dbcf_mphys_data", f.dbcf);
+  // murk and conv_ppn_frac are the empty field (one element) unless used
+  f.murk = nullptr;
+  f.conv_ppn_frac = nullptr;
+  if (r.get("murk_data").count() > 1) arrays.inout("murk_data", f.murk);
+  if (r.get("conv_ppn_frac_data").count() > 1) arrays.inout("conv_ppn_frac_data", f.conv_ppn_frac);
+  arrays.upload();
+  timing.mark(DeviceTiming::upload, true);
+
+  mdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), jules_hydrology_l_var_rainfrac);
+  // The columns run in chunks (whole warps) so that the interleaved arena stays a modest buffer.
+  const std::size_t words = mdev::column_words(f.nlayers);
+  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
+  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
+  static devarena::DeviceBuffer arena_buffer;
+  void* arena = arena_buffer.get(devarena::interleaved_bytes(std::min(chunk, int(seg_len)), words));
+  const bool want_peak = std::getenv("LFRIC_MDEV_PEAK") != nullptr;  // (it waits for each chunk)
+  std::size_t peak = 0;
+  for (int first = 0; first < seg_len; first += chunk) {
+    f.first = first;
+    const int columns = std::min(chunk, seg_len - first);
+    devarena::column_launch_interleaved(f, columns, arena, words);
+    if (want_peak) peak = std::max(peak, devarena::interleaved_peak(arena, columns, words));
+  }
+  timing.mark(DeviceTiming::launch, false);
+  timing.mark(DeviceTiming::kernel, true);
+  if (want_peak)  // the highest arena use of any column (to check column_words)
+    std::fprintf(stderr, "mphys device: arena peak %zu of %zu words, %d columns\n", peak, words, int(seg_len));
+
+  arrays.copy_back();
+  devphys::wait();
+  timing.mark(DeviceTiming::copy_back, false);
+  timing.stop();
+  return true;
+}
+
+}  // namespace
+#endif  // KOKKOS_ENABLE_CUDA
+
 namespace {
 
 // Larger chunks than the default: the precipitation routines allocate their work arrays per level on every call,
@@ -367,6 +520,14 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     lspcon();
     lsprec_mod::lsprec_set_reals();
   }
+#ifdef KOKKOS_ENABLE_CUDA
+  // Opt-in (LFRIC_MPHYS_DEVICE=1): the first version was 13 times slower than the host at 8 threads on a C12 grid (864 columns, one
+  // per thread; JOURNAL 2026-12-21). The storage and the transfers have been rewritten since (JOURNAL 2026-12-22) and not been
+  // built, tested or timed, so the host stays the default.
+  static const bool want_device = [] { const char* e = std::getenv("LFRIC_MPHYS_DEVICE"); return e && e[0] == '1'; }();
+  if (want_device && devphys::enabled() && run_device(r, mp_const_due())) return;
+  if (std::getenv("LFRIC_MDEV_PEAK")) std::fprintf(stderr, "mphys device: host fallback (enabled=%d)\n", int(devphys::enabled()));
+#endif
   // The columns are independent, so the chunks of columns run in parallel (support/column_chunks.hpp); the
   // Fortran threads the column loops and the ls_ppnc segments inside instead. (With random parameters ls_ppn
   // would set the constants on every call: then there is one chunk.)
@@ -393,5 +554,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("mphys", run);
+LFRIC_KCAP_DEVICE_KERNEL("mphys");
 
 }  // namespace lfric::physics

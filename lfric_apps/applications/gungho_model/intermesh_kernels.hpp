@@ -47,11 +47,15 @@ struct restrict_scalar_weighted_kernel {
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), GH_FINE),     // fine_field
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), GH_FINE));    // weights
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::CellMap& cell_map, const psy::out<>& coarse,
                                const psy::in_fine<>& fine, const psy::in_fine<>& weights) const {
     const r_def denom = 1.0 / static_cast<r_def>(cell_map.ncpc_x() * cell_map.ncpc_y());
     const int top_df = col.nlayers - 2 + fine.ndf();
-    r_def coarse_value[lfric::kernels::max_restrict_layers];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, coarse_value, column_levels);
     for (int k = 0; k <= top_df; ++k) coarse_value[k] = 0.0;
     for (int y = 0; y < cell_map.ncpc_y(); ++y)
       for (int x = 0; x < cell_map.ncpc_x(); ++x) {

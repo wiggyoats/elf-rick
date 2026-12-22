@@ -33,6 +33,11 @@
 #include "support/kcap.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
 
+#ifdef KOKKOS_ENABLE_CUDA
+#include "support/device_run.hpp"
+#include "interfaces/jules_interface/kernel/jules_extra_device_gen.hpp"
+#endif
+
 // Every argument except the tile fractions and their dofmap is untouched when there is no land.
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
@@ -482,6 +487,42 @@ double* opt(kcap::Record& r, const char* name) {
   return a.count() <= 1 ? nullptr : a.r8();
 }
 
+#ifdef KOKKOS_ENABLE_CUDA
+// 8-byte words per column of the interleaved arena: the arrays over the tiles, plant types, soil and snow layers, counted generously
+// (LFRIC_MDEV_PEAK prints the use; an arena that runs out stops the kernel).
+std::size_t jules_extra_words() {
+  const std::size_t tiles = jules_surface_types_mod::ntype + 4, pft = jules_surface_types_mod::npft, soil = jules_soil_mod::sm_levels + 1,
+                    snow = jules_snow_mod::nsmax + 1;
+  return 48 * tiles + 8 * pft + 96 * soil + 8 * tiles * snow + 32 * snow + 512;
+}
+
+// Runs the columns on the device; false when this call needs the host code: an option the host code refuses
+// (extradev_host::device_options_ok, generated with the device copy: tools/gen_surface_extra_device.py stops when a refusal has no
+// condition there). Whether the domain has land and soil points is counted here for the whole domain, as the host code does.
+bool run_device(kcap::Record& r) {
+  using devrun::DeviceTiming;
+  const int ncells = r.i4s("ncell_2d_no_halos");
+  const extradev_host::DomainPoints points =
+      extradev_host::domain_points(ncells, r.r8("tile_fraction_data"), r.r8("soil_moist_sat_data"), r.i4("map_ads2_tile_fraction"),
+                                   r.i4s("ndf_ads2_tile_fraction"), r.i4("map_ads1_ls_rain"), r.i4s("ndf_ads1_ls_rain"));
+  if (points.land == 0) return true;  // (as jules_extra_code: no output changes)
+  if (!extradev_host::device_options_ok() || !extradev_host::tables_fit()) return false;
+  // LFRIC_SURFACE_EXTRA_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_SURFACE_EXTRA_STAGE=0: the managed fields in place
+  static DeviceTiming timing("jules_extra", "LFRIC_SURFACE_EXTRA_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_SURFACE_EXTRA_STAGE", '0');
+  timing.start(ncells);
+  extradev::JulesExtraDevice f;
+  devrun::DeviceArrays arrays(r, staged);
+  extradev::bind_arguments(r, arrays, f);
+  f.soil_pts_domain = points.soil ? 1 : 0;
+  arrays.upload();
+  timing.mark(DeviceTiming::upload, true);
+  extradev::upload(Kokkos::DefaultExecutionSpace().cuda_stream());
+  devrun::launch_columns("jules_extra", f, arrays, timing, ncells, jules_extra_words());
+  return true;
+}
+#endif  // KOKKOS_ENABLE_CUDA
+
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   planet_constants_mod::init(nml);
@@ -501,6 +542,13 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   pftparm::init_infil(nml);
   nvegparm::init_infil(nml);
   jules_urban_mod::init(nml);
+#ifdef KOKKOS_ENABLE_CUDA
+  // Opt-in (LFRIC_SURFACE_EXTRA_DEVICE=1): not built, tested or timed yet (JOURNAL 2026-12-22), so the host is the default.
+  static const bool want_device = devrun::environment_is("LFRIC_SURFACE_EXTRA_DEVICE", '1');
+  if (want_device && devphys::enabled() && run_device(r)) return;
+  if (want_device && std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "jules_extra device: host fallback (enabled=%d)\n", int(devphys::enabled()));
+#endif
   jules_extra_code(
       r.i4s("nlayers_ls_rain"),
       r.i4s("ncell_2d_no_halos"),

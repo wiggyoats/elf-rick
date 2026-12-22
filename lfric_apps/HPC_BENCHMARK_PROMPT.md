@@ -15,7 +15,8 @@ answers don't match is worthless.
 The port lives in the public GitHub repo `wiggyoats/elf-rick`
 (https://github.com/wiggyoats/elf-rick; it was called `lfric-kokkos` before). Clone it,
 or use the copy at `<PATH>` if this system cannot reach GitHub. Before writing anything,
-read these files in the repo:
+read these files in the repo's `lfric_apps/` folder (the paths below are relative to it; the other
+folders, `lfric_core`, `jules`, `socrates`, `ukca` and `casim`, hold the code it is built with):
 
 - `README.md`: what is ported, what isn't, and how to run. Its "What is not
   established" section is authoritative. Don't benchmark anything it says is unported.
@@ -23,7 +24,7 @@ read these files in the repo:
 - `TESTING.md`: how results are checked, and which tests depend on the machine.
 - `JOURNAL.md`: the running log. Read the newest entries, and skim the findings
   about LFRic itself.
-- `port/CMakeLists.txt`, `port/CMakePresets.json`: the build and its options.
+- `CMakeLists.txt`, `CMakePresets.json`: the build and its options.
 - `reference/scripts/compare_run.sh`, `compare.py`: how a run is checked against
   the Fortran.
 

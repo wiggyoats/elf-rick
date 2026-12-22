@@ -792,9 +792,22 @@ foreach(case IN LISTS LFRIC_KCAP_CASES)
   endforeach()
 endforeach()
 
+# The surface and gravity-wave kernels with a device version, on captures with real coasts (land beside sea, so columns that take
+# different paths), the half-land globe, open sea, snow, desert, sea ice and urban tiles. In a CUDA build they run on the device with
+# LFRIC_SURFACE_DEVICE=1, LFRIC_SURFACE_IMP_DEVICE=1, LFRIC_SURFACE_EXTRA_DEVICE=1, LFRIC_OROGRAPHIC_DEVICE=1, LFRIC_SPECTRAL_DEVICE=1.
+set(lfric_kcap_surface "")
+foreach(case glob-gal10-dump-ancil-murk glob-gal10 glob-aqua scm-gal10_snow scm-gal10_sahara scm-gal10_seaice scm-ral4_moruses scm-ral4_urban2t)
+  foreach(k jules_exp jules_imp jules_extra)
+    list(APPEND lfric_kcap_surface "${k}|${case}")
+  endforeach()
+endforeach()
+foreach(case glob-gal10-dump-ancil-murk glob-gal10)
+  list(APPEND lfric_kcap_surface "orographic_drag|${case}" "spectral_gwd|${case}")
+endforeach()
+
 # Explicit regressions for kernels on cases not in LFRIC_KCAP_CASES (so the
 # newly-ported kernels are locked in and can't silently regress).
-foreach(kc "conv_ll|scm-llcs"
+foreach(kc ${lfric_kcap_surface} "conv_ll|scm-llcs"
            "process_urban|scm-ral4_moruses" "process_urban|scm-ral4_urban2t"
            "casim_ice_act|scm-ral4_moruses" "casim_ice_act|scm-ral4_urban2t"
            "casim_activate|scm-ral4_moruses" "casim_activate|scm-ral4_urban2t"
@@ -806,7 +819,17 @@ foreach(kc "conv_ll|scm-llcs"
            "skeb_conv_disp|glob-gal10-stph" "skeb_vort_div|glob-gal10-stph" "skeb_biharm_diss|glob-gal10-stph"
            "enforce_crit|glob-gal10-stph" "skeb_durot|glob-gal10-stph" "skeb_dudiv|glob-gal10-stph"
            "skeb_levels_cap|glob-gal10-stph"
-           "tracer_mix|glob-gal10-dump-ancil-murk" "mphys|glob-gal10-dump-ancil-murk")
+           "tracer_mix|glob-gal10-dump-ancil-murk" "mphys|glob-gal10-dump-ancil-murk"
+           # the boundary-layer and surface kernels with a device version: whole globes (cells that share faces), sea ice,
+           # snow, the bimodal cloud scheme and the urban tiles (sw_rad_tile's host path)
+           "bl_exp|glob-gal10" "bl_exp_du|glob-gal10" "bl_imp|glob-gal10" "bl_imp_du|glob-gal10" "bl_imp2|glob-gal10"
+           "bl_exp_du|glob-aqua" "bl_imp_du|glob-aqua" "bl_imp2|scm-ral4_constrain" "bl_imp2|scm-gal10_seaice"
+           "sw_rad_tile|glob-gal10" "sw_rad_tile|glob-aqua" "sw_rad_tile|scm-gal10_toga" "sw_rad_tile|scm-gal10_seaice"
+           "sw_rad_tile|scm-gal10_snow" "sw_rad_tile|scm-ral4_constrain" "sw_rad_tile|scm-ral4_urban2t"
+           "sw_rad_tile|scm-ral4_moruses"
+           # captures still to be made: reference/scripts/capture_bl_surface.sh (the Smith scheme, l_albedo_obs)
+           "bl_imp2|lam-3dte-seuk" "bl_imp_du|lam-3dte-seuk" "bl_exp_du|lam-3dte-seuk"
+           "sw_rad_tile|glob-gal10-dump-ancil-clim")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)
@@ -822,5 +845,71 @@ foreach(kc "conv_ll|scm-llcs"
     WORKING_DIRECTORY ${dir})
 endforeach()
 
+# The device kernels' arena (support/dev_column.hpp) on emulated lanes that allocate differently: no lane may see another's writes.
+# Host builds only (it stands in for the CUDA names); no input data, seconds.
+if(NOT Kokkos_ENABLE_CUDA)
+  find_package(Threads REQUIRED)
+  add_executable(dev_column_lanes dev_column_lanes.cpp)
+  target_link_libraries(dev_column_lanes PRIVATE lfric Threads::Threads)
+  add_test(NAME dev_column_lanes COMMAND dev_column_lanes)
+endif()
+
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
+
+# Kernels with column arrays declare the scratch they take (lfric_core infrastructure/column_scratch.hpp), in every build.
+add_test(NAME lint_column_scratch COMMAND ${PROJECT_SOURCE_DIR}/tools/check_column_scratch.py ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
+
+# The opt-in device path of the radiation (socrates/rad_device.hpp) against the same captures: kcap_<lw|sw>_<case>_rad_device.
+# Without CUDA its kernels run on the host's threads, so these tests need no GPU; in a CUDA build they run on the GPU, and
+# ..._rad_device_host runs the same kernels on the host there. LFRIC_RAD_DEVICE_REQUIRE: a fall-back to the host code fails.
+# ..._rad_device_hostsum leaves the sums over the k-terms to the host's augment_radiance (LFRIC_RAD_DEVICE_SUMS=host), and
+# ..._rad_device_hostgas the interpolation of the gases' k-tables to radiance_calc (LFRIC_RAD_DEVICE_GAS=host).
+# ..._rad_host is the host code on the cases that the lists above leave out, to compare with.
+# gal10 and aqua: McICA; ral4: clear and cloudy regions (mix_column), and the lw_inc and sw_inc kernels.
+foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10 scm-ral4_constrain scm-ral4_moruses scm-ral4_urban2t)
+  set(dir "${LFRIC_KCAP_ROOT}/${case}")
+  string(REPLACE "-" "_" short "${case}")
+  foreach(k lw sw lw_inc sw_inc)
+    file(GLOB calls "${dir}/kcap/${k}_[0-9]*_in.bin")
+    if(NOT calls)
+      message(STATUS "No ${k} captures in ${dir}/kcap: no rad_device test")
+      continue()
+    endif()
+    set(run kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k})
+    if(NOT case IN_LIST LFRIC_KCAP_CASES)
+      add_test(NAME kcap_${k}_${short}_rad_host COMMAND ${run} WORKING_DIRECTORY ${dir})
+    endif()
+    add_test(NAME kcap_${k}_${short}_rad_device COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1")
+    add_test(NAME kcap_${k}_${short}_rad_device_hostsum COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device_hostsum PROPERTIES
+      ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1;LFRIC_RAD_DEVICE_SUMS=host")
+    add_test(NAME kcap_${k}_${short}_rad_device_hostgas COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device_hostgas PROPERTIES
+      ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1;LFRIC_RAD_DEVICE_GAS=host")
+    if(Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES)
+      add_test(NAME kcap_${k}_${short}_rad_device_host COMMAND ${run} WORKING_DIRECTORY ${dir})
+      set_tests_properties(kcap_${k}_${short}_rad_device_host PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=host;LFRIC_RAD_DEVICE_REQUIRE=1")
+    endif()
+  endforeach()
+endforeach()
+
+# The kernels of that path one by one, and the path as a whole, against the host routines they replace, on made-up inputs: no
+# reference data, a few seconds. In a CUDA build they run on the host's threads and on the GPU.
+add_executable(rad_device_tests main.cpp test_rad_device.cpp ${LFRIC_PHYSICS_OBJECTS})
+target_link_libraries(rad_device_tests PRIVATE lfric_physics lfric Catch2::Catch2)
+add_test(NAME unit_rad_device COMMAND rad_device_tests)
+add_test(NAME unit_rad_device_hostsum COMMAND rad_device_tests "rad_device: radiance_calc*,rad_device: a segment*")
+set_tests_properties(unit_rad_device_hostsum PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE_SUMS=host")
+add_test(NAME unit_rad_device_hostgas COMMAND rad_device_tests "rad_device: radiance_calc*,rad_device: a segment*")
+set_tests_properties(unit_rad_device_hostgas PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE_GAS=host")
+
+# The generated parts of that path are up to date, and its device code names nothing that would not run on the device.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME lint_rad_device COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/gen_rad_device.py --check)
+  # The kernels and the host routines give the same expressions of their inputs (read from the sources, about a minute).
+  add_test(NAME lint_rad_kernels COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_rad_kernels.py)
+  set_tests_properties(lint_rad_device lint_rad_kernels PROPERTIES ENVIRONMENT "LFRIC_SOCRATES_DIR=${LFRIC_SOCRATES_DIR}")
+endif()

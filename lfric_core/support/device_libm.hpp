@@ -5,11 +5,13 @@
 // (checked in lfric_apps tests/libm). A kernel that uses only these runs on the device; CUDA's own exp, log, pow, sin, cos
 // and acos differ from glibc's in the last bits and are never used.
 //
-// Covered: exp, log, log10, pow, sin, cos, tan, asin, acos, atan, atan2 in double, and exp, log, pow, tan in float. Other libm functions (cbrt, tanh, ...) must not
+// Covered: exp, log, log10, pow, sin, cos, tan, asin, acos, atan, atan2 in double (tanh and erf: device_libm_tanh.hpp,
+// device_libm_erf.hpp), and exp, log, pow, tan in float. Other libm functions (cbrt, tanh, ...) must not
 // be called from device kernels: CUDA's versions would differ from glibc's. Kernels reach maths only through the names in
 // psy (kernel.hpp), which have no cbrt, sinh, cosh, tanh or erf, and the float versions of the unported functions are
 // compile errors here; lfric_apps tools/check_device_libm.sh (ctest lint_device_libm) rejects kernel headers that name libm
 // functions directly (Kokkos::tanh, std::erf, ...).
+// Additions in their own headers: device_libm_tanh.hpp (tanh) and device_libm_sincosf.hpp (sin and acos in float).
 #pragma once
 
 #include <Kokkos_Core.hpp>

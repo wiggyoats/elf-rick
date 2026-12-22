@@ -37,55 +37,6 @@ using namespace lfric;
 
 namespace {
 
-// The aerosol mesh: coarse_rad_aerosol (with aerosol 'um') and the coarse ozone and aerosol ancillaries, with what the port has of
-// their options. The rest is refused, through Physics::unported.
-void read_aerosol_mesh(const NamelistFile& nml, Settings& s) {
-  Settings::AerosolMesh& a = s.aerosol_mesh;
-  const char* mr = "multires_coupling";
-  const std::string glomap = nml.get_string("aerosol", "glomap_mode", "climatology");
-  const bool um = nml.get_string("section_choice", "aerosol", "none") == "um";
-  a.rad = um && nml.get_logical(mr, "coarse_rad_aerosol", false);
-  const bool coarse_ozone = s.ancil.on && nml.get_logical("initialization", "coarse_ozone_ancil", false);
-  const bool coarse_aerosol = s.ancil.on && nml.get_logical("initialization", "coarse_aerosol_ancil", false);
-  a.ancil = coarse_ozone || coarse_aerosol;
-  if (!a.on()) return;
-  const auto refuse = [&](const std::string& what) {
-    if (s.physics.unported.empty()) s.physics.unported = "aerosol mesh: " + what;
-  };
-  if (!nml.get_logical("formulation", "use_multires_coupling", false)) {
-    // (the Fortran then takes the files of coarse_ancil_directory but reads them on the prime mesh)
-    refuse("coarse_rad_aerosol or coarse ancillaries without use_multires_coupling");
-    a.rad = a.ancil = false;
-    return;
-  }
-  a.mesh_name = nml.get_string(mr, "aerosol_mesh_name", "");
-  a.recovery_order = nml.get_string(mr, "recovery_order", "");
-  a.lowest_order = nml.get_logical(mr, "lowest_order_aero_flag", false);
-  const std::string prime = nml.get_string("base_mesh", "prime_mesh_name", "dynamics");
-  if (a.mesh_name.empty() || a.mesh_name == prime) {
-    refuse("aerosol_mesh_name '" + a.mesh_name + "': a coarser mesh than the prime mesh is needed");
-    a.rad = a.ancil = false;
-    return;
-  }
-  if (a.recovery_order != "linear" && a.recovery_order != "constant") refuse("recovery_order='" + a.recovery_order + "'");
-  if (nml.get_string(mr, "reconstruction", "") != "simple") refuse("reconstruction='" + nml.get_string(mr, "reconstruction", "") + "'");
-  if (nml.get_string(mr, "orography_mesh_name", prime) != prime) refuse("an orography mesh other than the prime mesh");
-  if (nml.get_logical(mr, "coarse_aerosol_transport", false)) refuse("coarse_aerosol_transport");
-  if (nml.get_logical("boundaries", "limited_area", false)) refuse("a limited area");
-  if (a.ancil) {
-    a.directory = nml.get_string("files", "coarse_ancil_directory");
-    // (init_ancils gives both time axes the aerosol mesh when either file is coarse, but gungho_setup_io chooses each file's directory alone)
-    const bool reads_aerosol = um && (glomap == "climatology" || glomap == "dust_and_clim");
-    if (!coarse_ozone || (reads_aerosol && !coarse_aerosol)) refuse("one of coarse_ozone_ancil and coarse_aerosol_ancil without the other");
-  }
-  if (a.rad) {
-    if (glomap != "climatology" && glomap != "dust_and_clim") refuse("coarse_rad_aerosol with glomap_mode='" + glomap + "'");
-    if (nml.get_logical("microphysics", "microphysics_casim", false)) refuse("coarse_rad_aerosol with CASIM");
-    if (nml.get_string("convection", "cv_scheme", "gregory_rowntree") == "comorph") refuse("coarse_rad_aerosol with CoMorph");
-    if (!s.physics.sample_physics_scalars) refuse("coarse_rad_aerosol with sample_physics_scalars=.false.");
-  }
-}
-
 // Options the Fortran acts on and nothing in the port reads: a value other than the one the port computes stops the run here
 // instead of being run as that one. (lfric_apps/OPTION_AUDIT.md lists every option; tools/option_audit.py finds them.)
 void refuse_ignored_options(const NamelistFile& nml) {
@@ -135,8 +86,12 @@ void refuse_ignored_options(const NamelistFile& nml) {
     const std::string prime = str("base_mesh", "prime_mesh_name", "dynamics");
     const std::string orog_mesh = str("multires_coupling", "orography_mesh_name", prime.c_str());
     if (orog != "none" && orog_mesh != prime) refuse("orography_mesh_name='" + orog_mesh + "' (not the prime mesh)");
-    if ((orog == "ancil" || orog == "start_dump") && on("multires_coupling", "coarse_nudging") && on("orography", "w0_multigrid_mapping"))
-      refuse("w0_multigrid_mapping of the ancillary orography to the nudging mesh");
+    // (a multigrid chain: ancil::map_surface_altitude_to_chain refuses it)
+    const bool nudging_mesh = on("multires_coupling", "coarse_nudging");
+    const bool aerosol_mesh = on("multires_coupling", "coarse_rad_aerosol") || on("initialization", "coarse_ozone_ancil") ||
+                              on("initialization", "coarse_aerosol_ancil");
+    if ((orog == "ancil" || orog == "start_dump") && (nudging_mesh || aerosol_mesh) && on("orography", "w0_multigrid_mapping"))
+      refuse("w0_multigrid_mapping of the ancillary orography to the nudging or the aerosol mesh");
   }
 
   if (!use_physics) return;
@@ -152,6 +107,55 @@ void refuse_ignored_options(const NamelistFile& nml) {
     refuse("llcs_first_outer");
   // surf_hyd (point rather than grid-box precipitation: ported, but the option is not read into jules_surface_mod)
   if (on("jules_surface", "l_point_data") && str("section_choice", "surface", "none") == "jules") refuse("l_point_data");
+}
+
+// The aerosol mesh: coarse_rad_aerosol (with aerosol 'um') and the coarse ozone and aerosol ancillaries, with what the port has of
+// their options. The rest is refused, through Physics::unported.
+void read_aerosol_mesh(const NamelistFile& nml, Settings& s) {
+  Settings::AerosolMesh& a = s.aerosol_mesh;
+  const char* mr = "multires_coupling";
+  const std::string glomap = nml.get_string("aerosol", "glomap_mode", "climatology");
+  const bool um = nml.get_string("section_choice", "aerosol", "none") == "um";
+  a.rad = um && nml.get_logical(mr, "coarse_rad_aerosol", false);
+  const bool coarse_ozone = s.ancil.on && nml.get_logical("initialization", "coarse_ozone_ancil", false);
+  const bool coarse_aerosol = s.ancil.on && nml.get_logical("initialization", "coarse_aerosol_ancil", false);
+  a.ancil = coarse_ozone || coarse_aerosol;
+  if (!a.on()) return;
+  const auto refuse = [&](const std::string& what) {
+    if (s.physics.unported.empty()) s.physics.unported = "aerosol mesh: " + what;
+  };
+  if (!nml.get_logical("formulation", "use_multires_coupling", false)) {
+    // (the Fortran then takes the files of coarse_ancil_directory but reads them on the prime mesh)
+    refuse("coarse_rad_aerosol or coarse ancillaries without use_multires_coupling");
+    a.rad = a.ancil = false;
+    return;
+  }
+  a.mesh_name = nml.get_string(mr, "aerosol_mesh_name", "");
+  a.recovery_order = nml.get_string(mr, "recovery_order", "");
+  a.lowest_order = nml.get_logical(mr, "lowest_order_aero_flag", false);
+  const std::string prime = nml.get_string("base_mesh", "prime_mesh_name", "dynamics");
+  if (a.mesh_name.empty() || a.mesh_name == prime) {
+    refuse("aerosol_mesh_name '" + a.mesh_name + "': a coarser mesh than the prime mesh is needed");
+    a.rad = a.ancil = false;
+    return;
+  }
+  if (a.recovery_order != "linear" && a.recovery_order != "constant") refuse("recovery_order='" + a.recovery_order + "'");
+  if (nml.get_string(mr, "reconstruction", "") != "simple") refuse("reconstruction='" + nml.get_string(mr, "reconstruction", "") + "'");
+  if (nml.get_string(mr, "orography_mesh_name", prime) != prime) refuse("an orography mesh other than the prime mesh");
+  if (nml.get_logical(mr, "coarse_aerosol_transport", false)) refuse("coarse_aerosol_transport");
+  if (nml.get_logical("boundaries", "limited_area", false)) refuse("a limited area");
+  if (a.ancil) {
+    a.directory = nml.get_string("files", "coarse_ancil_directory");
+    // (init_ancils gives both time axes the aerosol mesh when either file is coarse, but gungho_setup_io chooses each file's directory alone)
+    const bool reads_aerosol = um && (glomap == "climatology" || glomap == "dust_and_clim");
+    if (!coarse_ozone || (reads_aerosol && !coarse_aerosol)) refuse("one of coarse_ozone_ancil and coarse_aerosol_ancil without the other");
+  }
+  if (a.rad) {
+    if (glomap != "climatology" && glomap != "dust_and_clim") refuse("coarse_rad_aerosol with glomap_mode='" + glomap + "'");
+    if (nml.get_logical("microphysics", "microphysics_casim", false)) refuse("coarse_rad_aerosol with CASIM");
+    if (nml.get_string("convection", "cv_scheme", "gregory_rowntree") == "comorph") refuse("coarse_rad_aerosol with CoMorph");
+    if (!s.physics.sample_physics_scalars) refuse("coarse_rad_aerosol with sample_physics_scalars=.false.");
+  }
 }
 
 // Options that stop the run when the namelist leaves them out: the Fortran's configuration modules give an omitted enumeration, integer or
@@ -209,6 +213,7 @@ const RequiredOption required_options[] = {
      "physics formulation:use_multires_coupling=.true. section_choice:external_forcing=.true. external_forcing:theta_forcing=nudging"},
     {"multires_coupling", "nudging_mesh_name",
      "physics formulation:use_multires_coupling=.true. section_choice:external_forcing=.true. external_forcing:wind_forcing=nudging"},
+    {"multires_coupling", "orography_mesh_name", "formulation:use_multires_coupling=.true."},
     {"nudging", "nudging_method", "physics section_choice:external_forcing=.true. external_forcing:theta_forcing=nudging"},
     {"nudging", "nudging_method", "physics section_choice:external_forcing=.true. external_forcing:wind_forcing=nudging"},
     {"nudging", "nudging_source", "physics section_choice:external_forcing=.true. external_forcing:theta_forcing=nudging"},

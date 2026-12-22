@@ -41,6 +41,12 @@
 #include "science/physics_schemes/um/modules/timestepping_config_mod.hpp"
 #include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
+#ifdef KOKKOS_ENABLE_CUDA
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "support/device_run.hpp"
+#include "interfaces/jules_interface/kernel/jules_imp_device_gen.hpp"
+#endif
+
 // The land-only arguments (soil, snow, vegetation fields) are not used on the sea path.
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
@@ -910,6 +916,64 @@ double* opt(kcap::Record& r, const char* name) {
   return a.count() <= 1 ? nullptr : a.r8();
 }
 
+#ifdef KOKKOS_ENABLE_CUDA
+// What the device copy leaves to the host: the 1.5 m diagnostics (their cloud scheme works on the whole domain), the diagnostics and the
+// coupled ocean points jules_imp_code refuses.
+bool jules_imp_wants_host(kcap::Record& r) {
+  for (const char* name :
+       {"t1p5m_data", "q1p5m_data", "rh1p5m_data", "qcl1p5m_data", "t1p5m_ssi_data", "q1p5m_ssi_data", "rh1p5m_ssi_data",
+        "qcl1p5m_ssi_data", "t1p5m_land_data", "q1p5m_land_data", "rh1p5m_land_data", "qcl1p5m_land_data", "t1p5m_surft_data",
+        "q1p5m_surft_data", "snomlt_surf_htf_data", "soil_evap_data", "soil_surf_ht_flux_data", "t10m_ssi_data", "q10m_ssi_data",
+        "surf_sw_net_data", "surf_radnet_data", "surf_lw_up_data", "surf_lw_down_data"})
+    if (opt(r, name)) return true;
+  if (r.i4s("loop") == 1) return false;
+  const int32_t *coupled = r.i4("ocn_cpl_point_data"), *map = r.i4("map_a1_te_se_tn");
+  const std::size_t ncol = r.i4s("ncell_2d_no_halos"), ndf = r.i4s("ndf_a1_te_se_tn");
+  for (std::size_t i = 0; i < ncol; ++i)
+    if (coupled[map[i * ndf] - 1] == 1) return true;
+  return false;
+}
+
+// 8-byte words per column of the interleaved arena: the arrays over the tiles, soil layers and ice categories, counted generously
+// (LFRIC_MDEV_PEAK prints the use; an arena that runs out stops the kernel).
+std::size_t jules_imp_words() {
+  const std::size_t tiles = jules_surface_types_mod::ntype + 4, soil = jules_soil_mod::sm_levels, ice = jules_sea_seaice_mod::nice_use;
+  return 72 * tiles + 2 * tiles * soil + 8 * soil + 40 * ice + 512;
+}
+
+// Runs the columns on the device; false when this call needs the host code: see jules_imp_wants_host, or an option the host code refuses
+// (impdev_host::device_options_ok, generated with the device copy: tools/gen_surface_imp_device.py stops when a refusal has no
+// condition there).
+bool run_device(kcap::Record& r) {
+  using devrun::DeviceTiming;
+  if (jules_imp_wants_host(r)) return false;
+  const int ncells = r.i4s("ncell_2d_no_halos");
+  if (ncells < 1) return true;
+  bool land = false;
+  {
+    const double* tile_fraction = r.r8("tile_fraction_data");
+    const int32_t* map = r.i4("map_ads2_tile_fraction");
+    const std::size_t ndf = r.i4s("ndf_ads2_tile_fraction");
+    for (int i = 0; i < ncells && !land; ++i)
+      for (int nn = 0; nn < jules_control_init_mod::n_land_tile; ++nn) land = land || tile_fraction[map[i * ndf] - 1 + nn] > 0.0;
+  }
+  if (!impdev_host::device_options_ok(land, r.i4s("loop")) || !impdev_host::tables_fit()) return false;
+  // LFRIC_SURFACE_IMP_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_SURFACE_IMP_STAGE=0: the managed fields in place
+  static DeviceTiming timing("jules_imp", "LFRIC_SURFACE_IMP_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_SURFACE_IMP_STAGE", '0');
+  timing.start(ncells);
+  impdev::JulesImpDevice f;
+  devrun::DeviceArrays arrays(r, staged);
+  impdev::bind_arguments(r, arrays, f);
+  f.l_horizon = radiation_config_mod::topography == "horizon";
+  arrays.upload();
+  timing.mark(DeviceTiming::upload, true);
+  impdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream());
+  devrun::launch_columns("jules_imp", f, arrays, timing, ncells, jules_imp_words());
+  return true;
+}
+#endif  // KOKKOS_ENABLE_CUDA
+
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   if (nml.get_string("section_choice", "surface") != "jules")
@@ -929,6 +993,14 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   gas_calc_all_mod::init(nml);
   cv_run_mod::init(nml);
   rad_input_mod::co2_mmr = gas_calc_all_mod::co2_mix_ratio_now;
+
+#ifdef KOKKOS_ENABLE_CUDA
+  // Opt-in (LFRIC_SURFACE_IMP_DEVICE=1): not built, tested or timed yet (JOURNAL 2026-12-22), so the host is the default.
+  static const bool want_device = devrun::environment_is("LFRIC_SURFACE_IMP_DEVICE", '1');
+  if (want_device && devphys::enabled() && run_device(r)) return;
+  if (want_device && std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "jules_imp device: host fallback (enabled=%d)\n", int(devphys::enabled()));
+#endif
 
   const int ncol = r.i4s("ncell_2d_no_halos");
   const bool want_screen = opt(r, "t1p5m_data") || opt(r, "q1p5m_data") || opt(r, "rh1p5m_data") ||

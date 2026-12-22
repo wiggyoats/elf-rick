@@ -188,11 +188,11 @@ inline void prefetch_wait() {
 }
 
 // The execution space of a kernel's loop. Kernels call libm through lfric::dlibm (psy::exp, psy::log, ...), whose
-// double versions are bit-for-bit ports of glibc's (device_libm.hpp), so they run on the device. A kernel that still
-// needs the host's libm (single-precision exp, log, pow, tan, ... , for which only CUDA's differing versions exist on the
-// device, or any libm function not ported) declares `static constexpr bool host_libm = true` (or a condition on its
-// precision): on a CUDA build the loop then runs on the host (the data is in managed memory). On other builds it is the
-// default execution space either way.
+// device versions are bit-for-bit ports of glibc's (device_libm.hpp lists them), so they run on the device. A kernel that
+// needs a function that is not ported (cbrt, erf, most single-precision ones, ...: on the device only CUDA's differing
+// version exists) declares `static constexpr bool host_libm = true` (or a condition on its precision), with the function
+// and the reason beside it: on a CUDA build the loop then runs on the host (the data is in managed memory). On other builds
+// it is the default execution space either way. No kernel needs it at present (2026-12-22).
 template <class K>
 concept HostLibm = requires { requires K::host_libm; };
 template <class K>

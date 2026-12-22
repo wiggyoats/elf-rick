@@ -16,7 +16,12 @@
 #include "support/dev_arena.hpp"
 #include "support/device_libm.hpp"
 #include "support/device_libm_tanh.hpp"
+#include "support/device_mirror_cache.hpp"
+#ifdef LFRIC_BDEV_INTERLEAVED  // (opt-in: gen_bl_device.py --interleaved)
+#include "support/farray_dev_col.hpp"
+#else
 #include "support/farray_dev.hpp"
+#endif
 #include "support/fortran.hpp"
 #include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 #include "science/physics_schemes/um/qsat_inline.hpp"
@@ -329,126 +334,141 @@ using lfric::physics::water_constants_mod::tm;
 }  // namespace water_constants_mod
 }  // namespace
 
-// The run-time module variables, copied to the device (call before a launch, on the host).
-static void upload(cudaStream_t stream) {
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::Keep_Ri_FA, &lfric::physics::bl_option_mod::Keep_Ri_FA, sizeof(lfric::physics::bl_option_mod::Keep_Ri_FA), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::a_ent_2, &lfric::physics::bl_option_mod::a_ent_2, sizeof(lfric::physics::bl_option_mod::a_ent_2), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::a_ent_shr_nml, &lfric::physics::bl_option_mod::a_ent_shr_nml, sizeof(lfric::physics::bl_option_mod::a_ent_shr_nml), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::bl_mix_w, &lfric::physics::bl_option_mod::bl_mix_w, sizeof(lfric::physics::bl_option_mod::bl_mix_w), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::bl_res_inv, &lfric::physics::bl_option_mod::bl_res_inv, sizeof(lfric::physics::bl_option_mod::bl_res_inv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::blending_option, &lfric::physics::bl_option_mod::blending_option, sizeof(lfric::physics::bl_option_mod::blending_option), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::cap_blended_ml, &lfric::physics::bl_option_mod::cap_blended_ml, sizeof(lfric::physics::bl_option_mod::cap_blended_ml), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::cbl_op, &lfric::physics::bl_option_mod::cbl_op, sizeof(lfric::physics::bl_option_mod::cbl_op), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::dec_thres_cloud, &lfric::physics::bl_option_mod::dec_thres_cloud, sizeof(lfric::physics::bl_option_mod::dec_thres_cloud), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::dec_thres_cu, &lfric::physics::bl_option_mod::dec_thres_cu, sizeof(lfric::physics::bl_option_mod::dec_thres_cu), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::dzrad_disc_opt, &lfric::physics::bl_option_mod::dzrad_disc_opt, sizeof(lfric::physics::bl_option_mod::dzrad_disc_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::entr_smooth_dec, &lfric::physics::bl_option_mod::entr_smooth_dec, sizeof(lfric::physics::bl_option_mod::entr_smooth_dec), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::flux_bc_opt, &lfric::physics::bl_option_mod::flux_bc_opt, sizeof(lfric::physics::bl_option_mod::flux_bc_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::flux_grad, &lfric::physics::bl_option_mod::flux_grad, sizeof(lfric::physics::bl_option_mod::flux_grad), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::fullstress, &lfric::physics::bl_option_mod::fullstress, sizeof(lfric::physics::bl_option_mod::fullstress), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::i_interp_local, &lfric::physics::bl_option_mod::i_interp_local, sizeof(lfric::physics::bl_option_mod::i_interp_local), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::idyndiag, &lfric::physics::bl_option_mod::idyndiag, sizeof(lfric::physics::bl_option_mod::idyndiag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::improved_tke_diag, &lfric::physics::bl_option_mod::improved_tke_diag, sizeof(lfric::physics::bl_option_mod::improved_tke_diag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::ishear_bl, &lfric::physics::bl_option_mod::ishear_bl, sizeof(lfric::physics::bl_option_mod::ishear_bl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::kprof_cu, &lfric::physics::bl_option_mod::kprof_cu, sizeof(lfric::physics::bl_option_mod::kprof_cu), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::l_converge_ga, &lfric::physics::bl_option_mod::l_converge_ga, sizeof(lfric::physics::bl_option_mod::l_converge_ga), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::l_new_kcloudtop, &lfric::physics::bl_option_mod::l_new_kcloudtop, sizeof(lfric::physics::bl_option_mod::l_new_kcloudtop), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::l_noice_in_turb, &lfric::physics::bl_option_mod::l_noice_in_turb, sizeof(lfric::physics::bl_option_mod::l_noice_in_turb), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::l_reset_dec_thres, &lfric::physics::bl_option_mod::l_reset_dec_thres, sizeof(lfric::physics::bl_option_mod::l_reset_dec_thres), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::l_use_sml_dsc_fixes, &lfric::physics::bl_option_mod::l_use_sml_dsc_fixes, sizeof(lfric::physics::bl_option_mod::l_use_sml_dsc_fixes), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::l_use_surf_in_ri, &lfric::physics::bl_option_mod::l_use_surf_in_ri, sizeof(lfric::physics::bl_option_mod::l_use_surf_in_ri), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::lambda_min_nml, &lfric::physics::bl_option_mod::lambda_min_nml, sizeof(lfric::physics::bl_option_mod::lambda_min_nml), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::local_fa, &lfric::physics::bl_option_mod::local_fa, sizeof(lfric::physics::bl_option_mod::local_fa), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::near_neut_z_on_l, &lfric::physics::bl_option_mod::near_neut_z_on_l, sizeof(lfric::physics::bl_option_mod::near_neut_z_on_l), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::ng_stress, &lfric::physics::bl_option_mod::ng_stress, sizeof(lfric::physics::bl_option_mod::ng_stress), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::nl_bl_levels, &lfric::physics::bl_option_mod::nl_bl_levels, sizeof(lfric::physics::bl_option_mod::nl_bl_levels), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::non_local_bl, &lfric::physics::bl_option_mod::non_local_bl, sizeof(lfric::physics::bl_option_mod::non_local_bl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::num_sweeps_bflux, &lfric::physics::bl_option_mod::num_sweeps_bflux, sizeof(lfric::physics::bl_option_mod::num_sweeps_bflux), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::pstb, &lfric::physics::bl_option_mod::pstb, sizeof(lfric::physics::bl_option_mod::pstb), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::puns, &lfric::physics::bl_option_mod::puns, sizeof(lfric::physics::bl_option_mod::puns), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::ritrans, &lfric::physics::bl_option_mod::ritrans, sizeof(lfric::physics::bl_option_mod::ritrans), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::sbl_op, &lfric::physics::bl_option_mod::sbl_op, sizeof(lfric::physics::bl_option_mod::sbl_op), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::sc_diag_opt, &lfric::physics::bl_option_mod::sc_diag_opt, sizeof(lfric::physics::bl_option_mod::sc_diag_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::sg_orog_mixing, &lfric::physics::bl_option_mod::sg_orog_mixing, sizeof(lfric::physics::bl_option_mod::sg_orog_mixing), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::shallow_cu_maxtop, &lfric::physics::bl_option_mod::shallow_cu_maxtop, sizeof(lfric::physics::bl_option_mod::shallow_cu_maxtop), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::bl_option_mod::tke_diag_fac, &lfric::physics::bl_option_mod::tke_diag_fac, sizeof(lfric::physics::bl_option_mod::tke_diag_fac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cderived_mod::delta_lambda, &lfric::physics::cderived_mod::delta_lambda, sizeof(lfric::physics::cderived_mod::delta_lambda), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cderived_mod::delta_phi, &lfric::physics::cderived_mod::delta_phi, sizeof(lfric::physics::cderived_mod::delta_phi), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cloud_inputs_mod::ez_max_bm, &lfric::physics::cloud_inputs_mod::ez_max_bm, sizeof(lfric::physics::cloud_inputs_mod::ez_max_bm), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cloud_inputs_mod::forced_cu, &lfric::physics::cloud_inputs_mod::forced_cu, sizeof(lfric::physics::cloud_inputs_mod::forced_cu), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cloud_inputs_mod::i_bm_ez_opt, &lfric::physics::cloud_inputs_mod::i_bm_ez_opt, sizeof(lfric::physics::cloud_inputs_mod::i_bm_ez_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cloud_inputs_mod::i_cld_vn, &lfric::physics::cloud_inputs_mod::i_cld_vn, sizeof(lfric::physics::cloud_inputs_mod::i_cld_vn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cloud_inputs_mod::i_pc2_init_method, &lfric::physics::cloud_inputs_mod::i_pc2_init_method, sizeof(lfric::physics::cloud_inputs_mod::i_pc2_init_method), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cloud_inputs_mod::i_rhcpt, &lfric::physics::cloud_inputs_mod::i_rhcpt, sizeof(lfric::physics::cloud_inputs_mod::i_rhcpt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::cldbase_opt_dp, &lfric::physics::cv_run_mod::cldbase_opt_dp, sizeof(lfric::physics::cv_run_mod::cldbase_opt_dp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::cldbase_opt_md, &lfric::physics::cv_run_mod::cldbase_opt_md, sizeof(lfric::physics::cv_run_mod::cldbase_opt_md), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::cldbase_opt_sh, &lfric::physics::cv_run_mod::cldbase_opt_sh, sizeof(lfric::physics::cv_run_mod::cldbase_opt_sh), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::cnv_cold_pools, &lfric::physics::cv_run_mod::cnv_cold_pools, sizeof(lfric::physics::cv_run_mod::cnv_cold_pools), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::cvdiag_inv, &lfric::physics::cv_run_mod::cvdiag_inv, sizeof(lfric::physics::cv_run_mod::cvdiag_inv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::cvdiag_sh_wtest, &lfric::physics::cv_run_mod::cvdiag_sh_wtest, sizeof(lfric::physics::cv_run_mod::cvdiag_sh_wtest), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::iconv_congestus, &lfric::physics::cv_run_mod::iconv_congestus, sizeof(lfric::physics::cv_run_mod::iconv_congestus), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::iconv_deep, &lfric::physics::cv_run_mod::iconv_deep, sizeof(lfric::physics::cv_run_mod::iconv_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::icvdiag, &lfric::physics::cv_run_mod::icvdiag, sizeof(lfric::physics::cv_run_mod::icvdiag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::iwtcs_diag2, &lfric::physics::cv_run_mod::iwtcs_diag2, sizeof(lfric::physics::cv_run_mod::iwtcs_diag2), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::l_cvdiag_ctop_qmax, &lfric::physics::cv_run_mod::l_cvdiag_ctop_qmax, sizeof(lfric::physics::cv_run_mod::l_cvdiag_ctop_qmax), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::l_jules_flux, &lfric::physics::cv_run_mod::l_jules_flux, sizeof(lfric::physics::cv_run_mod::l_jules_flux), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::l_param_conv, &lfric::physics::cv_run_mod::l_param_conv, sizeof(lfric::physics::cv_run_mod::l_param_conv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::l_reset_neg_delthvu, &lfric::physics::cv_run_mod::l_reset_neg_delthvu, sizeof(lfric::physics::cv_run_mod::l_reset_neg_delthvu), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::l_wvar_for_conv, &lfric::physics::cv_run_mod::l_wvar_for_conv, sizeof(lfric::physics::cv_run_mod::l_wvar_for_conv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::limit_pert_opt, &lfric::physics::cv_run_mod::limit_pert_opt, sizeof(lfric::physics::cv_run_mod::limit_pert_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::cv_run_mod::plume_water_load, &lfric::physics::cv_run_mod::plume_water_load, sizeof(lfric::physics::cv_run_mod::plume_water_load), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::extrusion_config_mod::planet_radius, &lfric::physics::extrusion_config_mod::planet_radius, sizeof(lfric::physics::extrusion_config_mod::planet_radius), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::gen_phys_inputs_mod::l_mr_physics, &lfric::physics::gen_phys_inputs_mod::l_mr_physics, sizeof(lfric::physics::gen_phys_inputs_mod::l_mr_physics), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::jules_surface_mod::fd_stability_dep, &lfric::physics::jules_surface_mod::fd_stability_dep, sizeof(lfric::physics::jules_surface_mod::fd_stability_dep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::jules_surface_mod::formdrag, &lfric::physics::jules_surface_mod::formdrag, sizeof(lfric::physics::jules_surface_mod::formdrag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::jules_surface_mod::orog_drag_param, &lfric::physics::jules_surface_mod::orog_drag_param, sizeof(lfric::physics::jules_surface_mod::orog_drag_param), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::mixing_config_mod::smag_l_calc, &lfric::physics::mixing_config_mod::smag_l_calc, sizeof(lfric::physics::mixing_config_mod::smag_l_calc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::mixing_config_mod::smagorinsky, &lfric::physics::mixing_config_mod::smagorinsky, sizeof(lfric::physics::mixing_config_mod::smagorinsky), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::mphys_inputs_mod::l_progn_tnuc, &lfric::physics::mphys_inputs_mod::l_progn_tnuc, sizeof(lfric::physics::mphys_inputs_mod::l_progn_tnuc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::mphys_inputs_mod::l_subgrid_qcl_mp, &lfric::physics::mphys_inputs_mod::l_subgrid_qcl_mp, sizeof(lfric::physics::mphys_inputs_mod::l_subgrid_qcl_mp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::nlsizes_namelist_mod::bl_levels, &lfric::physics::nlsizes_namelist_mod::bl_levels, sizeof(lfric::physics::nlsizes_namelist_mod::bl_levels), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::nlsizes_namelist_mod::model_levels, &lfric::physics::nlsizes_namelist_mod::model_levels, sizeof(lfric::physics::nlsizes_namelist_mod::model_levels), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::c_virtual, &lfric::physics::planet_constants_mod::c_virtual, sizeof(lfric::physics::planet_constants_mod::c_virtual), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::etar, &lfric::physics::planet_constants_mod::etar, sizeof(lfric::physics::planet_constants_mod::etar), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::g, &lfric::physics::planet_constants_mod::g, sizeof(lfric::physics::planet_constants_mod::g), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::grcp, &lfric::physics::planet_constants_mod::grcp, sizeof(lfric::physics::planet_constants_mod::grcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::kappa, &lfric::physics::planet_constants_mod::kappa, sizeof(lfric::physics::planet_constants_mod::kappa), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::lcrcp, &lfric::physics::planet_constants_mod::lcrcp, sizeof(lfric::physics::planet_constants_mod::lcrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::lcrcp_bl, &lfric::physics::planet_constants_mod::lcrcp_bl, sizeof(lfric::physics::planet_constants_mod::lcrcp_bl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::ls, &lfric::physics::planet_constants_mod::ls, sizeof(lfric::physics::planet_constants_mod::ls), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::lsrcp, &lfric::physics::planet_constants_mod::lsrcp, sizeof(lfric::physics::planet_constants_mod::lsrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::lsrcp_bl, &lfric::physics::planet_constants_mod::lsrcp_bl, sizeof(lfric::physics::planet_constants_mod::lsrcp_bl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::one_minus_epsilon, &lfric::physics::planet_constants_mod::one_minus_epsilon, sizeof(lfric::physics::planet_constants_mod::one_minus_epsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::p_zero, &lfric::physics::planet_constants_mod::p_zero, sizeof(lfric::physics::planet_constants_mod::p_zero), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::planet_radius, &lfric::physics::planet_constants_mod::planet_radius, sizeof(lfric::physics::planet_constants_mod::planet_radius), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::pref, &lfric::physics::planet_constants_mod::pref, sizeof(lfric::physics::planet_constants_mod::pref), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::r, &lfric::physics::planet_constants_mod::r, sizeof(lfric::physics::planet_constants_mod::r), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::recip_kappa, &lfric::physics::planet_constants_mod::recip_kappa, sizeof(lfric::physics::planet_constants_mod::recip_kappa), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::planet_constants_mod::repsilon, &lfric::physics::planet_constants_mod::repsilon, sizeof(lfric::physics::planet_constants_mod::repsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::qsat_data_real64_mod::es, &lfric::physics::qsat_data_real64_mod::es, sizeof(lfric::physics::qsat_data_real64_mod::es), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::qsat_data_real64_mod::es_wat, &lfric::physics::qsat_data_real64_mod::es_wat, sizeof(lfric::physics::qsat_data_real64_mod::es_wat), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::a_ent_1_rp, &lfric::physics::stochastic_physics_run_mod::a_ent_1_rp, sizeof(lfric::physics::stochastic_physics_run_mod::a_ent_1_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::a_ent_shr_rp, &lfric::physics::stochastic_physics_run_mod::a_ent_shr_rp, sizeof(lfric::physics::stochastic_physics_run_mod::a_ent_shr_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::a_ent_shr_rp_max, &lfric::physics::stochastic_physics_run_mod::a_ent_shr_rp_max, sizeof(lfric::physics::stochastic_physics_run_mod::a_ent_shr_rp_max), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::cbl_mix_fac_rp, &lfric::physics::stochastic_physics_run_mod::cbl_mix_fac_rp, sizeof(lfric::physics::stochastic_physics_run_mod::cbl_mix_fac_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::cs_rp, &lfric::physics::stochastic_physics_run_mod::cs_rp, sizeof(lfric::physics::stochastic_physics_run_mod::cs_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::g0_rp, &lfric::physics::stochastic_physics_run_mod::g0_rp, sizeof(lfric::physics::stochastic_physics_run_mod::g0_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::g1_rp, &lfric::physics::stochastic_physics_run_mod::g1_rp, sizeof(lfric::physics::stochastic_physics_run_mod::g1_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::i_rp_scheme, &lfric::physics::stochastic_physics_run_mod::i_rp_scheme, sizeof(lfric::physics::stochastic_physics_run_mod::i_rp_scheme), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::l_rp2, &lfric::physics::stochastic_physics_run_mod::l_rp2, sizeof(lfric::physics::stochastic_physics_run_mod::l_rp2), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::lambda_min_rp, &lfric::physics::stochastic_physics_run_mod::lambda_min_rp, sizeof(lfric::physics::stochastic_physics_run_mod::lambda_min_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::orog_drag_param_rp, &lfric::physics::stochastic_physics_run_mod::orog_drag_param_rp, sizeof(lfric::physics::stochastic_physics_run_mod::orog_drag_param_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::par_mezcla_rp, &lfric::physics::stochastic_physics_run_mod::par_mezcla_rp, sizeof(lfric::physics::stochastic_physics_run_mod::par_mezcla_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::stochastic_physics_run_mod::ricrit_rp, &lfric::physics::stochastic_physics_run_mod::ricrit_rp, sizeof(lfric::physics::stochastic_physics_run_mod::ricrit_rp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::timestep_mod::timestep, &lfric::physics::timestep_mod::timestep, sizeof(lfric::physics::timestep_mod::timestep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::tuning_segments_mod::bl_segment_size, &lfric::physics::tuning_segments_mod::bl_segment_size, sizeof(lfric::physics::tuning_segments_mod::bl_segment_size), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::turb_diff_mod::l_blend_isotropic, &lfric::physics::turb_diff_mod::l_blend_isotropic, sizeof(lfric::physics::turb_diff_mod::l_blend_isotropic), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::turb_diff_mod::l_subfilter_horiz, &lfric::physics::turb_diff_mod::l_subfilter_horiz, sizeof(lfric::physics::turb_diff_mod::l_subfilter_horiz), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::turb_diff_mod::l_subfilter_vert, &lfric::physics::turb_diff_mod::l_subfilter_vert, sizeof(lfric::physics::turb_diff_mod::l_subfilter_vert), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(bdev::turb_diff_mod::mix_factor, &lfric::physics::turb_diff_mod::mix_factor, sizeof(lfric::physics::turb_diff_mod::mix_factor), 0, cudaMemcpyHostToDevice, stream);
+// Uploads one variable to its __constant__ copy; with caching, only when its bytes differ from the last ones uploaded.
+#ifndef LFRIC_BDEV_UP
+#define LFRIC_BDEV_UP(k, sym, host)                                                                        \
+  {                                                                                                        \
+    const bool changed_ = shadow[k].changed(&(host), sizeof(host));                                        \
+    if (changed_ || !cached)                                                                               \
+      shadow[k].sent(cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream)); \
+  }
+#endif
+
+// The run-time module variables, copied to the device (call before a launch, on the host). cached: only those that
+// changed since the last upload.
+static void upload(cudaStream_t stream, const bool cached = false) {
+  static devphys::UploadShadow shadow[116];
+  LFRIC_BDEV_UP(0, bdev::bl_option_mod::Keep_Ri_FA, lfric::physics::bl_option_mod::Keep_Ri_FA)
+  LFRIC_BDEV_UP(1, bdev::bl_option_mod::a_ent_2, lfric::physics::bl_option_mod::a_ent_2)
+  LFRIC_BDEV_UP(2, bdev::bl_option_mod::a_ent_shr_nml, lfric::physics::bl_option_mod::a_ent_shr_nml)
+  LFRIC_BDEV_UP(3, bdev::bl_option_mod::bl_mix_w, lfric::physics::bl_option_mod::bl_mix_w)
+  LFRIC_BDEV_UP(4, bdev::bl_option_mod::bl_res_inv, lfric::physics::bl_option_mod::bl_res_inv)
+  LFRIC_BDEV_UP(5, bdev::bl_option_mod::blending_option, lfric::physics::bl_option_mod::blending_option)
+  LFRIC_BDEV_UP(6, bdev::bl_option_mod::cap_blended_ml, lfric::physics::bl_option_mod::cap_blended_ml)
+  LFRIC_BDEV_UP(7, bdev::bl_option_mod::cbl_op, lfric::physics::bl_option_mod::cbl_op)
+  LFRIC_BDEV_UP(8, bdev::bl_option_mod::dec_thres_cloud, lfric::physics::bl_option_mod::dec_thres_cloud)
+  LFRIC_BDEV_UP(9, bdev::bl_option_mod::dec_thres_cu, lfric::physics::bl_option_mod::dec_thres_cu)
+  LFRIC_BDEV_UP(10, bdev::bl_option_mod::dzrad_disc_opt, lfric::physics::bl_option_mod::dzrad_disc_opt)
+  LFRIC_BDEV_UP(11, bdev::bl_option_mod::entr_smooth_dec, lfric::physics::bl_option_mod::entr_smooth_dec)
+  LFRIC_BDEV_UP(12, bdev::bl_option_mod::flux_bc_opt, lfric::physics::bl_option_mod::flux_bc_opt)
+  LFRIC_BDEV_UP(13, bdev::bl_option_mod::flux_grad, lfric::physics::bl_option_mod::flux_grad)
+  LFRIC_BDEV_UP(14, bdev::bl_option_mod::fullstress, lfric::physics::bl_option_mod::fullstress)
+  LFRIC_BDEV_UP(15, bdev::bl_option_mod::i_interp_local, lfric::physics::bl_option_mod::i_interp_local)
+  LFRIC_BDEV_UP(16, bdev::bl_option_mod::idyndiag, lfric::physics::bl_option_mod::idyndiag)
+  LFRIC_BDEV_UP(17, bdev::bl_option_mod::improved_tke_diag, lfric::physics::bl_option_mod::improved_tke_diag)
+  LFRIC_BDEV_UP(18, bdev::bl_option_mod::ishear_bl, lfric::physics::bl_option_mod::ishear_bl)
+  LFRIC_BDEV_UP(19, bdev::bl_option_mod::kprof_cu, lfric::physics::bl_option_mod::kprof_cu)
+  LFRIC_BDEV_UP(20, bdev::bl_option_mod::l_converge_ga, lfric::physics::bl_option_mod::l_converge_ga)
+  LFRIC_BDEV_UP(21, bdev::bl_option_mod::l_new_kcloudtop, lfric::physics::bl_option_mod::l_new_kcloudtop)
+  LFRIC_BDEV_UP(22, bdev::bl_option_mod::l_noice_in_turb, lfric::physics::bl_option_mod::l_noice_in_turb)
+  LFRIC_BDEV_UP(23, bdev::bl_option_mod::l_reset_dec_thres, lfric::physics::bl_option_mod::l_reset_dec_thres)
+  LFRIC_BDEV_UP(24, bdev::bl_option_mod::l_use_sml_dsc_fixes, lfric::physics::bl_option_mod::l_use_sml_dsc_fixes)
+  LFRIC_BDEV_UP(25, bdev::bl_option_mod::l_use_surf_in_ri, lfric::physics::bl_option_mod::l_use_surf_in_ri)
+  LFRIC_BDEV_UP(26, bdev::bl_option_mod::lambda_min_nml, lfric::physics::bl_option_mod::lambda_min_nml)
+  LFRIC_BDEV_UP(27, bdev::bl_option_mod::local_fa, lfric::physics::bl_option_mod::local_fa)
+  LFRIC_BDEV_UP(28, bdev::bl_option_mod::near_neut_z_on_l, lfric::physics::bl_option_mod::near_neut_z_on_l)
+  LFRIC_BDEV_UP(29, bdev::bl_option_mod::ng_stress, lfric::physics::bl_option_mod::ng_stress)
+  LFRIC_BDEV_UP(30, bdev::bl_option_mod::nl_bl_levels, lfric::physics::bl_option_mod::nl_bl_levels)
+  LFRIC_BDEV_UP(31, bdev::bl_option_mod::non_local_bl, lfric::physics::bl_option_mod::non_local_bl)
+  LFRIC_BDEV_UP(32, bdev::bl_option_mod::num_sweeps_bflux, lfric::physics::bl_option_mod::num_sweeps_bflux)
+  LFRIC_BDEV_UP(33, bdev::bl_option_mod::pstb, lfric::physics::bl_option_mod::pstb)
+  LFRIC_BDEV_UP(34, bdev::bl_option_mod::puns, lfric::physics::bl_option_mod::puns)
+  LFRIC_BDEV_UP(35, bdev::bl_option_mod::ritrans, lfric::physics::bl_option_mod::ritrans)
+  LFRIC_BDEV_UP(36, bdev::bl_option_mod::sbl_op, lfric::physics::bl_option_mod::sbl_op)
+  LFRIC_BDEV_UP(37, bdev::bl_option_mod::sc_diag_opt, lfric::physics::bl_option_mod::sc_diag_opt)
+  LFRIC_BDEV_UP(38, bdev::bl_option_mod::sg_orog_mixing, lfric::physics::bl_option_mod::sg_orog_mixing)
+  LFRIC_BDEV_UP(39, bdev::bl_option_mod::shallow_cu_maxtop, lfric::physics::bl_option_mod::shallow_cu_maxtop)
+  LFRIC_BDEV_UP(40, bdev::bl_option_mod::tke_diag_fac, lfric::physics::bl_option_mod::tke_diag_fac)
+  LFRIC_BDEV_UP(41, bdev::cderived_mod::delta_lambda, lfric::physics::cderived_mod::delta_lambda)
+  LFRIC_BDEV_UP(42, bdev::cderived_mod::delta_phi, lfric::physics::cderived_mod::delta_phi)
+  LFRIC_BDEV_UP(43, bdev::cloud_inputs_mod::ez_max_bm, lfric::physics::cloud_inputs_mod::ez_max_bm)
+  LFRIC_BDEV_UP(44, bdev::cloud_inputs_mod::forced_cu, lfric::physics::cloud_inputs_mod::forced_cu)
+  LFRIC_BDEV_UP(45, bdev::cloud_inputs_mod::i_bm_ez_opt, lfric::physics::cloud_inputs_mod::i_bm_ez_opt)
+  LFRIC_BDEV_UP(46, bdev::cloud_inputs_mod::i_cld_vn, lfric::physics::cloud_inputs_mod::i_cld_vn)
+  LFRIC_BDEV_UP(47, bdev::cloud_inputs_mod::i_pc2_init_method, lfric::physics::cloud_inputs_mod::i_pc2_init_method)
+  LFRIC_BDEV_UP(48, bdev::cloud_inputs_mod::i_rhcpt, lfric::physics::cloud_inputs_mod::i_rhcpt)
+  LFRIC_BDEV_UP(49, bdev::cv_run_mod::cldbase_opt_dp, lfric::physics::cv_run_mod::cldbase_opt_dp)
+  LFRIC_BDEV_UP(50, bdev::cv_run_mod::cldbase_opt_md, lfric::physics::cv_run_mod::cldbase_opt_md)
+  LFRIC_BDEV_UP(51, bdev::cv_run_mod::cldbase_opt_sh, lfric::physics::cv_run_mod::cldbase_opt_sh)
+  LFRIC_BDEV_UP(52, bdev::cv_run_mod::cnv_cold_pools, lfric::physics::cv_run_mod::cnv_cold_pools)
+  LFRIC_BDEV_UP(53, bdev::cv_run_mod::cvdiag_inv, lfric::physics::cv_run_mod::cvdiag_inv)
+  LFRIC_BDEV_UP(54, bdev::cv_run_mod::cvdiag_sh_wtest, lfric::physics::cv_run_mod::cvdiag_sh_wtest)
+  LFRIC_BDEV_UP(55, bdev::cv_run_mod::iconv_congestus, lfric::physics::cv_run_mod::iconv_congestus)
+  LFRIC_BDEV_UP(56, bdev::cv_run_mod::iconv_deep, lfric::physics::cv_run_mod::iconv_deep)
+  LFRIC_BDEV_UP(57, bdev::cv_run_mod::icvdiag, lfric::physics::cv_run_mod::icvdiag)
+  LFRIC_BDEV_UP(58, bdev::cv_run_mod::iwtcs_diag2, lfric::physics::cv_run_mod::iwtcs_diag2)
+  LFRIC_BDEV_UP(59, bdev::cv_run_mod::l_cvdiag_ctop_qmax, lfric::physics::cv_run_mod::l_cvdiag_ctop_qmax)
+  LFRIC_BDEV_UP(60, bdev::cv_run_mod::l_jules_flux, lfric::physics::cv_run_mod::l_jules_flux)
+  LFRIC_BDEV_UP(61, bdev::cv_run_mod::l_param_conv, lfric::physics::cv_run_mod::l_param_conv)
+  LFRIC_BDEV_UP(62, bdev::cv_run_mod::l_reset_neg_delthvu, lfric::physics::cv_run_mod::l_reset_neg_delthvu)
+  LFRIC_BDEV_UP(63, bdev::cv_run_mod::l_wvar_for_conv, lfric::physics::cv_run_mod::l_wvar_for_conv)
+  LFRIC_BDEV_UP(64, bdev::cv_run_mod::limit_pert_opt, lfric::physics::cv_run_mod::limit_pert_opt)
+  LFRIC_BDEV_UP(65, bdev::cv_run_mod::plume_water_load, lfric::physics::cv_run_mod::plume_water_load)
+  LFRIC_BDEV_UP(66, bdev::extrusion_config_mod::planet_radius, lfric::physics::extrusion_config_mod::planet_radius)
+  LFRIC_BDEV_UP(67, bdev::gen_phys_inputs_mod::l_mr_physics, lfric::physics::gen_phys_inputs_mod::l_mr_physics)
+  LFRIC_BDEV_UP(68, bdev::jules_surface_mod::fd_stability_dep, lfric::physics::jules_surface_mod::fd_stability_dep)
+  LFRIC_BDEV_UP(69, bdev::jules_surface_mod::formdrag, lfric::physics::jules_surface_mod::formdrag)
+  LFRIC_BDEV_UP(70, bdev::jules_surface_mod::orog_drag_param, lfric::physics::jules_surface_mod::orog_drag_param)
+  LFRIC_BDEV_UP(71, bdev::mixing_config_mod::smag_l_calc, lfric::physics::mixing_config_mod::smag_l_calc)
+  LFRIC_BDEV_UP(72, bdev::mixing_config_mod::smagorinsky, lfric::physics::mixing_config_mod::smagorinsky)
+  LFRIC_BDEV_UP(73, bdev::mphys_inputs_mod::l_progn_tnuc, lfric::physics::mphys_inputs_mod::l_progn_tnuc)
+  LFRIC_BDEV_UP(74, bdev::mphys_inputs_mod::l_subgrid_qcl_mp, lfric::physics::mphys_inputs_mod::l_subgrid_qcl_mp)
+  LFRIC_BDEV_UP(75, bdev::nlsizes_namelist_mod::bl_levels, lfric::physics::nlsizes_namelist_mod::bl_levels)
+  LFRIC_BDEV_UP(76, bdev::nlsizes_namelist_mod::model_levels, lfric::physics::nlsizes_namelist_mod::model_levels)
+  LFRIC_BDEV_UP(77, bdev::planet_constants_mod::c_virtual, lfric::physics::planet_constants_mod::c_virtual)
+  LFRIC_BDEV_UP(78, bdev::planet_constants_mod::etar, lfric::physics::planet_constants_mod::etar)
+  LFRIC_BDEV_UP(79, bdev::planet_constants_mod::g, lfric::physics::planet_constants_mod::g)
+  LFRIC_BDEV_UP(80, bdev::planet_constants_mod::grcp, lfric::physics::planet_constants_mod::grcp)
+  LFRIC_BDEV_UP(81, bdev::planet_constants_mod::kappa, lfric::physics::planet_constants_mod::kappa)
+  LFRIC_BDEV_UP(82, bdev::planet_constants_mod::lcrcp, lfric::physics::planet_constants_mod::lcrcp)
+  LFRIC_BDEV_UP(83, bdev::planet_constants_mod::lcrcp_bl, lfric::physics::planet_constants_mod::lcrcp_bl)
+  LFRIC_BDEV_UP(84, bdev::planet_constants_mod::ls, lfric::physics::planet_constants_mod::ls)
+  LFRIC_BDEV_UP(85, bdev::planet_constants_mod::lsrcp, lfric::physics::planet_constants_mod::lsrcp)
+  LFRIC_BDEV_UP(86, bdev::planet_constants_mod::lsrcp_bl, lfric::physics::planet_constants_mod::lsrcp_bl)
+  LFRIC_BDEV_UP(87, bdev::planet_constants_mod::one_minus_epsilon, lfric::physics::planet_constants_mod::one_minus_epsilon)
+  LFRIC_BDEV_UP(88, bdev::planet_constants_mod::p_zero, lfric::physics::planet_constants_mod::p_zero)
+  LFRIC_BDEV_UP(89, bdev::planet_constants_mod::planet_radius, lfric::physics::planet_constants_mod::planet_radius)
+  LFRIC_BDEV_UP(90, bdev::planet_constants_mod::pref, lfric::physics::planet_constants_mod::pref)
+  LFRIC_BDEV_UP(91, bdev::planet_constants_mod::r, lfric::physics::planet_constants_mod::r)
+  LFRIC_BDEV_UP(92, bdev::planet_constants_mod::recip_kappa, lfric::physics::planet_constants_mod::recip_kappa)
+  LFRIC_BDEV_UP(93, bdev::planet_constants_mod::repsilon, lfric::physics::planet_constants_mod::repsilon)
+  LFRIC_BDEV_UP(94, bdev::qsat_data_real64_mod::es, lfric::physics::qsat_data_real64_mod::es)
+  LFRIC_BDEV_UP(95, bdev::qsat_data_real64_mod::es_wat, lfric::physics::qsat_data_real64_mod::es_wat)
+  LFRIC_BDEV_UP(96, bdev::stochastic_physics_run_mod::a_ent_1_rp, lfric::physics::stochastic_physics_run_mod::a_ent_1_rp)
+  LFRIC_BDEV_UP(97, bdev::stochastic_physics_run_mod::a_ent_shr_rp, lfric::physics::stochastic_physics_run_mod::a_ent_shr_rp)
+  LFRIC_BDEV_UP(98, bdev::stochastic_physics_run_mod::a_ent_shr_rp_max, lfric::physics::stochastic_physics_run_mod::a_ent_shr_rp_max)
+  LFRIC_BDEV_UP(99, bdev::stochastic_physics_run_mod::cbl_mix_fac_rp, lfric::physics::stochastic_physics_run_mod::cbl_mix_fac_rp)
+  LFRIC_BDEV_UP(100, bdev::stochastic_physics_run_mod::cs_rp, lfric::physics::stochastic_physics_run_mod::cs_rp)
+  LFRIC_BDEV_UP(101, bdev::stochastic_physics_run_mod::g0_rp, lfric::physics::stochastic_physics_run_mod::g0_rp)
+  LFRIC_BDEV_UP(102, bdev::stochastic_physics_run_mod::g1_rp, lfric::physics::stochastic_physics_run_mod::g1_rp)
+  LFRIC_BDEV_UP(103, bdev::stochastic_physics_run_mod::i_rp_scheme, lfric::physics::stochastic_physics_run_mod::i_rp_scheme)
+  LFRIC_BDEV_UP(104, bdev::stochastic_physics_run_mod::l_rp2, lfric::physics::stochastic_physics_run_mod::l_rp2)
+  LFRIC_BDEV_UP(105, bdev::stochastic_physics_run_mod::lambda_min_rp, lfric::physics::stochastic_physics_run_mod::lambda_min_rp)
+  LFRIC_BDEV_UP(106, bdev::stochastic_physics_run_mod::orog_drag_param_rp, lfric::physics::stochastic_physics_run_mod::orog_drag_param_rp)
+  LFRIC_BDEV_UP(107, bdev::stochastic_physics_run_mod::par_mezcla_rp, lfric::physics::stochastic_physics_run_mod::par_mezcla_rp)
+  LFRIC_BDEV_UP(108, bdev::stochastic_physics_run_mod::ricrit_rp, lfric::physics::stochastic_physics_run_mod::ricrit_rp)
+  LFRIC_BDEV_UP(109, bdev::timestep_mod::timestep, lfric::physics::timestep_mod::timestep)
+  LFRIC_BDEV_UP(110, bdev::tuning_segments_mod::bl_segment_size, lfric::physics::tuning_segments_mod::bl_segment_size)
+  LFRIC_BDEV_UP(111, bdev::turb_diff_mod::l_blend_isotropic, lfric::physics::turb_diff_mod::l_blend_isotropic)
+  LFRIC_BDEV_UP(112, bdev::turb_diff_mod::l_subfilter_horiz, lfric::physics::turb_diff_mod::l_subfilter_horiz)
+  LFRIC_BDEV_UP(113, bdev::turb_diff_mod::l_subfilter_vert, lfric::physics::turb_diff_mod::l_subfilter_vert)
+  LFRIC_BDEV_UP(114, bdev::turb_diff_mod::mix_factor, lfric::physics::turb_diff_mod::mix_factor)
   {
     const auto& e = lfric::physics::level_heights_mod::eta_theta_levels;
-    cudaMemcpyToSymbolAsync(bdev::level_heights_mod::eta_theta_levels, e.data(), std::min<std::size_t>(e.size(), 512) * sizeof(double), 0, cudaMemcpyHostToDevice, stream);
+    const std::size_t bytes = std::min<std::size_t>(e.size(), 512) * sizeof(double);
+    const bool changed = shadow[115].changed(e.data(), bytes);
+    if (changed || !cached)
+      shadow[115].sent(cudaMemcpyToSymbolAsync(bdev::level_heights_mod::eta_theta_levels, e.data(), bytes, 0, cudaMemcpyHostToDevice, stream));
   }
 }
 

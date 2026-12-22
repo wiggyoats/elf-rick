@@ -48,7 +48,7 @@ dynamics and physics options but not the data paths.
 | scm_hd209458b | yes (test `regression_atm_scm_hd209458b`; ga9 spectra in place of socrates-spectral hd209458b, no diagnostic file) | with the ga9 spectra, all 120 steps bit for bit (2026-12-16) |
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
-| camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
+| camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file. Its options are ported (2026-12-22, NOT BUILT, NOT TESTED); case `glob-camembert`, with other spectra, is not made yet |
 | hd209458b-C24 | yes (test `regression_atm_glob_hd209458b`; ga9 spectra, no diagnostic file, 6 ranks, all 120 steps, ~115 s) | with the ga9 spectra, all 120 steps on 6 ranks as the task runs it, bit for bit (2026-12-16) |
 | thai_ben1-C48_MG | no (needs socrates-spectral) | with the ga9 spectra, bit for bit (`regression_atm_glob_thai_isot`, 4 steps, 2026-12-14) |
 
@@ -75,7 +75,7 @@ dynamics and physics options but not the data paths.
 | Stochastic physics (glob-gal10-stph: nwp_gal10 with the climate suites' `lowres_stp` settings, SPT with MSE and moisture conservation, SKEB with the finite-difference options and convective dissipation, at the fast placement) | **matches** on 1 rank (`regression_atm_glob_gal10_stph`, 4 steps) and on 6 ranks against the Fortran on 6 (`regression_atm_glob_gal10_stph_np6`): the two differ from each other (UPSTREAM_ISSUES N14); the 13 stph kernels 4 of 4 on the case's captures. The finite-element SKEB options (`skeb_numerical_dissipation`, `skeb_rot_du`, `skeb_div_du` = 'fe', which no rose-stem configuration uses) match too (2026-12-17, 4 steps): each alone on 1 rank (`glob-gal10-stph-fe-nd`, `-fe-rot`, `-fe-div`), all three on 1 rank (`-fe-all`) and on 6 ranks against the Fortran on 6 (`-fe-all-np6`). Restarts: the random state and spectral arrays are checkpointed and restart bit for bit on 1 rank (2026-12-17, `glob-gal10-stph-ckpt-*`) |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) and CASIM's ARG activation from GLOMAP run in the model; these need their start dumps and ancillaries (Tier B), and strattrop chemistry for clim_gal10_chem |
 | Checkpoint and restart (glob-gal10, 1 rank, 2026-12-17) | **matches**: checkpoints at steps 4 and 5 bit for bit against the Fortran's (`regression_atm_glob_gal10_ckpt_w4`, `_w5`); restarts from the Fortran's checkpoints to step 8 equal the Fortran restart's log and checksums (`_r4`, `_r5`). Stochastic-physics state (`glob-gal10-stph-ckpt-*`), energy correction and age of air (`glob-gal10-ageenc-ckpt-*`) also match, on 1 rank. The climate case (offline oxidants, aerosol precursors, GLOMAP-UKCA, emissions, radaer diagnostics) matches too, with no port change (`glob-gal10-clim-ckpt-*`, 188 and 215 variables, 2026-12-17). Also matching on 1 rank (2026-12-19): restart from a start dump with fixed and updating ancillaries (`glob-gal10-dump-ancil-ckpt-*`), casim with UKCA (`glob-gal10-casim-ukca-ckpt-*`), StratTrop chemistry (`glob-gal10-dump-strattrop-ckpt-*`, restarts at steps 4 and 5, and a step-6 checkpoint), COSP (`glob-gal10-clim-cosp-ckpt-*`) and the limited area with analytic LBCs and with LBCs from file (`lam-ral4-seuk-ckpt-*`, `lam-ral4-lbcfile-seuk-ckpt-*`, boundary-layer perturbations included). The prognostic murk is checkpointed too (`glob-gal10-dump-ancil-murk-upd-ckpt-{w2,w3}`, header and data bit for bit); restarting a murk run is not possible to compare, because the Fortran's own restart stops with SIGFPE (UPSTREAM_ISSUES N39). Also matching on 6 ranks (2026-12-19, `lfric_atm.xios-par-notrap`): restart from a start dump with ancillaries (`glob-gal10-dump-ancil-ckpt-*-mpi6`), casim with UKCA, StratTrop chemistry and COSP (`-mpi6` forms of the 1-rank cases). Not ported: a restart with murk (N39), COSP with `n_cosp_step` other than 1 (the Fortran fails, UPSTREAM_ISSUES N38), the 6-rank forms of the stochastic-physics, age-of-air, climate (no COSP) and LAM checkpoint cases (1 rank only). 6 ranks (2026-12-18, Fortran `lfric_atm.xios-par-notrap`, run by Chris): checkpoints at steps 4 and 5 bit for bit (`regression_atm_glob_gal10_ckpt_w4_mpi6`, `_w5_mpi6`) and restarts to step 8 equal the Fortran's log and checksums (`_r4_mpi6`, `_r5_mpi6`), with no port change. The Fortran's 6-rank restarts are not reproducible (they differ from its straight run, and from each other): the straight run builds the physics' cell-centre winds from u before its annexed faces are reconciled by a halo exchange (`map_physics_winds` before `split_wind_alg`), a restart from the owners' values; the port reproduces this (JOURNAL.md 2026-12-18) |
-| nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
+| nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed. `init_option='checkpoint_dump'` is ported (2026-12-22, NOT BUILT, NOT TESTED); cases `glob-gal10-ckptdump` and `-anc` are not made yet |
 
 ## Tier C: limited-area (RAL), from Met Office data and LBC files
 
@@ -233,30 +233,82 @@ What still stops each task, these 15 and all the others: SUITE_STATUS.md.
 
 ## GPU (CUDA) backend
 
-The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fmad=false`). Fields live in managed memory
+The port builds with CUDA (in `build/cuda` under lfric_apps, configure line in TESTING.md: CUDA 13.1, Kokkos AMPERE86,
+`--fmad=false`, which lfric_core adds itself). Fields live in managed memory
 (`lfric::View` = `Kokkos::SharedSpace`).
 
 Done (2026-12-16):
 - On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
 - Kernels that call libm run on the device through `lfric::dlibm`, bit-for-bit ports of glibc 2.43's double-precision exp, log,
-  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and tan followed on 2026-12-19; no kernel keeps `host_libm`.
+  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and
+  tan followed on 2026-12-19, and double-precision tanh and expm1 on 2026-12-21.
+  No kernel declares `host_libm` any more: the last three, `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`),
+  `dg_convert_hdiv_field_kernel` and `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`), were moved on 2026-12-22 (NOT BUILT, NOT TESTED).
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
   for 512 layers (CUDA's local-memory reservation failed and launches silently did nothing); `lfric::max_column_layers` is 128
   on CUDA builds, and a failed launch now throws. The LAM, BiP and planar multi-rank cases match too, within the card's memory.
 - **Speed** (1 rank): glob_aqua 86 s to 29 s, glob_gal10 132 s to 47 s, by prefetching managed memory to the space each loop
-  runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`port/tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
+  runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
   glob_gal10_mpi6 102 s to 40 s.
 
 Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and without MPS (967 s without, 409 s with; JOURNAL.md).
-**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- port/tests/gpu_mps_run.sh ctest -R <cases>`.
+**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- tests/gpu_mps_run.sh ctest -R <cases>`.
+
+Done since (2026-12-19 to 2026-12-21, details in JOURNAL.md):
+- **Field allocation and halo exchange (2026-12-20)**: field zero-fills are deferred and batched (alloc 1.4 s to 0.12 s on glob_aqua),
+  and the halo exchange gathers and scatters on the device, with a GPU-aware MPI path (`LFRIC_GPU_AWARE_MPI`). That path has not
+  run with a CUDA-aware MPI or on any card but the RTX 3070.
+- **Host physics on threads (2026-12-19)**: the translated physics splits its columns into fixed chunks over the host threads
+  (`../lfric_core/support/column_chunks.hpp`), with the same bits for any thread count: run GPU atm jobs with `OMP_NUM_THREADS=8` (cases
+  `atm_glob_aqua_threads_8`, `atm_glob_gal10_threads_8`). glob_aqua 24.4 s to 21.4 s (physics 7.9 s to 3.0 s), glob_gal10 39.0 s
+  to 30.5 s (physics 14.2 s to 6.0 s).
+- **Physics on the device, started**: a kernel marked `LFRIC_KCAP_DEVICE_KERNEL` runs one thread per column, on fields used in place
+  in managed memory (`../lfric_core/support/device_physics.hpp`), with its scratch in managed memory too (`bl_exp` and `bl_imp`: a
+  per-thread arena, `../lfric_core/support/dev_arena.hpp`). `LFRIC_PHYS_DEVICE=0` runs the host code instead. Four kernels so far, all bit for bit:
+
+  | kernel | since | against the host code on the C12 cases |
+  |---|---|---|
+  | `pc2_checks`, `pc2_conv_coupling` | 2026-12-20 | no gain (pc2_checks 0.083 s, host 0.081 s) |
+  | `bl_exp` | 2026-12-21 | slower: glob_aqua 0.301 s, host 0.255 s; glob_gal10 0.635 s, host 0.434 s |
+  | `bl_imp` | 2026-12-21 | slower: glob_aqua 0.387 s, host 0.087 s; glob_gal10 0.622 s, host 0.123 s |
+
+  C12 has a few hundred columns, too few per launch to pay for the launch and the page moves; whether more columns per rank
+  change that has not been measured. The device code of `bl_exp` and `bl_imp` is generated from the host code by
+  `tools/gen_bl_device.py`. `bl_exp` stays on the host with `l_use_surf_in_ri`, `cldbase_opt_dp` or `cldbase_opt_md` 3, `l_rp2`
+  or a non-scalar `zht`, `oblen` or `cape` argument (no suite case).
+
+Written on 2026-12-22, NOT BUILT, NOT TESTED, and off unless asked for (all in one CUDA build; `LFRIC_PHYS_DEVICE=0` turns every one off but the radiation):
+
+| switch | what runs on the device |
+|---|---|
+| `LFRIC_CONV_DEVICE=1` | `conv_gr` (not UKCA tracers, nor deep convection) |
+| `LFRIC_MPHYS_DEVICE=1` | `mphys`; an earlier version matched glob_aqua bit for bit and was slower than the host |
+| `LFRIC_RAD_DEVICE=1` | the k-term loop of `lw`, `sw`, `lw_inc` and `sw_inc`, the sums over the k-terms and the gas tables (`=host`: the same kernels on the host; `LFRIC_RAD_DEVICE_REQUIRE=1`: no silent fall-back; `LFRIC_RAD_DEVICE_SUMS=host`, `LFRIC_RAD_DEVICE_GAS=host`: that part on the host) |
+| `LFRIC_BL2_DEVICE=1` | `sw_rad_tile`, `bl_exp_du`, `bl_imp_du`, `bl_imp2` (all three cloud schemes), and fewer transfers for `bl_exp` and `bl_imp` |
+| `LFRIC_SURFACE_DEVICE=1` | `jules_exp` |
+| `LFRIC_SURFACE_IMP_DEVICE=1` | `jules_imp` (not with 1.5 m diagnostics) |
+| `LFRIC_SURFACE_EXTRA_DEVICE=1` | `jules_extra` |
+| `LFRIC_OROGRAPHIC_DEVICE=1` | `orographic_drag` |
+| `LFRIC_SPECTRAL_DEVICE=1` | `spectral_gwd` |
+
+The tests `kcap_*_rad_device*` and `unit_rad_device*` choose the radiation's device path themselves, so in a CUDA build they run the new code
+without any switch. `tests/bench` measures from how many columns each switch pays.
+
+`LFRIC_UNVERIFIED=1` is something else: it lets `conv_gr` write optional outputs that were never compared with the Fortran, on host and device.
 
 Not done:
-- **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
-  `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
-- **Device libm**: float exp, log, pow, tan are ported (2026-12-19) and no kernel runs on the host for libm or stack reasons any more; cbrt, sinh, cosh, tanh, erf and the other float functions are unported and must not be called from device kernels.
-- **Host physics on threads (2026-12-19)**: the translated physics already splits its columns into fixed chunks over the host threads (`column_chunks.hpp`), and the GPU build gets the same bits with any thread count: run GPU atm jobs with `OMP_NUM_THREADS=8` (cases `atm_glob_aqua_threads_8`, `atm_glob_gal10_threads_8`). glob_aqua 24.4 s to 21.4 s (physics 7.9 s to 3.0 s), glob_gal10 39.0 s to 30.5 s (physics 14.2 s to 6.0 s). The physics code itself still runs on the host: putting it on the device (Fortran-translated lw, sw, mphys, conv_gr with their `std::vector` scratch and large call trees) is not started.
-- **Device physics (2026-12-20)**: zero-copy framework (`physics/device_physics.hpp`) plus `pc2_checks` and `pc2_conv_coupling` on the device, bit for bit; field zero-fills deferred (alloc 1.4 s to 0.12 s); halo exchange has a device gather/scatter and GPU-aware MPI path (untested with a CUDA-aware MPI or on H100). Still on the host: lw, sw, mphys, conv_gr, bl_exp and the rest (std::vector scratch, module globals, deep call trees).
-- **Next speed lever**: the remaining host physics (lw, mphys, sw, conv_gr); the ordered reductions are no longer a lever (device products are bit for bit but no faster, `LFRIC_DEVICE_PRODUCTS=1`; JOURNAL.md, 2026-12-19).
-- Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops, batch prefetch, skipping repeat prefetches, device-formed inner products.
+- **Physics still on the host** (without those switches): `lw` and `sw` (SOCRATES), `mphys`, `conv_gr`, `sw_rad_tile`, `bl_imp2`, `bl_exp_du`, `bl_imp_du`, the JULES kernels, the two drag schemes and every other
+  physics kernel not in the table above. What stands in the way is `std::vector` scratch, module variables and deep call trees; the `_du` kernels
+  also update dofs shared between cells, so their columns are not independent. This is the next speed lever: before the threads, the
+  physics was a third of the time steps' 22 s (glob_aqua) and 34 s (glob_gal10).
+- **Cases too big for the 8 GB card or the default 128 layers**: three 10-rank planar tests run out of memory. The 8-rank LAM cases
+  (`lam_ral4_2T_seuk`, `lam_ral4_lbcfile_2T_seuk`) pass in a build with `LFRIC_MAX_COLUMN_LAYERS=80`, the 150-layer planar cases with 160
+  and `agnesi_mountain` with 320 (2026-12-20). The 300-level 10-rank case cannot run on this card.
+- **Device libm**: cbrt, sinh, cosh and the float versions of everything but exp, log, pow, tan, sin and acos are unported and must not be
+  called from device kernels (`tools/check_device_libm.sh`, the ctest `lint_device_libm`).
+- **After the split**: the CUDA suite has not been rerun on the six separate repositories; it passed (apart from the 15 cases above) on
+  the monorepo with identical trees.
+- Tried without gain: device-formed inner products (`LFRIC_DEVICE_PRODUCTS=1`: bit for bit, no faster), prefetching before the host
+  physics, dropping fences between device loops, batch prefetch, skipping repeat prefetches.

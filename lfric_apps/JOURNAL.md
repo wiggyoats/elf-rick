@@ -6730,6 +6730,15 @@ physics of all of them under `src/physics`). It is now split the same way.
   Each physics library also configures and compiles on its own with only lfric_core beside it. The GPU suite was not
   rerun on the split repositories (their trees are identical to the monorepo branch that passed it).
 
+## 2026-12-21 - Device microphysics (mphys), WIP, paused
+
+- **lw judged blocked** (about 18-20k lines in the call tree, std::vector based storage, derived types, throws, one call per segment, `runes()` with about 500 arguments; whole physics call sites are only about 3 s of 21 s at 8 threads), so mphys went first.
+- **Design.** `lfric_apps/tools/gen_mphys_device.py` generates `science/physics_schemes/um/mphys_device_gen.hpp` (namespace `mdev`) from the host column code, which is untouched. Work arrays are `devarena::dvec` over a per-thread slice of a managed buffer (`lfric_core/support/dev_arena.hpp`, freed blocks come back once the blocks above are freed). Module variables get replica namespaces, libm goes through `lfric::dlibm`, throws become `fail()` (trap), one column per thread. `mphys.cpp` gets `run_device()` plus `LFRIC_KCAP_DEVICE_KERNEL("mphys")`. Falls back to the host for diagnostics, process rates, random parameters, first-call constants and the orographic scheme (`orog_rain`, which needs float `sin`/`acos`, not ported; all gal10 configs use it, so gal10 always runs on the host).
+- **Verified (CUDA build, devphys).** `regression_atm_glob_aqua` bit for bit with the device path on (arena peak 18.9 kB of 39.8 kB per thread). Full GPU gate with `LFRIC_MPHYS_DEVICE=1`: 558 tests, exactly the known 15 failures (agnesi_mountain, bryan_fritsch dry/moist mpi_10, grabowski_clark mpi_10, warm3dbubble x2, robert_moist x6, robert_moist_lam x2, lam_ral4 2T x2), nothing new. CPU release build: 558/558 (3500 s).
+- **Timing (glob_aqua_threads_8, GPU build, OMP 8): the device path is slower.** mphys 7.66 s device vs 0.58 s host (24 calls; precipitating calls take about 0.29 s each for 864 columns, one thread each, 255 registers and 5 kB stack). A C12 grid gives too few threads for the long serial per-column work. gal10 falls back to the host (0.69 s vs 0.79 s, noise). So the device path is **opt-in** (`LFRIC_MPHYS_DEVICE=1`); the default is the host.
+- **Not done.** Speed-up (would need parallelism inside a column or much larger grids), float `sinf`/`acosf` port (glibc 2.43 sources in `~/src/glibc-2.43`), gal10 device timing, rsolver64 (solver untouched), build directories not yet deleted. Other schemes untouched.
+- A shared-CPU note: the `split` worktree's build directory was deleted by another session while this CUDA build used its Kokkos sources; worked around with a symlink to a copy.
+
 ## 2026-12-21 - The Fortran-to-C++ translators follow the six-repository layout
 
 - **What changed.** `f2c_parse.py` (the five copies: `science/physics_schemes/{f2c,comorph/f2c,hoc/f2c}`, `ukca/ukca/f2c`,
@@ -6829,6 +6838,375 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
 
+## 2026-12-22 - Review of the device boundary layer and the four suite options, by reading (branch review-fixes)
+
+Read against the Fortran: the device boundary layer (`git diff cf0280dd accdde3d`) and the options merged by 50c30f56. NOT BUILT, NOT TESTED.
+
+- **Fixed: refusals that were traps on the device.** `run_device` in `bl_exp.cpp` tested four options, but `bl_device_gen.hpp` turns some forty
+  refusals of the host call tree into traps. With `sbl_opt='lem'`, for example, a CUDA run ended with "CUDA kernel launch failed" where the host
+  names the option. `device_options_ok` now tests the condition of each and leaves the call to the host code. `bl_imp`'s call tree has none.
+- **Fixed: options that were ignored.** `l_elev_lw_down=.true.` (`jules_land_sf_explicit_jls.F90`: the downward longwave corrected for the tiles'
+  elevation), `blayer_placement='slow'` and `convection_placement='slow'` (`slow_physics_alg_mod.X90`) ran as if off or 'fast'. They are now refused.
+  Older than the reviewed changes; no reference case sets them.
+- **Upstream notes:** N48 (lake evaporation written unconditionally), N49 (`set_topography` with several horizon layers), N50 (`beta_precip` writes
+  `ai` and `bi`).
+- **Arena, counted from the declarations:** about 990 bytes a level plus 12 kB on `bl_exp`'s deepest call chain against 2400 a level plus 64 kB;
+  210 plus 1.2 kB on `bl_imp`'s against 4000 plus 64 kB.
+
+To verify: build (host and CUDA), then in the CUDA build
+`ctest -R "kcap_bl_exp|kcap_bl_imp|regression_atm_glob_(aqua|gal10)$"`, and check that `bl_exp` still runs on the device for them (`LFRIC_BDEV_PEAK=1`
+prints a line for each call); a copy of `glob-gal10` with `blayer.sbl_opt='lem'` should stop with "ex_coef: sbl_op not ported" on the CUDA build. The
+whole suite on the host for the three new refusals. `python3 lfric_apps/tools/gen_bl_device.py --check`.
+
+## 2026-12-22 - Audit of the namelist options (branch review-fixes)
+
+By reading; NOT BUILT, NOT TESTED (`gungho_model.cpp` and `smagorinsky.cpp` syntax-checked only). The table of all 1472 options is `OPTION_AUDIT.md`, the
+script that lists them `tools/option_audit.py`.
+
+- **Were ignored, and set by tasks of the suite (refused by name until ported):** `surf_temp_forcing='int_flux'` and
+  `ancil_option='idealised'` (camembert_case3_gj1214b-C12), `init_option='checkpoint_dump'`, which runs as 'analytic' (the three nwp_gal10 DA tasks).
+  All four tasks stopped before for another reason.
+- **Refused now** (`refuse_ignored_options`, at the start of `Settings::from_file`): `spinup_alpha`, `broken_w2_projection`, `calculate_detj='averaged'`,
+  the departure-point methods other than 'ffsl' / 'timeaverage', `n_orog_smooth`, `coarse_aerosol_transport`, an orography mesh other than the prime
+  mesh, `w0_multigrid_mapping` with coarse nudging, `calendar_type='d360'` with physics, `mphys_erosion`, `llcs_first_outer`, `l_point_data`,
+  ancillaries with an analytic start, `init_option='fe_start_dump'`, `internal_flux_method='non_uniform'`. `smag_l_calc='use_geo'` had a refusal that
+  compared with 'UseGeo' and never fired. No reference case or suite configuration sets one of these values (a script evaluated the conditions over them).
+- **`gen_bl_device.py`** now stops, when it writes and with `--check`, if a trap of `bl_device_gen.hpp` is reached under a condition for which
+  `device_options_ok()` does not return false (`tools/bl_device_traps.py`). It works on the text of the conditions. Four conditions it cannot see
+  from the options are listed in it with the reason.
+- **Doubts:** the integers and reals marked "used" were checked by name, not by comparing the arithmetic; the `gungho_model` tasks of the suite had no
+  configurations to check.
+
+To verify: build, then the whole suite on the host (no case may stop with "is not ported" that ran before), and copies of a case with a refused value,
+e.g. `glob-gal10` with `calculate_detj='averaged'` and a Smagorinsky case without boundary layer with `smag_l_calc='use_geo'`, which must stop with the
+option's name. `python3 lfric_apps/tools/gen_bl_device.py --check` and `python3 lfric_apps/tools/bl_device_traps.py`.
+## 2026-12-22 - The rest of the translator scripts follow the six-repository layout (branch f2c-paths-2)
+
+Closes the "Not done" of the 2026-12-21 entry on the translators. Python and shell scripts and docs only: no C++ changed, nothing built, no
+test or model run. The translators themselves were run, into a scratch directory.
+
+- **Where the scripts live.** `f2c_soc.py`, `gen_config.py` and `gen_gascalc.py` existed in five identical copies. Their output is SOCRATES and
+  `interfaces/socrates_interface` code, and the Fortran and coverage they read are under `lfric_apps/reference`, so the one copy kept is in
+  `lfric_apps/science/physics_schemes/f2c`; those in `comorph/f2c`, `hoc/f2c`, `ukca/f2c` and `casim/f2c` are removed. `fdbg.py` reads the
+  Fortran with the `f2c_parse.py` beside it, so it stays with each translator in use (UM, CoMorph, HoC, UKCA), now the same file in all four:
+  the UM and CoMorph copies were an older version without the `use f2c_dbg_mod` line that `build_lfric_atm_dbg.sh` needs. CASIM's copy is
+  removed (its parser is the UM one: use `F2C_DIR=.../science/physics_schemes/f2c`). `gen_wrap.py` (HoC only) names no paths and is unchanged.
+  `comorph/f2c/conv_gr_files.txt` was an old list that nothing reads (`comorph/gen_files.txt` is the current one): removed.
+- **Paths.** Headers through `inc()` / `find_header()`; the lw/sw kernels go to `F2C_KERNEL_DIR` (default `<outdir>/kernel`); `F2C_OUT` for the two `gen_*`.
+  `SOC_ANNOTATE` defaults to `reference/kcap/annotate_case.sh`; `COVCASES` must be set, and a case without a coverage tree now stops
+  the run (it was skipped silently, which left every file without coverage).
+- **Bugs found.** (1) The kcap runner template had one argument too many, so any run that reached
+  `lw_code` or `sw_code` stopped with a TypeError. (2) `RESHAPE(..., ORDER=...)` lost its ORDER: a regeneration would have written `gk4` of
+  `scale_wenyi` in the wrong order without a word. The committed table is right; the translator now gives the same values. (3) Since the
+  2026-12-21 change `f2c.modgen` looked for committed UM mirrors first, so `f2c_soc.py` could have appended to them; it now passes `search=False`.
+- **Compared with the committed code.** Existing coverage trees were used (`COVCASES=glob-gal10-dump,lam-ral4-seuk,glob-gal10-clim-cosp`, roots
+  `lw_code sw_code lw_inc_code sw_inc_code lw_mts_code sw_mts_code socrates_init`; the original roots are not recorded and the `rad_gas`
+  coverage is gone, so this is a guess). `f2c_soc.py` writes 184 files. Before the restructure (old tree, with only bug 1 fixed) and now: same
+  files, same bodies apart from `scale_wenyi` (bug 2). Against the committed files: 98 identical, 80 differ, 6 have no committed file of that name
+  (`lw_inc_kernel_mod`, `sw_inc_kernel_mod`, `socrates_bones`: committed as `kernel/lw_inc`, `kernel/sw_inc`, `bones`; the includes of these three
+  headers are the only ones that do not resolve). Of the 80, 60 have stubs for lines these three cases do not run; the other 20 are mostly module
+  mirrors and headers with additions from other runs or by hand. I did not go through the 80 one by one.
+  `gen_config.py` (both mirrors) and `gen_gascalc.py` regenerate byte for byte, the latter after `any_time_varying()`, written by hand in the header, was added to it.
+- **Cloned separately.** The same runs from scratch copies laid out as `elf-rick-{core,apps,jules,socrates,ukca,casim}` gave the same files (before the fix of bug 2).
+- **Other scripts that still had the old layout:** `tools/gen_atm_sites.py` and `comorph/hand/annotate_union.py` (wrong root), `ukca/hand/reapply.py` (8 of its files are
+  now in lfric_apps; a run on the committed code changes nothing), `reference/scripts/setup_cloud.sh` (`cd port`), `make_scm_survey_cases.sh` (RADAER links).
+  The two shell scripts were edited, not run.
+- **Docs.** The roadmap's GPU section as of 2026-12-21 (four device physics kernels, the timings, what is left). It said that no kernel keeps `host_libm`; three do
+  (`nudging_kernels.hpp`, two in `skeb_kernels.hpp`). Old `port/` paths replaced in `ATM_PLAN.md`, `HPC_BENCHMARK_PROMPT.md`, `PSY_REMAINING.md` and `reference/kcap/*.md`.
+- **Left.** `casim/f2c/f2c.py` and its `f2c_parse.py` still generate nothing that is committed. `TESTING.md` and `README.md` still say that loops calling
+  `exp`, `sin` and the like run on the host in the GPU build, which has not been so for most of them since 2026-12-18.
+
+To verify (NOT BUILT, NOT TESTED; no compiled file changed): `cmake --preset release && cmake --build --preset release -j8` in lfric_apps; and the
+translator, from `science/physics_schemes/f2c`:
+`COVCASES=glob-gal10-dump,lam-ral4-seuk,glob-gal10-clim-cosp python3 f2c_soc.py <scratch dir> lw_code sw_code lw_inc_code sw_inc_code lw_mts_code sw_mts_code socrates_init`,
+`F2C_OUT=<scratch dir> python3 gen_config.py radiation_config_mod:radiation_config_mod_all radiative_gases_config_mod`, `F2C_OUT=<scratch dir> python3 gen_gascalc.py`.
+
+## 2026-12-22 - TESTING.md and README.md: libm on the GPU, and the 15 GPU failures listed
+
+Docs only (NOT BUILT, NOT TESTED). Both files still said that kernels calling libm run on the host in the CUDA build; they now describe
+`lfric::dlibm` as the code has it (functions read from `device_libm.hpp` and `device_libm_tanh.hpp`, `host_libm` from a search of the kernels).
+TESTING.md lists the 15 known GPU failures with ranks, layers (from each case's `configuration.nml`), cause and the build in which they pass,
+from the entries of 2026-12-18, 2026-12-20 and 2026-12-21. The 2026-12-20/21 entry's "robert_moist x6 including 300_levels" is a miscount: there are
+five such tests (`tests/CMakeLists.txt`), and with five the list adds up to its 15.
+
+## 2026-12-22 - The last three `host_libm` kernels run on the device (branch host-libm)
+
+NOT BUILT, NOT TESTED. `nudging.cpp` and `stochastic_physics.cpp` were syntax-checked with g++ (release flags); no CUDA compiler was run.
+
+- **Why each was on the host.** None needs a function that `lfric::dlibm` lacks, so nothing was ported from glibc and `tests/libm` is unchanged.
+  Every libm call they reach is in double precision:
+
+  | kernel | libm it reaches | why it was on the host |
+  |---|---|---|
+  | `nudging_ecmwf_vert_interp_kernel` | exp, log, pow | written on 2026-12-19 on a branch without the device libm; and a second reason, below |
+  | `dg_convert_hdiv_field_kernel` | tan, sin, cos, asin, atan (the Jacobian) | written on 2026-12-17, the day before the device libm, on another branch |
+  | `project_ws_to_w1_operator_kernel` | the same, with atan (`chi2llr`) and sin, cos (`sphere2cart_vector`) | the same |
+
+  The 2026-12-19 entry's "`host_libm` is gone from every kernel" was true of its branch; these came in with the merge of 2026-12-20.
+- **The nudging kernel could not simply lose the flag.** Its `ak_ec`, `bk_ec` were raw pointers to the constant tables of `ecmwf_levels.hpp`, host
+  memory that a device kernel cannot read. They are now `psy::ScalarArray`s (managed memory in a CUDA build), copied once in
+  `nudging_initialise` and kept in `NudgingState`. The arithmetic is unchanged. Its column arrays hold `max_column_layers` layers (128 on CUDA) and nothing
+  checked that; a longer column now stops with "nudging: too many layers for the kernel" (on the CPU the limit is 512).
+  Its arrays take about 6.4 kB of stack, below the 12.3 kB of the largest kernel of 2026-12-19, so the local-memory reservation should not grow (not measured).
+- **The two SKEB kernels** only lose the flag: their other code (Jacobian, `matmul_step`, `matmul_transposed_dot`) already runs on the device in other
+  kernels, and they write to discontinuous spaces or per-cell operator entries, so no two cells write the same value.
+- **The mechanism stays** (`psy::HostLibm`, `KernelSpace`) for a kernel that needs an unported function; `psy.hpp`'s comment no longer names exp, log, pow and tan in single
+  precision as missing. `tools/check_device_libm.sh`: only the description changed. It now states the rules, that it has no exemption for `host_libm`
+  kernels, and what it does not scan (the physics, including its device kernels). Its pattern, run as a plain grep, finds nothing.
+- **Doubt.** `device_libm.hpp`'s comment still lists tanh as uncovered (it is in `device_libm_tanh.hpp`); left alone because device-physics-2 is editing that file.
+
+To verify, in lfric_apps:
+- CPU: `cmake --build --preset release -j8 && ctest --preset release -R 'nudge|stph_fe|lint_device_libm'`.
+- GPU (configure line in TESTING.md), through `gpu_run.py`, the 6-rank ones under `tests/gpu_mps_run.sh`:
+  `ctest --test-dir build/cuda -R 'regression_atm_glob_gal10_(nudge|stph_fe)'`; then `cuobjdump -res-usage build/cuda/gungho_model` for the largest kernel stack.
+## 2026-12-21 — conv_gr on the device (WIP, paused, NOT verified)
+
+Work paused at Chris's request. State of branch `device-conv`:
+
+- **Done and compiles:** `tools/gen_conv_device.py` generates `science/physics_schemes/um/conv_device_gen.hpp`
+  (44 convection files plus conv_gr, namespace `cdev`, one CUDA thread per column, arena from `dev_arena.hpp`).
+  `conv_gr.cpp` dispatches to it under `KOKKOS_ENABLE_CUDA` when `devphys::enabled()` and `device_ok()`
+  (host fallback for UKCA tracers, deep convection, smagorinsky, optional-output arrays). The CUDA build compiles clean.
+- **Verified:** host path unchanged (`LFRIC_PHYS_DEVICE=0`, kcap bomex passes).
+- **Not verified:** the device kernel has never completed. `kcap_conv_gr_bomex` hangs (GPU 100%, host spinning).
+  The trace trap never fired, so threads hang early in `conv_gr_code`, before the second function entry. No bit-for-bit
+  result, no CPU suite (558), no GPU gate, no timings, no arena/stack calibration.
+- **Debug leftovers:** the generated header carries `LFRIC_CDEV_TRACE` instrumentation (off unless
+  `LFRIC_CDEV_TRACE_ON`). The `cdev_fail` printf has a cosmetic `\\n` escape bug in the generator.
+- **Next step:** find the hang. Write stage markers to managed memory so the host can read them after a timeout,
+  unit-test the arena alloc/release, and check module constants upload. Then bit-for-bit, calibrate, suite, gate, timings.
+
+### 2026-12-21 (later) - conv_gr device: what the hang is (paused again, NOT fixed)
+
+- **The "hang" is a trap, not a loop.** Stage markers (mapped host memory, one int per column thread, debug-only via
+  `CDEV_STAGES=1 tools/gen_conv_device.py`, which defines `LFRIC_CDEV_STAGES` in the header, adds a 30 s watchdog and an
+  upload read-back in `run_device`) showed all threads at `cor_engy_6a`. A second run (markers on every statement) no longer
+  hung: it printed `conv_gr device code: unsupported path at conv_device_gen.hpp line 1765` for every column, then
+  `cudaErrorLaunchFailure`. The old hang came with the broken `\\n` in `cdev_fail`'s printf (fixed in the generator PRELUDE).
+- **Line 1765 is the `else` of `if (l_mr_physics || l_improve_cv_cons)` in `cor_engy_6a`** (host: "lines 433-445 not
+  ported", never reached on the host). The outer condition (`cor_method` mx_rho or rho) was true on the device and the inner
+  false, so on the device `l_mr_physics` and `l_improve_cv_cons` both read false (host: `l_improve_cv_cons` defaults true).
+  Most likely the `__constant__` replicas do not hold the uploaded values (upload ineffective), or `l_mr_physics` is false on
+  the host in a conv-only run while the host path never reaches the branch for another reason.
+- **Next step:** build with `CDEV_STAGES=1` (generator now has `verify_upload()`, reads every replica back and prints
+  `upload mismatch: <module>::<var>`; that build was started but killed unfinished), run kcap_conv_gr_bomex via gpu_run.py,
+  fix the upload (check `cudaMemcpyToSymbolAsync` ordering in `run_device`), then regenerate WITHOUT `CDEV_STAGES` for
+  the final commit. The committed header is currently the stage-instrumented one (WIP). Then bit for bit, CPU suite, timings.
+
+### 2026-12-22 - conv_gr device: the cause of the trap, generator checks, optional outputs (NOT BUILT, NOT TESTED)
+
+- **The upload was never wrong.** `l_mr_physics` and `l_improve_cv_cons` were not read as false; the entry above
+  misread the message. `correct_small_q_conv`, the call after `cor_engy_6a` in `shallow_conv_6a` and `mid_conv_6a`, takes two
+  `std::string` arguments. Their constructor is a host function. nvcc only warns about calling one from a host-device function,
+  and treats the device code from the call on as unreachable.
+  - Read from the `kcap_tests` binary of the failing run (its `conv_gr` cubin, instruction words decoded by hand: no `nvdisasm` here):
+    the shallow path calls `cor_engy_6a` with no test of `l_cv_conserve_check` (no instruction reads that constant), nothing of
+    `shallow_conv_6a` after the call exists, and the next block in memory is the "line 1765" printf and trap of the copy of
+    `cor_engy_6a` inlined into `mid_conv_6a`. So `cor_engy_6a` returned normally and each column fell into that block.
+  - The same binary has all 165 replicas, and `upload()` passes the right host address and size for the two flags.
+  - The first "hang" (before the markers) is probably the same fault falling into some other block; not shown.
+- **Generator** (`tools/gen_conv_device.py`): a character argument becomes `cdev::Str` (a literal's pointer). It now stops with an
+  error for: a call, `std::` name or statement not known to be right on the device; a module name with no replica; a module
+  variable the device code writes; one that `conv_gr.cpp` sets after the upload. I checked that it rejects the old
+  `std::string` code, a write of `l_wtrac_conv`, and a variable missing from the replicas. `-DLFRIC_CDEV_STRICT` turns nvcc's
+  own two warnings into errors (opt-in: it may also hit harmless host-pass calls such as `devarena::detail::alloc`).
+  Two runs give the same file and `--check` passes; markers, watchdog and read-back are only in the `CDEV_STAGES=1` header.
+- **Runner.** Upload errors throw. `upload` is `static`, so the one-copy-per-unit bug of the boundary layer cannot occur if a second
+  file includes the header. The 24 kB stack limit is only set when `LFRIC_CONV_STACK_BYTES` is given, and before the upload: the
+  driver raises the stack itself, and that binary's entry asks for 12.7 kB (more now that the dropped code is back).
+- **Arena.** Counting the arrays declared along the deepest call chain gives about 2.9 kB per level plus 16 kB for one column
+  (218 kB at 70 levels). The slice is now 32 kB + 4 kB per level (was 64 kB + 12 kB), so more columns fit a batch.
+- **Optional outputs, Smagorinsky.** The 40 optional diagnostics that threw in `conv_gr_code`, and `delta_smag`, are now written from
+  `conv_gr_kernel_mod.f90` for host and device; they run only when asked for. `device_ok()` therefore refuses only the
+  UKCA/dust tracers on the last outer iteration, `iconv_deep > 0` (not ported on the host either), and a derived diagnostic asked for
+  without its inputs (the host throws).
+- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp`, and on the generated header with stand-ins for the CUDA names. Nothing by nvcc.
+- **Doubts.** `kmax_term` in `shallow_conv_6a` is a maximum over the segment on the host and the column's own value on the device;
+  the downdraught loops mask by column, so I expect equal results. No reference case covers the new diagnostics or Smagorinsky.
+- **To verify** (from `lfric_apps`; GPU runs through `gpu_run.py`):
+  - `python3 tools/gen_conv_device.py --check`
+  - CUDA build as in TESTING.md; look for warnings 20011 and 20014 in `conv_gr.cpp`, or add `-DLFRIC_CDEV_STRICT`.
+  - `LFRIC_CONV_ARENA_REPORT=1 ctest --test-dir build/cuda -R kcap_conv_gr --output-on-failure`, then with `LFRIC_PHYS_DEVICE=0`.
+  - If it still stops: `CDEV_STAGES=1 python3 tools/gen_conv_device.py`, rebuild, rerun; regenerate without it before committing.
+  - `flock ~/game-opt/.lfric-ctest.lock ctest --test-dir build/release -j4 --timeout 1500`, the GPU gate, then timings.
+
+### 2026-12-22 (later) - conv_gr device: refusals, segment dependence, unverified options (NOT BUILT, NOT TESTED)
+
+- **Unverified options refused again.** The 40 optional diagnostics (on the last outer iteration) and `smagorinsky` throw by name in
+  `run()`, for host and device alike, unless `LFRIC_UNVERIFIED=1`, which prints one warning. This replaces "they run only when asked
+  for" above. The generator checks that `unverified_outputs` in `conv_gr.cpp` holds every optional array but `cv_top` and `cv_base`.
+- **Segment dependence: one real case, in the Fortran too.** `shallow_base_stress` has `omg2_jump=0.0` (and `omg1_jump=0.0`), a
+  whole-array assignment, inside its loop over columns. When a column has `c == 0` and `du == 0` or `dv == 0` (no surface stress and no
+  shear, e.g. `v = 0` everywhere), every column before it in the segment's list loses its jump. So the result of the host and of the
+  Fortran depends on `conv_gr_segment` whenever only some columns of a segment do this. A device thread sees one column, so each
+  column now notes whether it was in the list and took that branch; `segments_agree()` replays the host's segments
+  after the launch, and if a column had a value to lose, the arrays are put back and the host code runs the call.
+- **Every other quantity taken over the segment** (all bodies of the call tree read; none changes a column's result):
+  - `kmax_term` for `dd_all_call_6a`: above its own `kterm` a column has no downdraught (`bddi_c`, `bdd_on_c` false) and `precip` is zero (at
+    `kterm + 1` because `parcel_6a` zeroes `flxkp1` and the condensate at termination). `chg_phse` and `pevp_bcb` then change
+    nothing with the allowed `pr_melt_frz_opt`. `kmin`, the one state carried down, is reset at the column's `kterm`.
+  - `kmax_term` for `evap_bcb_nodd_all_6a`: a column only joins `index2` from `kterm + 1` down.
+  - Counts used as list lengths or to skip a call with nothing in it: `n_shallow`, `n_mid`, `n_congestus`, `ncposs`, `nconv`, `nterm`, `ndet`,
+    `npossdd`, `nnodd`, `nddon`, `nddon_tmp`, `nsofar`, `nmid`, `n_mdcld`, `n_mdcld_mult`, `nconv_all`.
+  - `calc_w_eqn` clears `w2p(:, k+1)` for all columns when any convects at level k: it is still zero for the others.
+  - `flag_correct` is used for water tracers only, the "any" test in `convec2_6a` for UKCA tracers only (neither on the device).
+  - `error_point`: a refusal. `qsat` over `npnts` also computes unused points. `ntpar_max` is `nlev - 3`.
+  - `anv_lev` in `calc_3d_cca` can keep the previous column's value when `anv_opt = anv_limited_pressure_depth`: segment dependent on the
+    host as well, never set by the port (`anv_opt = 0`), and sent to the host.
+- **Refusals.** The generator follows the call tree from `conv_gr_code` with the arguments of each call and works out which module
+  options let each refusal be reached. It writes them as `conv_dev::host_only_option()`, asked by `device_ok()`: 79 tests, none true for the
+  options the port sets. Five refusals depend on a column's values (negative q at level 1; `w2p <= 0` in an ascent, shallow and mid;
+  mid-level convection at the model top, and its `error_point`). There the column notes it and carries on, and
+  `run_device()` puts the arrays back and lets the host refuse by name. The generator and `--check` fail for a refusal with neither, for
+  one that would send every call to the host, for a missing call in `conv_gr.cpp`, and for a new whole-array assignment inside a column loop. I
+  tried these on altered sources.
+- **Also found.** Without `l_mom` the scheme runs on `nlayers` levels and `init_6a_npnts` sets `du_deep` .. `dv_midlev` one level past
+  their end. The port always sets `l_mom`; the device refuses it false. The host overrun is not fixed.
+- **Runner.** Arrays the kernel writes (found from its source) that the record holds by reference are copied on the device before the
+  launch, for putting back: extra device memory and one copy per array. Only written arrays are copied out.
+- **Deep convection: not ported, because nothing reaches it.** `um_physics_init_mod.f90` sets `iconv_deep = 0` for every configuration
+  (`imdi` with CoMorph), no other code assigns it, `Run_Convection` is never read (only `check_run_convection` is called), and no
+  rose-meta item exists. A Fortran reference case would need a changed Fortran source.
+- **Checked:** `g++ -fsyntax-only` as in the previous entry. The `#ifdef KOKKOS_ENABLE_CUDA` parts of `conv_gr.cpp` and the
+  `__CUDA_ARCH__` lines (status word) have not been seen by any compiler.
+- **To verify:** the list of the previous entry, and:
+  - `LFRIC_CONV_ARENA_REPORT=1` says when the host code was used or device results were dropped. If `kcap_conv_gr_bomex` drops them, the
+    test passes without having tested the device.
+  - A run with `conv_gr_segment=1` against 16 shows whether a case meets the `shallow_base_stress` dependence.
+## 2026-12-22 - Device microphysics: sinf and acosf, new storage and transfers (branch device-physics-2). NOT BUILT, NOT TESTED
+
+Coding only: g++ `-fsyntax-only` on the host build of `mphys.cpp`, and on the device branch with stand-ins for the CUDA names (types and
+calls; the `<<<>>>` launches removed). nvcc has not seen any of it, nothing has run, and there is no new timing.
+
+- **libm.** `lfric_core/support/glibc_libm_sincosf.hpp` ports glibc 2.43's `sinf` and `acosf`, `device_libm_sincosf.hpp` adds
+  `lfric::dlibm::sin(float)` and `acos(float)`. The installed libm (2.43-2ubuntu2.8) picks `__sinf_fma` by ifunc on this CPU (FMA and
+  AVX2); the fused operations are the ones in its disassembly. `acosf` has no ifunc variant and its code has no fused operation. The
+  coefficients and tables were compared with the bytes of the installed library. `cosf` is not used by the orographic scheme and is not
+  ported. `tests/libm/glibc_libm_f32_check.cpp` and `glibc_libm_f32_device_check.cu` cover both functions over all 2^32 inputs (not run).
+- **`orog_rain` no longer falls back to the host** in the device path, so the gal10 cases will run on the device for the first time
+  when `LFRIC_MPHYS_DEVICE=1` (`lsp_froude_moist` and `lsp_orogwater` have never run there).
+- **Why the first version was slow (reasoning from the code, not a measurement).** The code allocates about 400 one-element arrays per
+  level (`lsp_ice` 90, `ls_ppnc` 85, six in each `lsp_moments`). Each one was a block in the thread's arena, whose headers and data
+  are in global memory: about ten dependent accesses per allocation and release, each touching 32 cache lines per warp because the
+  slices are contiguous. At 70 levels that is a few hundred thousand serial round trips, 0.1 s or more per call, the size of the
+  0.29 s measured. Next to that, page migration, the 134 separate constant uploads and the NaN fill (39 arrays) look small.
+- **Storage** (`lfric_core/support/dev_column.hpp`, new; `dev_arena.hpp` and so the boundary layer are unchanged). The generator makes
+  the point counts the constant 1, so work arrays over the points are `pvec` (registers or stack), those over the levels `lvec` in an
+  arena interleaved by warp (`lptr`, stride 32), in device memory instead of managed. Functions with one call site are forced
+  inline. The NaN fill is dropped on the device (the host keeps it, and it is what shows that nothing reads an unset element). The
+  generator stops on an array length, a struct field or a point count it does not know. No arithmetic statement changed.
+- **Transfers** (`mphys.cpp`). The arguments are copied to one block of device memory and the written ones copied back, so managed pages do
+  not move; `LFRIC_MPHYS_STAGE=0` uses the fields in place with prefetches, as before. The four process-rate arrays are not sent.
+  Module variables are uploaded only when they changed. One warp per block; chunks of up to 8192 columns (arena at most 256 MB).
+- **Timing hook.** `LFRIC_MPHYS_TIMING=1` prints upload, launch, kernel and copy-back seconds at exit (`=2` each call as well). It waits for the
+  device between the parts. `LFRIC_MDEV_PEAK=1` now prints arena words.
+- **Kernel not split.** Set-up, level loop and output share about 35 level arrays, and the level loop, which holds nearly all the work, cannot
+  be split without storing `lsp_ice`'s state between kernels. Worth another look only if the timing shows spills dominate.
+- **Doubts.** nvcc may warn or refuse where a `__constant__` replica is passed by reference to `ConstantCache::update` (host code; the
+  CUDA header's own template does the same). Forced inlining may raise compile time and memory. Double precision is slow on a GeForce
+  (the ported `powf`, `expf` use it), so the device may still lose on a C12 grid. Refused options: next item.
+- **Refusals.** Each `throw` in the copied code is a trap on the device. `tools/device_traps.py` (new) makes the generator pair each one
+  with a host-side condition (`REFUSALS` in `gen_mphys_device.py`) and write `mdev_host::device_options_ok()`, which `run_device` tests:
+  a refused option goes to the host code, which refuses by name. The generator, also with `--check`, stops when a refusal has no
+  entry, its condition in the code differs from the entry's, or an entry has no refusal left.
+
+To verify (from `lfric_apps`, CUDA environment and configure line as in TESTING.md):
+
+- `python3 tools/gen_mphys_device.py --check`
+- `g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I ../lfric_core/support tests/libm/glibc_libm_f32_check.cpp -o fcheck`, then
+  `./fcheck sinf 8` and `./fcheck acosf 8`
+- `nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I ../lfric_core/support tests/libm/glibc_libm_f32_device_check.cu -o dfcheck`, then
+  `gpu_run.py -- ./dfcheck sinf` and `gpu_run.py -- ./dfcheck acosf`
+- CUDA build, then with `LFRIC_MPHYS_DEVICE=1 LFRIC_MDEV_PEAK=1`: `regression_atm_glob_aqua`, `regression_atm_glob_gal10`; no
+  "host fallback" line should appear for gal10 except where a diagnostic is due
+- the same two with `LFRIC_MPHYS_TIMING=1`, with and without `LFRIC_MPHYS_STAGE=0`, against `LFRIC_PHYS_TIMING=1` without the device path
+- the GPU gate with `LFRIC_MPHYS_DEVICE=1`, and the CPU suite (`mphys.cpp` changed only inside `KOKKOS_ENABLE_CUDA`, and in its includes)
+
+## 2026-12-22 - Radiation on the device, first stage: the k-term loop, lw and sw (branch device-radiation)
+
+**NOT BUILT, NOT TESTED.** The four changed or new .cpp files pass `g++ -fsyntax-only` with the CPU flags; nothing has been through nvcc,
+and no kernel has been run on anything. Opt-in: without `LFRIC_RAD_DEVICE` the host code runs as before.
+
+- **What the suite runs.** gal10 and aqua: McICA, combined ice and water cloud, `scatter_method_lw = hybrid`, k_eqv_scl gas overlap (runes'
+  default), two-stream (Elsasser lw, PIFM80 sw), `sp_{lw,sw}_ga9`. Segments whose `n_cloud_layer` is 0 run as `ip_cloud_clear`. ral4: `scaling` with
+  `maximum_random`, that is `mix_column` / `solver_mix_direct_hogan`, plus the `*_inc` kernels; not covered here.
+- **Call tree** (lines of the translated files, including the branches the suite does not take): `runes` and the `set_*` routines 6700;
+  `radiance_calc` 1130; the preparation of a band (`grey_opt_prop`, `opt_prop_*`, `scale_absorb`, Planck, look-ups) 3500;
+  `solve_band_k_eqv_scl` 706; everything below its k-term loop on this path 2560; `augment_*` 1860. The ral4 solver adds about 1500. The k-term loop's libm
+  use is `exp` and `sqrt` only.
+- **The second dimension** (from the spectral files and `mcica_data`): lw 9 bands, 81 major k-terms, 87 sub-columns: 168 solutions per
+  column and call. sw 6 bands, 41 k-terms, 51 sub-columns: 92 solutions. A band has 5 to 17 k-terms (lw).
+- **The split.** Everything up to the k-term loop and the sums after it stay in the host code, which has the derived types, strings and options;
+  the k-term loop goes to the device with flat arrays. All the segments of a call go through the bands together (their columns make one batch), because
+  the segments are grouped by cloud top and are far too small one by one. A launch per band and step:
+
+  | kernel | threads |
+  |---|---|
+  | MinorLayer, ClearLayer, CloudLayer (all the `exp`, the two-stream coefficients) | column x layer x (k-term or sub-column) |
+  | MinorColumn (fluxes of the minor gases, k-weighted sums) | column x gas |
+  | ClearSolve, CloudSolve | column x (k-term or sub-column) |
+  | GreyLayer, Combine | column x layer, column x level x k-term |
+
+  Every sum is taken in the host's order: over the k-terms of a gas inside one thread, over the gases and sub-columns inside one thread, and over the
+  k-terms and bands by the host's own `augment_radiance` from the stored fluxes of each k-term.
+- **Memory**, estimated for 70 layers in lw band 1 (17 k-terms, 17 sub-columns): per column about 70 KB of sub-column cloud (`c_sub`, 64 x 2 types),
+  20 KB of band inputs, 130 KB of work, 40 KB of fluxes. A batch of 2048 columns (`LFRIC_RAD_DEVICE_COLUMNS`) is about 0.5 GB on the device. The host holds the
+  state of all its segments at once, of the order of 0.2 MB per column.
+- **Files.** `socrates/socrates/rad_device_kernels.hpp` (the kernels, by hand), `rad_device.{hpp,cpp}` (checks, staging, launches),
+  `rad_device_fluxes.hpp`; `rad_device_gen.{hpp,cpp}` and `kernel/{lw,sw}_device_gen.hpp` from `tools/gen_rad_device.py`. The generated code is host code:
+  `runes` and `radiance_calc` cut into phases with their locals as members, and the end of `solve_band_k_eqv_scl`, statement for statement. `lw.cpp` and `sw.cpp` got
+  a dispatch block; the host path in them, and every other host routine, is unchanged.
+- **Fall-back.** `lw` and `sw` do not enter the path unless the cloud is off or McICA with ice/water representation. Inside it, `check_segment` and
+  `make_terms` test every option the kernels lack, by name; a segment or band refused there is solved by the host's `solve_band_k_eqv_scl`.
+  `LFRIC_RAD_DEVICE_REQUIRE=1` turns that into an error that names the option, so a test cannot pass by falling back.
+- **Checks in the generator** (after the other device branches' findings: nvcc only warns about a host function called from device code, and drops
+  what follows the call). It refuses any call in the kernels that is not known to run on the device, functions without `KOKKOS_INLINE_FUNCTION`, qualified names
+  that are not constants (they would need a device copy), writes to the options and tables, and a missing refusal for a listed option. The kernels have no trap.
+  Tried on seven deliberate mistakes: each was reported. The list of options (`REFUSED`) was made by reading the call tree, so it is only as complete as that reading.
+- **Kernels on the host.** They are ordinary Kokkos functors: a CPU build with `LFRIC_RAD_DEVICE=1`, or a CUDA build with `LFRIC_RAD_DEVICE=host`, runs
+  them on the host's threads. A difference there is in the rearrangement; one only on the GPU is in the device build or libm.
+- **Doubts.** (1) Speed is unknown: the preparation of the bands, the McICA generator and the sums stay on the CPU, and the fluxes of every k-term come back
+  each band. `LFRIC_RAD_DEVICE_TIMING=1` prints the parts; if the sums or the copy dominate, `augment_channel` is the next thing to move. (2) The segments
+  are 32 columns, not the host's size: the results should not depend on it, as they do not depend on the thread count. (3) The clean and the main
+  `radiance_calc` of a segment (`l_clean`) are interleaved by band; they share `atm`, `cld`, `aer` and `bound`, which I found nothing in the call tree to modify.
+  (4) `n_pathway` is taken to be 0 for `sp_sw_ga9` (no photolysis block in the file); otherwise `l_actinic` sends sw to the host.
+
+To verify, in this order (`--check` first: it needs no build):
+
+```
+python3 tools/gen_rad_device.py --check
+cmake --preset release && cmake --build --preset release -j8
+ctest -R 'rad_host|rad_device'                                   # CPU: host code, then the kernels on the host's threads
+ctest -R 'kcap_(lw|sw)'                                          # the host path is unchanged
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_REQUIRE=1 ctest -R 'regression_atm_glob_(aqua|gal10)$'
+# CUDA build (TESTING.md), through gpu_run.py; look for nvcc warnings 20011, 20014 in rad_device.cpp
+ctest -R 'rad_device_host'
+ctest -R 'rad_device$'
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
+```
+
+### Review of the first stage against the host code (same day)
+
+NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
+
+- **Is every option implemented or refused by name?** Now checked by the generator instead of by memory (`check_options`). It reads the 22 host routines the
+  kernels replace, takes every name their conditions test and every routine they call, and stops unless each is in a table that says "implemented" or
+  gives the refusal that covers it. The accepted values are lists of what is allowed, so a value nobody thought of is refused. `runes`, `radiance_calc` and the sums need
+  no such table: their statements are the host's own. The table itself is still my reading: it says that an option is covered, not that its kernel is right.
+- **Found and fixed.** (a) The sub-column tables of the k-terms came from the first cloudy segment without comparing the others; now compared, and a
+  k-term without a usable sub-column is a refusal, not a stop. (b) A cloudy segment solved by the host in a band where only cloud-free segments use the kernels
+  would have made `Combine` read sub-columns that do not exist. Neither can happen in a suite case as far as I can see.
+- **Do the results depend on the segment size? By reading, no**, given three things that hold for these kernels. Only column loops with a value shared between the
+  columns can make them; listing those over the reachable routines leaves index lists (`n_list`, `indx`, `i_cloud_profile`: each column is then treated alone) and:
+  - `cloud_gen`'s `k_top` and `k_base`, the first and last layer where any column of the segment has cloud above epsilon. They only skip layers. Inside them a column acts
+    where its own cloud fraction is above 0, and `set_cld` leaves it either 0 or above 0.001, so the skipped layers never held anything. Its random
+    numbers are a sequence per column, from the column's own seed.
+  - `n_cloud_top` in `cloud_abs_diag` and `cloud_ext_diag`: layers above it have no cloudy column, and the loops run over the cloudy columns only.
+  - `id_cloud_top` and the solver's `n_cloud_top`: from `n_cloud_layer`, which is the same for all the columns of a segment, here as in the host's grouping.
+  The three conditions: `n_cloud_layer` is passed (so `l_global_cloud_top` is true), `l_profile_last` is true (the other array layout does use the segment's size as a
+  stride), and `exp` is called one value at a time (no vector libm; the flags have no `-ffast-math`).
+- **Do the clean and main calculations disturb each other?** No routine under `radiance_calc` that this path reaches assigns to `atm`, `cld`, `aer` or `bound`, directly or
+  through a dummy argument.
 ## 2026-12-22 - The aerosol mesh: coarse_rad_aerosol and the coarse ancillaries (branch coarse-rad-aerosol). NOT BUILT, NOT TESTED
 
 Written with no build, test or model run. Every changed C++ file of `gungho_model` was put through `g++ -fsyntax-only` with the release flags; nothing
@@ -6865,6 +7243,210 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500    
 ```
 
 Start with `-nodust` on 1 rank (no dust indexing), then the plain case, then 6 ranks. A CUDA build has to compile `intermesh_kernels.hpp` for the device.
+## 2026-12-22 - More boundary layer and surface kernels on the device, and cheaper launches (branch device-bl-2, opt-in)
+
+**NOT BUILT, NOT TESTED.** Written without a build or a run. The CPU side of the changed files and, with stand-ins for the CUDA
+names, the CUDA side were put through `g++ -fsyntax-only`; nvcc has not seen any of it. Everything new needs
+`LFRIC_BL2_DEVICE=1`; without it `bl_exp` and `bl_imp` mirror and upload on every call as before (through the shared
+`launch_columns`), and the four other kernels run on the host.
+
+- **sw_rad_tile** (`sw_rad_tile_device_gen.hpp`): the tile albedos with `jules_land_albedo`, `albpft`, `albsnow_ts`, `jules_ssi_albedo`
+  and the Jin et al. sea albedo. Host: `l_urban2t`, `l_rp2`, elevated ice or rock tiles, the options JULES refuses, and calls with
+  values the Jin routines refuse (the sun's cosine outside 0-1, too much chlorophyll, wavelengths past the tables).
+- **bl_exp_du, bl_imp_du** (`bl_du_device_gen.hpp`): the Fortran runs the cells uncoloured, because the face selectors give each face
+  to exactly one cell. So no sum is shared, and the order of the cells cannot matter as long as that holds. The runners test it on
+  the maps of each call (`ranges_disjoint`: no two cells write the same dof) and use the host loop when it does not.
+- **bl_imp2** (`bl_imp2_device_gen.hpp`): PC2, or no cloud scheme. Host: the Smith scheme (`ls_arcld` reads bounds of the whole domain),
+  the bimodal scheme (`bm_cld` calls `erf`; glibc's is not ported), HoC, the Leonard terms and water tracers.
+- **Generator.** `gen_bl_device.py` has a table of targets for the three headers and writes each kernel's functor from its signature.
+  For all four headers it now stops at a call not known to run on the device (nvcc only warns, and drops the code after it), a
+  string, a `std::` name without a device version, and a write to a module variable. For the three new ones it also stops when the
+  number of traps in a function changes: each trap has a condition in the runner's `device_options_ok`.
+- **Why a launch was expensive** (from the code, not measured): the arena limit cut 864 columns into two launches in both kernels
+  (the second of `bl_exp` had about a dozen columns and takes as long as a full one); `bl_imp` reserved about 20 times the arena it needs; the
+  dofmaps and integer fields were rewritten in shared managed buffers and faulted in again on every call; every input was
+  sent back to the host after every launch; `bl_exp` and `bl_imp` uploaded over 100 module constants per call.
+- **What replaces it** (`lfric_core/support/device_mirror_cache.hpp`, which states the rules): value-held arrays keep a device buffer
+  with a shadow of its bytes, compared in full on every call; an entry the kernel can write is invalid from before the launch until
+  it has been copied back. Constants are compared the same way. Fields held by reference are never cached (managed memory is
+  coherent); inputs get the read-mostly advice, and what the next device kernel reads is not sent back. The arena is one device buffer.
+- **With the switch off** `bl_exp` and `bl_imp` do what the tested code of `device-bl` did, statement for statement, through the shared
+  code: `MirrorSet` calls the same `devphys::mirror(r, name, slot++)` in the same order (so the same slots), `launch_columns` has the same
+  chunk size, managed arena slot and launch loop, then `wait()`, then `Mirror::out()` for the outputs and `Mirror::done()` for the inputs. What
+  differs: `bl_exp` tests more options before it launches (`26f6b937`); a failed constant upload throws at once, not at the next
+  `wait()`; the constants' bytes are also recorded, but every one is still sent; `LFRIC_BDEV_PEAK` times from just after the uploads.
+- **Can a field left on the device be read stale? No, by these steps.** (1) `stay` only leaves out a prefetch. The field is the store's own
+  `Fld::r`, in managed memory: there is no second copy, and a host read after `wait()` gets the kernel's values wherever the pages are.
+  An array the record holds by value (the integers; all of them if one field is named twice in a call) is copied back whatever
+  `stay` says. (2) What `bl_imp` leaves for `bl_imp2`: `dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq`. The driver names these five in one place,
+  where `bl_imp_alg` allocates them before the loop. Between the two calls it creates `latent_heat`, `surf_heat_flux`, `canopy_evap`,
+  `water_extraction` and `lake_evap`, and calls `jules_imp`, which takes none of the five. Diagnostics, checkpoints, stochastic
+  physics, halo exchanges and convection all run outside that loop. (3) What `bl_imp2` leaves after loop 1 (`fqw`, `ftl`, the star fluxes, the
+  moisture and cloud fields, `cca`, `ccw`, `z_lcl`, `dtheta`) is read by the `bl_imp`, `jules_imp` and `bl_imp2` of loop 2, and loop 2 sends its outputs
+  home; the host readers after the loop (`bl_imp_diag`, `setval_X` of the fluxes) come after that. (4) The kernel shadows can go stale only if the
+  device writes through a pointer to const: the generated code has no `const_cast`.
+- **Not done.** The arena still gives each column its own contiguous slice, so the threads of a warp touch separate cache lines; an
+  interleaved arena would need strided arrays. `atm_fields.cpp` still rebuilds every dofmap on every call. The host loops of
+  `bl_exp_du` and `bl_imp_du` are serial and could use the same disjointness test to run in chunks.
+- **Doubts.** (1) The arena sizes are counted by hand: too small a one traps, it does not corrupt. (2) The read-mostly advice may
+  cost more than it saves where the host rewrites a field between launches. (3) The constant cache assumes nothing reloads the
+  CUDA module. (4) `sw_rad_tile` has captured calls but
+  no kcap test is registered for them on this branch (`device-bl-3` adds them).
+
+**To verify** (in `lfric_apps`, after the CUDA configure of TESTING.md; nvcc and GPU queue rules as usual):
+
+```bash
+tools/gen_bl_device.py --check
+cmake --build build/cuda -j8 2>&1 | tee build.log; grep -E "2001[14]" build.log     # expect no output; -DLFRIC_BDEV_STRICT makes them errors
+ctest --test-dir build/cuda -R 'kcap_bl_(exp|imp|imp2|exp_du|imp_du)_'                # switch off: as before
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_bl_(exp|imp|imp2|exp_du|imp_du)_'  # prints the arena peaks
+LFRIC_BL2_DEVICE=1 LFRIC_PHYS_TIMING=1 ctest --test-dir build/cuda -V -R 'regression_atm_glob_(aqua|gal10)$'
+```
+
+The `LFRIC_BDEV_PEAK` lines also show which kernels really ran on the device; a missing kernel fell back to the host. Then the four
+`l_albedo_obs` cases, a bimodal, the Smith, an urban and the HoC case with the switch on, and the full CPU suite.
+
+## 2026-12-22 - Column arrays sized at run time (branch column-scratch): one CUDA build for 80 to 300 layers
+
+NOT BUILT, NOT TESTED; syntax-checked with g++ only. Off by default (`LFRIC_DYNAMIC_COLUMN_SCRATCH`); without it every array is
+declared as before (`T name[max_column_layers]`), on the CPU and on CUDA.
+
+- **Who uses `max_column_layers`.** 20 kernels. Bytes per layer from the declarations; the stack is the compiled one, read with
+  `cuobjdump -res-usage` from the 128-layer CUDA build of 2026-12-21 (so with everything else the kernel holds):
+
+  | kernel | arrays | bytes per layer | at 128 layers | stack |
+  |---|---|---|---|---|
+  | `apply_variable_hx` (float) | 24 float | 96 | 12288 | 12336 |
+  | `ffsl_flux_xy_special_edge` | 8 double, 4 int | 80 | 10240 | 11648 |
+  | `compute_vertical_linear_coef`, `compute_vertical_cubic_coef` | 7 double, 3 int | 68 | 8704 | 8720 |
+  | `polyv_wtheta_koren` | 8 double | 64 | 8192 | 8208 |
+  | `polyv_w3_koren` | 5 double | 40 | 5120 | 5136 |
+  | `operator_tri_solve` | 5 double | 40 | 5120 | 5120 |
+  | `vertical_cubic_sl` | 5 double | 40 | 5120 | 5120 |
+  | `leonard_term_u` | 4 double | 32 | 4128 | 5288 |
+  | `hori_dep_dist_ffsl_sphere` | 2 double, 4 int | 32 | 4096 | 4800 |
+  | `ffsl_flux_z_nirvana` | 3 double | 24 | 3072 | 3072 |
+  | `leonard_term_th`, `ffsl_flux_z_ppm`, `consistent_wind` | 2 double | 16 | 2048 to 2064 | 2048 to 2064 |
+  | `nudging_ecmwf_vert_interp` | 2 double, and 4 x 137 double whatever the column | 16 | 2048 + 4384 | on the host in that build |
+  | `tri_solve` (float), `restrict_scalar_unweighted`, `_masked` (double) | 2 float; 1 double | 8 | 1024 | 1024 |
+  | `apply_mixed_wp_operator`, `apply_mixed_lu_operator` (float) | 1 float | 4 | 512 | below 1024 |
+
+- **Design.** One device buffer per process. `invoke` launches the cell loop of a kernel that has column arrays in batches, and cell i of a batch
+  uses slice i, so the memory is (cells in the batch) x (the kernel's bytes for this column), with no thread index. Rejected: Kokkos team scratch
+  (every cell loop would become a team loop, and one cell per team leaves the card's threads idle), and a pool per active thread
+  (`UniqueToken`, or a thread index): it must cover every thread the card can hold resident, which is the cost we want to be rid of.
+- **What a kernel changes.** Its declarations (`LFRIC_COLUMN_SCRATCH(col)`, `LFRIC_COLUMN_ARRAY(T, name, n)`) and one function,
+  `column_scratch_bytes(levels)`. Two helpers (`hori_dep_dist_1d`, `sl_departure_column`) take the `Column` instead of its number of layers, and
+  `ffsl_flux_xy_1d` takes it as well. No loop or arithmetic is touched. `Column` carries the slice (with the option only).
+- **Errors, not overruns.** A kernel that takes more than it declared, or declares nothing, aborts with a message; so does a column that needs
+  more than the whole pool, or a pool that cannot be allocated. `LFRIC_COLUMN_SCRATCH_CHECK` checks every index. Arrays are 8 longer than the
+  column has layers; the most any kernel needs is 5.
+- **Host loops** (sequential and coloured reference-order loops, `LFRIC_SERIAL_KERNELS`) take a buffer per host thread. That is also what a CPU build with
+  the option uses, so the kernels' side can be tested bit for bit without the GPU.
+- **Memory: estimates, not measurements.** The entry of 2026-12-17 gives about 2.4 GB per process for 49 kB of stack, so about 49 kB of card memory per
+  byte of the largest stack launched. Now 12336 bytes, 0.60 GB. With the option the largest left are `compute_energetics` (7840) and the
+  `poly1d` coefficient, curl and `gp_vector_rhs` kernels (6100 to 6340): 0.31 to 0.38 GB, whatever the number of layers. The rest of a process was about
+  0.3 GB in glob_aqua_mpi6 (874 MiB in all).
+  - *The two eight-rank LAM cases* (70 layers, 64 x 64 cells, 512 per rank): 0.22 to 0.29 GB less per rank, 1.8 to 2.3 GB over the eight, for pools of about
+    4 MB per rank (7488 bytes x 512 cells). That puts them at or below what the 80-layer build needs, in which they pass.
+  - *The ten "too many layers" cases*: the limit is gone. At 300 layers `apply_variable_hx` takes 29.6 kB per column, about 5 MB for 160 cells, where the
+    320-layer build reserves about 1.5 GB per process.
+  - *The three ten-rank cases at 100 layers, and the 300-level one*: about ten times 0.6 to 0.7 GB, against roughly 7 GB free. Too close to call.
+- **Doubts.** (1) Speed: a slice is contiguous, while the card interleaves local memory between threads, so neighbouring threads no longer
+  read neighbouring addresses. If this costs time, interleave the slices behind `ColumnArray::operator[]` (code that takes a plain pointer to an
+  array, as `polyv_w3_koren` and `ffsl_flux_xy_1d` do, would then need it too). (2) `CellBody` and the batches have not been seen by nvcc. I did
+  compile the batch loops' code with g++, with a copy of the pool in host memory. (3) A new kernel with column arrays must declare
+  `column_scratch_bytes`.
+- **Lint.** `tools/check_column_scratch.py` (ctest `lint_column_scratch`) works out from the source what every kernel holds at one time, through scopes and the
+  functions it calls, for several column lengths and both precisions of `Real`, and fails if it declares nothing or less, or if an array still has
+  `max_column_layers` as its length. For all 20 kernels the declared bytes equal the derived ones. Tried on copies with five faults put in (a
+  declaration removed, one array too few, `levels` for `levels + 1`, an array added to a helper, a plain array): each is reported.
+
+To verify, in lfric_apps:
+- Default CPU build unchanged: `cmake --preset release && cmake --build --preset release -j8 && ctest --preset release`.
+- The option on the CPU: `cmake --preset release -B build/scratch -DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON -DLFRIC_COLUMN_SCRATCH_CHECK=ON && cmake --build build/scratch -j8`,
+  then `ctest --test-dir build/scratch -j4 --timeout 1500`.
+- CUDA: the configure line in TESTING.md with `-B build/cudascratch -DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON`; `cuobjdump -res-usage build/cudascratch/gungho_model` (the
+  largest stack should be 7840); then, through `gpu_run.py`, the 15 known failures (TESTING.md) and the whole GPU gate, and the times of glob_aqua and
+  glob_gal10 against the default build.
+
+## 2026-12-22 - Integration rehearsal: the nine branches of the day on merge-bl (branch integration-next)
+
+NOT BUILT, NOT TESTED. One merge commit a branch, on accdde3d (merge-bl), in this order. Every generator's `--check`, both Python and shell lints and the
+completeness of this file (every line of every branch's version is in it) were checked after each merge.
+
+| branch | commit | conflicts beside this file |
+|---|---|---|
+| review-fixes | fa6782f0 | none |
+| f2c-paths-2 | 180cca48 | none |
+| host-libm | 12b6e852 | none |
+| device-conv | c76b4b1b | none |
+| device-physics-2 | 03e98111 | none |
+| device-radiation | e755f64d | none |
+| coarse-rad-aerosol | c99069d6 | `gungho_model.cpp`, `UPSTREAM_ISSUES.md` |
+| device-bl-2 | 3ca81ae7 | `tools/gen_bl_device.py` |
+| column-scratch | 7aa1e8f1 | `tests/CMakeLists.txt` |
+
+Clashes that git did not see, and what was done:
+
+- **`w0_multigrid_mapping` with the aerosol mesh.** review-fixes refused it for the nudging mesh, coarse-rad-aerosol for a multigrid chain; with the aerosol mesh
+  and no chain it would have been ignored. `refuse_ignored_options` now covers the aerosol mesh. `OPTION_AUDIT.md` said that the options of the aerosol mesh
+  are refused; it now says which are used.
+- **A new kernel with a fixed column array.** `restrict_scalar_weighted_kernel` (coarse-rad-aerosol) used `max_restrict_layers`; `lint_column_scratch` found it. It now declares
+  its scratch.
+- **`conv_gr` on the device was on by default**, though it has never given a result; the other new device paths are opt-in. It now needs
+  `LFRIC_CONV_DEVICE=1` (a commit of its own after the merges).
+- **Looked at and left:** three tools with the same purpose (`bl_device_traps.py`, `device_traps.py` with `device_checks.py`, the checks inside `gen_conv_device.py`),
+  and two launch supports (`dev_arena.hpp` with `device_mirror_cache.hpp`, `dev_column.hpp`), which could be one; the names do not collide. `bl_du_device_gen.hpp` is
+  included by two files, each with its own `static` upload and constants. The switches of the branches have different names. `N21` is used twice
+  in `UPSTREAM_ISSUES.md`, since before these branches.
+
+Syntax-checked (g++, one file at a time): `gungho_model.cpp`, `atm_physics.cpp`, `ancil.cpp`, `coarse_aerosol.cpp`, `nudging.cpp`, `stochastic_physics.cpp`, `bl_exp.cpp`,
+`bl_imp.cpp`, `conv_gr.cpp`, `mphys.cpp`; the ones with column arrays also with `LFRIC_DYNAMIC_COLUMN_SCRATCH`. No CUDA code was seen by a compiler.
+
+To verify: the entries of the nine branches, in the order of the plan kept beside the worktrees (`verify/PLAN.md`).
+
+### 2026-12-22 (third) - Results that depend on the segment or chunk size: all host physics (read, NOT BUILT, NOT TESTED)
+
+- **Method.** A script (not kept) read the preprocessed Fortran of every routine whose name the port defines (UM, HoC, CoMorph, CASIM,
+  JULES, UKCA, SOCRATES with COSP, and the kernels). In each loop over columns it listed: whole arrays or sections assigned without the
+  loop index; scalars read before they are surely set in that turn of the loop; scalars left by such a loop and read after it; and every
+  `maxval`, `minval`, `any`, `all`, `count`, `sum`. It finds the known `shallow_base_stress` case. I read the source of each hit that was not
+  plainly a counter, a list length, a loop over species, bands or levels, or a print.
+  **It does not see:** arrays by level kept from the previous column, components of derived types, module variables written in a callee, and
+  routines the port has under another name. CASIM's shared aerosol (below) was found by reading.
+- **Where the size changes a result, or could:**
+
+| Where | What | The port's split | Threads |
+| --- | --- | --- | --- |
+| `shallow_base_stress` (`conv_gr`) | whole-array `omg1_jump=0.0`, `omg2_jump=0.0` (N60) | the Fortran's segments: `conv_gr_segment` | no effect |
+| `calc_3d_cca` (`conv_gr`) | `anv_lev` kept from the previous column (N63) | the same | no effect; option 3 is not allowed |
+| CASIM `microphysics_common` | aerosol properties and sedimentation substeps shared by a block of `nxy_inner` columns (N62) | `nxy_inner = 1`, as the Fortran | no effect |
+| UKCA `asad_spimpmjp`, `asad_ftoy` | convergence tested on the largest error of the call; the source says so | one call per column (or `ukca_chem_seg_size` levels of one), as the Fortran; `l_ukca_asad_full` is refused | no effect |
+| COSP `lidar_simulator` | point 1's pressure used for every point (N24) | one call per cloud-layer group, as the Fortran; the output it feeds is not ported | no effect |
+| JULES `jules_extra`, `hydrol` | early return without land; branch on `soil_pts` | flags for the whole domain are worked out before the chunks (entry of 2026-12-09) | no effect |
+
+- **The size only decides which work is skipped, or how long a loop runs:** `kmax_term`, `ntpar_max`, `kterm_max` in convection; `any(prekp1 > 1e-30)`;
+  `L_chop2` in `gw_ussp_core`; CoMorph's `any(temperature < melt_temp)`, `all(l_within_bl)`, `i_next_max`, `n_conv_layers`, and its root
+  finder, which tests convergence point by point; `lw_rad_tile`'s `update_required` (without snow the factor is zero either way);
+  UKCA `asad_hetero`'s `any(cld_l > qcl_min)`; SOCRATES `n_cloud_top`; and `cloud_gen`'s `k_top` and `k_base`. In `cloud_gen` a layer uses up random
+  numbers, but the segments hold only columns with the same `n_cloud_layer`, so `k_top` is the same for all of them.
+- **Scalars that looked kept but are set again under the same condition:** `ex_coef` (`zbot`, `ztop`, `kb`), `excf_nl_9c` (`wslng`, `wqwng`, `z_pr`,
+  `zh_pr`), `kmkhz_9c` (`z_cbase`, `dsl`, `dqw`, `w_m`), `bm_cld` (`idn`, `iup`: the iterations are inside the loop over points), the PC2 erosion terms
+  (`g_mqc`, `qc`, `al`, `dcl`, `dqcl`), `calc_w_eqn`, `visbty`, `vistoqt`, `albpft`, `ukca_rainout`.
+- **Does the port split as the Fortran does?** `conv_gr`, `ls_ppnc`, `orographic_drag`, GLOMAP (`ukca_mode_seg_size`) and the `lw`/`sw` segments: yes. The last
+  take their number from the thread count, in both codes. CoMorph runs one segment; the Fortran runs as many as it has threads. The kernels with
+  `for_column_chunks` run chunks of 32 (mphys 128) where the Fortran takes the rank's columns together. None of the last two groups
+  has an item of the first table that the size reaches, so I found **no difference to fix in the port, and no result
+  that depends on its thread count**. The chunk sizes are constants.
+- **`l_mom = .false.` is refused** by name in `conv_gr`'s `run()`. The overrun of `init_6a_npnts` is in the Fortran too (N61). No configuration can set
+  it: there is no namelist item, and `um_physics_init_mod` and `init_gr` set it true.
+- **UPSTREAM_ISSUES:** N60 to N63 added, and a line on ASAD under reproducibility.
+- **To verify** (from `lfric_apps`): `python3 tools/gen_conv_device.py --check`; build; `ctest --test-dir build/release -R 'kcap_conv_gr|atm_glob_gal10'`. To test
+  the claim itself: `regression_atm_glob_gal10_threads_4`, and a `glob-comorph-tb` run with `segments` in `conv_comorph_kernel_mod.cpp` set to 4 by hand.
+- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp` (host) and the generator's `--check`.
+- **Read against the host code, no defect found:** the device ports on `device-physics-2` (at `03e98111`), `device-radiation` (`e755f64d`) and
+  `device-bl-2` (`0221c338`). Reading only; later commits on `device-radiation-2` and `device-bl-3` were not read.
 
 ## 2026-12-22 The aerosol mesh read again against the Fortran (branch `coarse-rad-aerosol`; NOT BUILT, NOT TESTED)
 
@@ -6950,49 +7532,421 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 
 
 No existing test shows the partition change. The cheapest check is a C24_MG case with the four-mesh chain (`gm-baroclinic-c24`'s configuration) on 18 ranks against the Fortran: the port used to share the third mesh 3 x 1 and
 the others 1 x 3; the Fortran shares them all 1 x 3.
+## 2026-12-22 - Surface and gravity-wave kernels for the device (branch device-surface). NOT BUILT, NOT TESTED
+Coding only, as the entry before: g++ `-fsyntax-only` on the host builds, and on the device branches with stand-ins for the CUDA names and the
+launches removed. nvcc has not seen any of it, nothing has run, there is no timing. Host code unchanged; every path is opt-in.
 
-## 2026-12-22 - Review of the device boundary layer and the four suite options, by reading (branch review-fixes)
+- **Which kernels.** By the quiet-machine table (glob-gal10, 24 steps, 1 thread / 4 threads) and the note on the drag, the dearest kernels nobody
+  is moving are `jules_exp` (0.48 / 0.14 s), `orographic_drag` (0.26 / 0.08 s) and `spectral_gwd` (0.21 / 0.06 s). All three are here. They
+  are small beside radiation and convection, so the possible gain at C12 is a few tenths of a second per run at most.
+- **`jules_exp`: are the columns independent?** Yes, once the whole-domain fields are given. The sea, ice and land lists are within one column's
+  points, and the Monin-Obukhov iterations have a fixed count per point. The one coupling is `buddy_sea`: a coastal column reads its
+  neighbours' land fraction, winds and currents. The host builds those five fields for the domain, with the same lines as `jules_exp_code`
+  (`surface_host::whole_domain`), and the device reads them.
+- **Generators.** `tools/gen_surface_device.py` (jules_exp), `tools/gen_orographic_drag_device.py`, `tools/gen_spectral_gwd_device.py`, each with
+  its own header next to the kernel. A refused option goes to the host (`device_options_ok`, from each script's `REFUSALS`).
+- **Generator checks** (`tools/device_checks.py`, also in `gen_mphys_device.py`). nvcc only warns about a host function called from device
+  code and drops what follows it. The generators stop on a call not known to run on the device, a `std::` name or character literal,
+  a module variable or namespace without a device copy, and a write to a module variable. The new headers also make warnings 20011
+  and 20014 errors.
+- **Arrays.** `lfric_core/support/farray_column.hpp`: the `A1`..`A4`, `V1`..`V4` of `farray.hpp` over `dev_column.hpp`'s interleaved arena. An array
+  of one element is in the object, on the thread's stack. The signalling-NaN fill is kept here, because `jules_exp` writes unset tile
+  values to its output fields. `support/device_run.hpp` holds the transfers and timing that were in `mphys.cpp`.
+- **Switches.** `LFRIC_SURFACE_DEVICE=1`, `LFRIC_OROGRAPHIC_DEVICE=1`, `LFRIC_SPECTRAL_DEVICE=1`; `..._TIMING=1` (2: each call) prints the split
+  between upload, launch, kernel and copy-back; `..._STAGE=0` uses managed fields in place; `LFRIC_MDEV_PEAK=1` prints the arena use and fallbacks.
+  The three kernels are not registered with `LFRIC_KCAP_DEVICE_KERNEL`, so the integration still hands them copies.
+- **Doubts.** (1) Arithmetic on a NaN gives another payload on the GPU than on x86, so an output that holds a computed NaN would differ.
+  (2) `jules_exp`'s stack per thread may be large (some 150 array headers and long argument lists), and CUDA reserves it for every thread
+  the device can hold. (3) `jules_exp_words()` is an estimate: check it with `LFRIC_MDEV_PEAK`. (4) Whether the module replicas (65 tables of 32
+  values and the real64 saturation tables) fit the 64 kB of constant memory with the rest is an estimate too, about 45 kB. (5) The
+  host's `sin(x) * cos(x)` in `gw_wave` may be compiled to `sincos`, assumed to give the same bits.
+- **Not done.** `jules_imp` (0.07 / 0.03 s) would be next. `jules_extra` branches on whether the domain has any land or soil points, so
+  one column at a time needs those flags passed in (see 2026-12-08).
 
-Read against the Fortran: the device boundary layer (`git diff cf0280dd accdde3d`) and the options merged by 50c30f56. NOT BUILT, NOT TESTED.
+To verify (from `lfric_apps`, after the libm and mphys steps of the entry before):
 
-- **Fixed: refusals that were traps on the device.** `run_device` in `bl_exp.cpp` tested four options, but `bl_device_gen.hpp` turns some forty
-  refusals of the host call tree into traps. With `sbl_opt='lem'`, for example, a CUDA run ended with "CUDA kernel launch failed" where the host
-  names the option. `device_options_ok` now tests the condition of each and leaves the call to the host code. `bl_imp`'s call tree has none.
-- **Fixed: options that were ignored.** `l_elev_lw_down=.true.` (`jules_land_sf_explicit_jls.F90`: the downward longwave corrected for the tiles'
-  elevation), `blayer_placement='slow'` and `convection_placement='slow'` (`slow_physics_alg_mod.X90`) ran as if off or 'fast'. They are now refused.
-  Older than the reviewed changes; no reference case sets them.
-- **Upstream notes:** N48 (lake evaporation written unconditionally), N49 (`set_topography` with several horizon layers), N50 (`beta_precip` writes
-  `ai` and `bi`).
-- **Arena, counted from the declarations:** about 990 bytes a level plus 12 kB on `bl_exp`'s deepest call chain against 2400 a level plus 64 kB;
-  210 plus 1.2 kB on `bl_imp`'s against 4000 plus 64 kB.
+- `for g in mphys surface orographic_drag spectral_gwd; do python3 tools/gen_${g}_device.py --check; done`
+- the CUDA build, then with `LFRIC_SURFACE_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1 LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time:
+  the `kcap_jules_exp*` tests if the build has them, `regression_atm_glob_aqua`, `regression_atm_glob_gal10`
+- the same with the `_TIMING=1` switches, against `LFRIC_PHYS_TIMING=1` on the host
+- the GPU gate with the switches on, and the CPU suite (host builds change only in includes)
 
-To verify: build (host and CUDA), then in the CUDA build
-`ctest -R "kcap_bl_exp|kcap_bl_imp|regression_atm_glob_(aqua|gal10)$"`, and check that `bl_exp` still runs on the device for them (`LFRIC_BDEV_PEAK=1`
-prints a line for each call); a copy of `glob-gal10` with `blayer.sbl_opt='lem'` should stop with "ex_coef: sbl_op not ported" on the CUDA build. The
-whole suite on the host for the three new refusals. `python3 lfric_apps/tools/gen_bl_device.py --check`.
+### Later the same day: NaNs and stack of `jules_exp` on the device. NOT BUILT, NOT TESTED
 
-## 2026-12-22 - Audit of the namelist options (branch review-fixes)
+- **How NaNs are compared.** By their bits, everywhere: `kcap_main.cpp` uses `memcmp` per element, `compare_nc_bits` compares bytes,
+  `compare.py` compares the checksum's hexadecimal pattern and the log lines as text. So a NaN with another payload or sign is a failure.
+- **Doubt (1) above is settled by reading: no output of `jules_exp` holds a computed NaN, so nothing had to change.** Each array filled with
+  the signalling NaN and copied to a field is set first at every point copied:
+  - land tiles, all land points: `alpha1`, `resfs`, `chr1p5m`, `z0m`, `ftl`, `fqw` are zeroed in `jules_land_sf_explicit_land`; `gc_surft`,
+    `canhc_surft`, `wt_ext_type`, `resp_s_soilt` and `smc_soilt` in `physiol`; `hcons_soilt` is set in `heat_con`; `fracaero_*` and `z0h`
+    start at 0. `ashtf_prime`, `dtstar`, `rhokh` and `wt_ext` are copied only for the tiles present, where `sf_flux` and `physiol` set them;
+  - sea and ice, all points: `fcdch` zeroes `recip_l_mo`; `alpha1_sea`, `alpha1_sice`, `rhokh_1_sice_ncats`, `rhokm_ssi`, `z0h_sea` and
+    `chr1p5m_*` start at 0 or are set; `ashtf_prime_*` and `dtstar_*` are copied only at sea or ice points. `rhokh_sea` is set only with several ice
+    categories, which is also the only case where it is copied.
 
-By reading; NOT BUILT, NOT TESTED (`gungho_model.cpp` and `smagorinsky.cpp` syntax-checked only). The table of all 1472 options is `OPTION_AUDIT.md`, the
-script that lists them `tools/option_audit.py`.
+  Arithmetic on unset values does happen (`v_layer` at absent soil layers, `fsmc` off the tile points) but stays in local arrays. Points the
+  kernel does not write go to the device and back as bytes. What remains is an invalid operation (0/0) at a point in use, which would
+  be a NaN in the Fortran too. The fill is kept: it costs little and keeps the host's bits if a path was missed.
+- **Stack (doubt 2).** There are no large automatic arrays: long arrays were in the arena already, and what fills the stack is array headers
+  and views passed by value. The array headers no longer repeat the element count and the views have 16-bit bounds (`farray_column.hpp`): `A2` 24
+  to 16 bytes, `A3` 32 to 24, `V2` 32 to 16, `V3` 40 to 24. Counted from the generated text, with nothing inlined or kept in registers,
+  the deepest chain (`jules_exp_column` to `leaf`) goes from 13.6 to 8.9 kB. The real figure is nvcc's (`-Xcuda "-v"` or
+  `cudaFuncGetAttributes`). If it is still too much, the next step is to pass views by reference in `physiol`.
 
-- **Were ignored, and set by tasks of the suite (refused by name until ported):** `surf_temp_forcing='int_flux'` and
-  `ancil_option='idealised'` (camembert_case3_gj1214b-C12), `init_option='checkpoint_dump'`, which runs as 'analytic' (the three nwp_gal10 DA tasks).
-  All four tasks stopped before for another reason.
-- **Refused now** (`refuse_ignored_options`, at the start of `Settings::from_file`): `spinup_alpha`, `broken_w2_projection`, `calculate_detj='averaged'`,
-  the departure-point methods other than 'ffsl' / 'timeaverage', `n_orog_smooth`, `coarse_aerosol_transport`, an orography mesh other than the prime
-  mesh, `w0_multigrid_mapping` with coarse nudging, `calendar_type='d360'` with physics, `mphys_erosion`, `llcs_first_outer`, `l_point_data`,
-  ancillaries with an analytic start, `init_option='fe_start_dump'`, `internal_flux_method='non_uniform'`. `smag_l_calc='use_geo'` had a refusal that
-  compared with 'UseGeo' and never fired. No reference case or suite configuration sets one of these values (a script evaluated the conditions over them).
-- **`gen_bl_device.py`** now stops, when it writes and with `--check`, if a trap of `bl_device_gen.hpp` is reached under a condition for which
-  `device_options_ok()` does not return false (`tools/bl_device_traps.py`). It works on the text of the conditions. Four conditions it cannot see
-  from the options are listed in it with the reason.
-- **Doubts:** the integers and reals marked "used" were checked by name, not by comparing the arithmetic; the `gungho_model` tasks of the suite had no
-  configurations to check.
+To verify: the list of the entry above, and `compare.py`/`kcap` results on a case with land and land ice (glob-gal10) for the first point.
 
-To verify: build, then the whole suite on the host (no case may stop with "is not ported" that ran before), and copies of a case with a refused value,
-e.g. `glob-gal10` with `calculate_detj='averaged'` and a Smagorinsky case without boundary layer with `smag_l_calc='use_geo'`, which must stop with the
-option's name. `python3 lfric_apps/tools/gen_bl_device.py --check` and `python3 lfric_apps/tools/bl_device_traps.py`.
+### Review of device-surface: columns of a warp that allocate differently. NOT BUILT, NOT TESTED
+
+- **Arena bug, found by review, fixed.** `col_array` packed types narrower than 8 bytes, 32 ints to half a row, so a thread's int lay in
+  another thread's word. That is right only while all 32 threads have allocated the same. In `jules_exp` a land column takes five words for
+  `surft_index` and a sea column none, so the sea threads' `l_lice_surft` overwrote the land threads' tile indices. Every element now has a word of its
+  own (`element_stride` in `dev_column.hpp`), and a thread's arrays lie only in its own lane. `lvec`, and so `mphys`, takes 8-byte elements only and
+  never had the fault.
+- **Test.** `tests/dev_column_lanes.cpp` (ctest `dev_column_lanes`, host builds, no data): 64 threads stand for two warps, allocate and release random
+  sequences of int, bool, char, float and double arrays, and check after each step that no element changed and that each lies in its lane.
+- **Arena sizes with a word per element.** `orographic_drag`: 47 arrays over the levels, the generator's count, exact, with 64 words spare. `spectral_gwd`: 42 a
+  level and 56 words of short arrays, so 46 a level and 64 are given (44 before). `jules_exp`: about 1300 words along the deepest chain by a count of the
+  declarations, 6200 given. `mphys`: unchanged.
+- **Also.** `LFRIC_MDEV_PEAK` reports the most over all launches, not the last one. `orographic_drag` hands a record of several calls with
+  the stress diagnostics to the host, which refuses it. The three launches here share `devrun::launch_columns` and one arena.
+- **Which regression shows what.** `glob_aqua` has no land and `glob_gal10` has the same half-land surface in every column, so neither has land beside sea in a warp
+  nor uses the coastal average of `buddy_sea`. `regression_atm_glob_gal10_dump_ancil_murk` has real coasts: the lists above are not enough without it.
+
+To verify, first of all: `ctest -R dev_column_lanes` (host build); then, in the CUDA build with `LFRIC_SURFACE_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1
+LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`.
+
+## 2026-12-22 - jules_imp and jules_extra on the device, and what bounces between the kernels (branch device-surface-2). NOT BUILT, NOT TESTED
+
+Coding only again: g++ `-fsyntax-only` on the host builds, and on the device branches with stand-ins for the CUDA names. Host code unchanged.
+
+- **`jules_imp`** (`tools/gen_surface_imp_device.py`). The columns are independent, and both calls (`loop` 1 and 2) run. To the host: a call that wants a 1.5 m
+  diagnostic (its cloud scheme works on the whole domain), the diagnostics and coupled ocean points the host refuses, and the refused options.
+- **`jules_extra`** (`tools/gen_surface_extra_device.py`). The two facts about the whole domain, whether it has land and whether it has soil points, are counted on the host
+  with the kernel's own lines (`extradev_host::domain_points`). Without land nothing is launched. `soil_pts_domain` goes to the device, where
+  `hydrol` takes the soil branch at land-ice points as the whole-domain call does. The note of 2026-12-08 expects a NaN in `sub_surface_runoff` at
+  land-ice points: by reading there is none, because `stf_sub_surf_roff` is true and `soil_hyd_wt` then sets the runoff of all land points to 0 first.
+- **Shared.** `tools/surface_kernels.py` writes both headers, with the checks of the earlier generators. Arguments the device code does not read are not sent.
+- **Unset values.** Neither kernel writes one, by the same reading as for `jules_exp`; arrays of absent tiles are zeroed or copied through.
+- **Switches.** `LFRIC_SURFACE_IMP_DEVICE=1`, `LFRIC_SURFACE_EXTRA_DEVICE=1`, with `..._TIMING` and `..._STAGE` as for the other kernels, and `LFRIC_MDEV_PEAK=1`. Arena words along
+  the deepest chain, by a count of the declarations with 9 tiles: about 540 of 1780 given (`jules_imp`), 560 of 2200 (`jules_extra`). Stack: about 4.5 kB each,
+  counted as for `jules_exp`.
+- **kcap tests** (`tests/CMakeLists.txt`): the three JULES kernels on the captured globes (`dump-ancil-murk` has land beside sea), snow, desert, sea ice and urban cases;
+  `orographic_drag` and `spectral_gwd` on two globes. They have not been run on the host either: a failure there is not the device's.
+- **Doubts.** (1) The host's own `jules_imp` and `jules_extra` take 0.07 and 0.05 s of a run with one thread, so on their own a launch probably costs more than it
+  saves; the reason to have them is the next section. (2) `hydrol` passes about 85 arguments. nvcc may not inline it.
+
+### Which fields go back and forth in a physics step
+
+On paper, for `glob-gal10` (864 columns, 70 levels, PC2, 2 outer iterations, a step without a full radiation call), with every device switch of all the branches on.
+Method: each call's fields and sizes from `atm_sites.inc`, read or written from the Fortran kernels' metadata, and the host loops between them from `atm_physics.cpp`.
+"Now" is each launch sending every field argument and bringing back what it writes. "Kept" sends a field only when the other side
+has written it since. `lw` and `sw`, dofmaps and halos are left out; the sizes scale with the number of columns.
+
+- **Now: about 520 MB a step. Kept: about 120 MB.** So 400 MB is fields that nobody on the host touches between two device kernels.
+  The host also copies each field into the call's record and back (`Store::call`), inputs too, for the kernels not registered as device kernels.
+- By kernel, MB up and down over its calls: `bl_imp2` 84 + 41 (4 calls), `conv_gr` 60 + 40 (2), `bl_imp` 45 + 18 (4), `bl_imp_du` 38 + 9 (2), `jules_imp` 31 + 7 (4), `bl_exp` 24 + 10,
+  `mphys` 19 + 8, `pc2_conv_coupling` 14 + 6 (2), `bl_exp_du` 11 + 2, `jules_exp` 12 + 4, `pc2_checks` 9 + 4, `orographic_drag` 8 + 3, `spectral_gwd` 5 + 2, `jules_extra` 2 + 2.
+
+**Fields that need not move at all between kernels** (MB a step now, about 0 to 2 when kept), in order:
+
+| fields | MB | who shares them |
+|---|---|---|
+| `dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq` | 39 | `bl_imp`, `bl_imp2`, both loops; no host code reads them |
+| `height_wth`, `height_w3`, `rdz_w3`, `rdz_fd1`, `dtrdz_tq_bl` | 33 | nearly all; set once a run or once a step |
+| `cca`, `ccw`, `tau_w2`, `rh_crit`, `rhokh` | 31 | `conv_gr`, `bl_exp`, `bl_imp_du`, `bl_imp2` |
+| `fqw`, `ftl` | 23 | `bl_imp`, `jules_imp`, `bl_imp2`, both loops; the host only copies them in and out around the pair |
+| `qw`, `tl` | 20 | the same loops |
+| `exner_in_wth` | 11 | nearly all; set once a step |
+
+**What is left, by the host code that causes it** (MB a step, both directions):
+
+| host code between device kernels | MB | fields |
+|---|---|---|
+| `bl_imp_alg`: before and after `bl_imp_du` | 23 | `du`, `dissip`, `u_physics_star`, `diss_u`, `diss_v`, copies of fluxes and ice |
+| `conv_gr`: zeroing its outputs, the ice copy, the latest winds | 16 | 17 `*_conv` and flux fields, `mr_ice` |
+| after `conv_gr`: adding the increments | 16 | `d*_conv`, `mr`, cloud fractions, `theta_latest` |
+| the slow physics' sums before and after `pc2_checks` | 11 | `mr`, `dmr_mphys`, cloud fractions, `*_pc2_checks` |
+| `map_physics_fields` (start of the step) | 9 | the state, from the model's own fields |
+| drag sums and `set_wind` | 9 | `d*_orog_*`, `d*_spectral_gwd`, `fd_tau*`, `d*_conv` |
+| zeroing `dmr_mphys` and the drag increments | 8 | fields that are overwritten or added to on the device |
+| the fast physics' first and last lines | 7 | `mr`, `theta_latest`, to and from the stepper |
+| `interp_bl` (a kernel still on the host) | 6 | `rhokm`, `ngstress`, `wetrho` and their W2 copies |
+| host kernels `fsd_condensate`, `pc2_homogeneous`, `sw_mts`, `lw_mts` | 5 | `f_arr`, cloud fractions, heating rates |
+| `dtl_mphys`, `dmt_mphys` | 4 | |
+
+What this says for a design that keeps the state on the device:
+
+1. Most of the gain needs no new kernels: a mark per field of the store saying which side wrote it last, tested in `Store::call` and in the store's host loops. That takes 520 MB to 120.
+   A miss gives stale data, so every host access to `Fld::r` has to go through it. `device_mirror_cache.hpp` (`device-bl-2`) does this by hand for `dqw`, `dtl`, `dqw_nt`, `dtl_nt` and `ct_ctq`.
+2. Next, the store's elementwise loops (`setval_c`, `setval_X`, `inc_X_plus_Y`, `X_times_Y`, `import_field`, `export_field`), about ten of them, as device loops. They
+   cause nearly all of the second table, are sums and copies with no libm, and bring the 120 MB to about 11.
+3. Then the host kernels: `interp_bl` first (it adds to shared faces, so its order must be kept), then `fsd_condensate` and `pc2_homogeneous`.
+4. `jules_imp` and `jules_exp` read one or two levels of whole 3D fields. With 1 that no longer matters.
+
+At about 10 GB/s, a figure assumed and not measured, 520 MB is some 50 ms a step, more than a second over 24 steps.
+
+To verify (from `lfric_apps`, CUDA environment as in TESTING.md, GPU runs through the queue):
+
+- `for g in mphys surface surface_imp surface_extra orographic_drag spectral_gwd; do python3 tools/gen_${g}_device.py --check; done`
+- host build: `ctest -R "dev_column_lanes|kcap_(jules_(exp|imp|extra)|orographic_drag|spectral_gwd)_"`
+- CUDA build (look for 20011 and 20014 in its log), then with `LFRIC_SURFACE_DEVICE=1 LFRIC_SURFACE_IMP_DEVICE=1 LFRIC_SURFACE_EXTRA_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1
+  LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time: the same kcap tests, then
+  `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`; "host fallback" lines are expected only from calls that want diagnostics
+- the same with the `_TIMING=1` switches and `LFRIC_PHYS_TIMING=1`
+## 2026-12-22 - erf on the device, all three cloud schemes in bl_imp2, kept dofmaps, interleaved arrays (branch device-bl-3)
+
+**NOT BUILT, NOT TESTED** (syntax-checked only; the CUDA parts with stand-ins for the CUDA names). The device kernels still need
+`LFRIC_BL2_DEVICE=1`. The kept dofmaps are the one change that every build and run gets.
+
+- **erf** (`lfric_core/support/glibc_libm_erf.hpp`, `_tables.hpp`, `device_libm_erf.hpp`): glibc 2.43's `s_erf.c` and `s_erf_common.c`
+  (from CORE-MATH). The installed libm's `erf` is one function, not an ifunc, built for baseline x86-64: its disassembly has every
+  product and sum of the C source separate and calls libm's `fma` where the source does, so the source as written is the variant to port.
+  `tools/gen_glibc_erf_tables.py` makes the tables and found each one byte for byte in the installed library (a comparison of files;
+  no erf value has been compared). `tests/libm` has the host and device checks: random, all interval ends, the exceptional inputs, the sweep.
+- **bl_imp2 with the bimodal and Smith schemes.** Bimodal: `bm_ctl` and its four routines, with `erf`. Smith: `ls_arcld`, `ls_cld` and
+  `ls_cld_c` take their array bounds from `atm_fields_bounds_mod`, which the host sets to the whole domain; a device thread gets the
+  bounds of one column. By reading, these routines only loop over the columns, and the one test on their number (`multrhc`) picks
+  `rhcrit(1,1,k)`, the column's own value. Still on the host: HoC, the Leonard terms, water tracers.
+- **Kept dofmaps** (`Store::cell_map`, `stencil_map` in `atm_fields.cpp`): every physics call rebuilt its dofmaps. Now each is made
+  once per (function space, dofs per cell, values per dof, cells), which is everything `fortran_map` reads. Why it cannot go stale: a
+  `FunctionSpace`'s dofmap is written by its set-up functions, which are private and called by the constructor alone, and fields hold it as
+  a pointer to const; an entry holds the space, so its address cannot be reused by another; the number of cells is in the key; a call copies
+  the map into its record, so no kernel can change the kept one. The aerosol mesh of `coarse-rad-aerosol` has its own spaces
+  (`CoarseAerosol::fs`) and its own `Store`, so nothing is shared; were a store to hold fields of two meshes, their spaces would
+  still be different keys.
+- **kcap tests.** `sw_rad_tile` has had captures all along, but no test used them. Added: `sw_rad_tile` on eight cases, the boundary-layer kernels on
+  `glob-gal10` (and the two `du` kernels on `glob-aqua`: cells that share faces), `bl_imp2` on a bimodal and a sea-ice case. No case
+  with the Smith scheme or `l_albedo_obs` has captures: `reference/scripts/capture_bl_surface.sh` makes them, and the tests appear at the
+  next configure.
+- **Interleaved arrays: would bl_exp gain?** Probably, by reading. Its call tree declares about 300 one-element arrays and 200 over
+  the levels. Each is a block in the thread's contiguous slice, with a 16-byte header in global memory that is written on
+  allocation and read and written on release, and a warp's 32 threads touch 32 cache lines at every access. With `dev_column.hpp` (taken unchanged from
+  `device-physics-2`) a level array's access is one 256-byte row, and one-element arrays need no memory traffic. It fits this
+  code because `bl_exp` and `bl_imp` use arrays only through `(i, k)` and hand a raw pointer only to `qsat` for one point; the
+  generator now checks that. The other kernels index raw pointers and keep the contiguous arrays. The signalling-NaN fill stays, so
+  about 200 level arrays are still written once before use. `gen_bl_device.py --interleaved` turns it on; measure before making it the default.
+- **Doubts.** (1) `erf`'s slow path runs for about one argument in 60000 (error bound 2^-69 against 2^-53), so a mistake there shows only in the
+  checks of the exceptional inputs and the sweep. (2) The interleaved mode puts some 300 small objects on the thread's stack; if nvcc warns that it
+  cannot size the stack, compare the peak with the limit. (3) The new kcap tests have not been run on the host either: a failure in one
+  is not necessarily the device's.
+
+**To verify** (in `lfric_apps`; CUDA configure as in TESTING.md, GPU runs through the queue):
+
+```bash
+tools/gen_bl_device.py --check
+g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -DHAVE_TRIG -DHAVE_ACOS -I ../lfric_core/support tests/libm/glibc_libm_check.cpp -o check && ./check erf 50000000 4 sweep
+nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I ../lfric_core/support tests/libm/glibc_libm_device_check.cu -o dcheck    # then: gpu_run.py -- ./dcheck erf 200 sweep
+ctest --preset release                                             # the kept dofmaps: the whole CPU suite, and the new kcap tests on the host
+reference/scripts/capture_bl_surface.sh                            # Fortran captures: Smith, l_albedo_obs; then configure again
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_(bl_(exp|imp|imp2|exp_du|imp_du)|sw_rad_tile)_'
+LFRIC_BL2_DEVICE=1 LFRIC_PHYS_TIMING=1 ctest --test-dir build/cuda -V -R 'regression_atm_(glob_(aqua|gal10)|lam_3dte_seuk|lam_ral4_seuk)$'
+# interleaved: tools/gen_bl_device.py --interleaved, build, the last two commands again, then regenerate without the option
+```
+
+## 2026-12-22 - A benchmark kit for the device kernels, and a layout fault in the interleaved arrays (branch device-gwd-bench). NOT BUILT, NOT RUN
+
+- **`tests/bench/`** (`run_bench.py`, `README.md`) answers at how many columns each device kernel overtakes the host: `glob-aqua` and `glob-gal10` on
+  C12 to C48, the CPU build, the CUDA build with host physics, and each device switch the binary has. A switch whose name is not in the binary is
+  skipped. Every device run's checksums and end-of-run checkpoint are compared with the host's bit for bit, and a run that differs
+  gives no times. One `gpu_run.py` call per run, 28 minutes at most, finished runs kept.
+- **Memory.** Scaled from the C12 runs' peak on the CPU: `glob-gal10` needs about 2.5 GB on C24, 6.8 GB on C40 and 9.8 GB on C48; C96 needs 22 GB
+  (aqua) and 39 GB (gal10), so it is left out, and gal10 stops at C40 unless `--allow-paging` is given.
+- **Fault found by reading: narrow elements in the interleaved arena.** `farray_dev_col.hpp` (the `--interleaved` mode of `gen_bl_device.py`, off by
+  default) packed 32 ints into 128 bytes, so a thread's int lay in another thread's 8-byte word. That is harmless only while all the
+  threads of a warp have allocated the same sizes. After a branch that allocates in some columns only, it can overwrite a live array of
+  another column. Now every element has a word of its own. `farray_column.hpp` on `device-surface` has the same fault through `col_array`
+  (`dev_column.hpp`), where `jules_exp` reaches it as soon as a warp holds land and sea columns.
+- **Doubts.** (1) The memory estimate is of the CPU build; the card's use has not been measured. (2) The table logic was tried on made-up
+  results only. (3) Neither bench case has land and sea columns side by side, so equal fields there do not clear `jules_exp`.
+
+**To verify** (in `lfric_apps`):
+
+```bash
+tests/bench/run_bench.py prepare --meshes 12,24 && tests/bench/run_bench.py plan
+tests/bench/run_bench.py run --cases aqua --meshes 12,24 && tests/bench/run_bench.py table --cases aqua --meshes 12,24     # small first
+tests/bench/run_bench.py run && tests/bench/run_bench.py table
+# the interleaved arrays: tools/gen_bl_device.py --interleaved, CUDA build, then
+LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_bl_(exp|imp)_|regression_atm_(glob_(aqua|gal10|gal10_dump_ancil_murk)|lam_ral4_seuk)$'
+
+
+## 2026-12-22 - Radiation on the device, second stage (branch device-radiation-2)
+
+**NOT BUILT, NOT TESTED** (syntax-checked as host C++ only), like the first stage, which it builds on.
+
+### Sums over the k-terms
+
+- `SumFields` (column x level) makes the sums of `augment_channel`, `augment_radiance` and `augment_channel_tile` in the k-terms' order: the channel fluxes, their
+  divergence with the slope correction, the clear-sky set, the fluxes of each band, the blue-band surface fluxes and the tiles' upward fluxes. `sum_fields()` in `rad_device.cpp`
+  lists each one with the options that ask for it, its weight, and the flag that says whether it starts with this band.
+- **The running totals stay on the host.** They go to the device and come back once per band, instead of the fluxes of all its k-terms (up to 17 in lw). Keeping them on the
+  device for the whole call would save that too, but between two bands the host's `adjust_ir_radiance` adds the Planck flux to the same totals, and a band may be solved
+  by the host; each addition has to follow the last one, so the totals must be where the next one is made. The transfer is a few arrays of a column's levels.
+- `LFRIC_RAD_DEVICE_SUMS=host` is the first stage's way: the fluxes of every k-term come back and `augment_radiance` adds them. Refused by name, and then summed so:
+  `l_map_sub_bands`, a tile list that is not the segment's columns, and a direct flux of a band in lw (which the host adds up from an array it never sets).
+- The generator's option table now covers the three `augment_*` routines as well.
+
+### ral4: a clear and a cloudy region in each layer, and lw_inc / sw_inc
+
+- `scaling` inhomogeneity with `maximum_random` overlap is `mix_column` with `solver_mix_direct_hogan`; the incremental longwave (`scatter_method_lwinc = approx`) is
+  `mix_column` with `mix_app_scat`. Both are in `MixLayer` (coefficients of the cloudy part, column x layer x k-term) and `MixSolve` (column x k-term, with
+  `mixed_solar_source` in the shortwave). The scaling itself, the properties of each cloud type and the overlap coefficients (`overlap_coupled`) come from the host. The
+  other overlap choices that end in two regions (`ip_cloud_mix_random`, `ip_cloud_part_corr`) only change those coefficients, so they are accepted too.
+- One difference that is easy to miss: `mix_column` calls `two_coeff` for the k-terms without scattering too, where `mcica_column` and `two_stream` call
+  `two_coeff_fast_lw`; the formulas round differently. `layer_coef` takes that as an argument, and cloud-free columns of the same batch use the fast one.
+- Refused by name: `solver_mix_direct` (`cloud_entrapment = max`, one configuration), `k_clr` other than 1, the three-region solvers.
+- `lw_inc` and `sw_inc` dispatch as `lw` and `sw` do. Their spectral files have one and two bands with one gas each, so there is little to gain there: they are on the
+  path so that a radiation step is computed in one place.
+- Tests: `lw`, `sw`, `lw_inc` and `sw_inc` on scm-ral4_constrain, scm-ral4_moruses and scm-ral4_urban2t, single columns; there is no capture of a ral4 case with many
+  columns, so `regression_atm_lam_ral4_seuk` is the test of the batches.
+
+### Preparation of the bands: what is worth moving
+
+- **Count** for one column of 70 layers and one lw call (9 bands), from the source and the spectral file. The times are my estimates of scalar host code, not
+  measurements; `LFRIC_RAD_DEVICE_TIMING=1` will say:
+
+  | part | work | estimate |
+  |---|---|---|
+  | (already on the device) k-term loop | 168 solutions, 86 minor k-terms, 70 layers | 700 us |
+  | gas tables: `k_esft_layer`, `k_abs_layer`, and copying them to the device | 167 k-terms x 70 layers, 4 look-ups each | 100 us |
+  | McICA generator and `set_*` | 64 sub-columns | 40 to 70 us |
+  | continuum: `rescale_continuum` | 2 `pow` x 70 layers x 7 bands | 25 us |
+  | the rest of `grey_opt_prop` (aerosol, cloud properties, zeroing) | a few tens of operations per layer and band | 15 us |
+  | Planck | 141 polynomials of degree 4 per band | 5 us |
+
+- **Moved: the gas tables** (`GasLayer`, column x layer x k-term). They are the largest part left, and the k-terms' absorption was also the largest array sent to the device in
+  each band. `inter_pt_lookup` (where each point lies in the tables) stays on the host and is sent once per call; the tables are kept on the device per spectral
+  file. A gas with another scaling (4 of 51 gas-bands in lw, 6 of 22 in sw, `ip_scale_power_quad` or `ip_scale_wenyi`; all of them in the `*_inc` files) is computed by the host as before and
+  passed through, gas by gas, so this needs no fall-back. `LFRIC_RAD_DEVICE_GAS=host` sends everything that way.
+- **Not moved.** Planck and the rest of `grey_opt_prop`: little work, many options (`grey_opt_prop` with its `opt_prop_*` is about 3000 lines), and the host needs the Planck fluxes for the tiles and
+  `adjust_ir_radiance` anyway. The continuum's `pow` is next in line, but the grey extinction is summed in the order aerosol, continuum, scattering, so moving it means moving the end of
+  `grey_opt_prop` with it. The McICA generator stays: its random numbers are a serial sequence down each column (the columns are independent, so it could run one thread per column).
+- When a segment is refused after its band was prepared without the gases, the band is prepared again with them before the host solves it. By reading, `band_setup` sets everything it
+  computes anew on this path; no suite case takes it.
+- The generated `band_setup` differs from the host's `radiance_calc` in three marked places: the two gas branches and the allocation of `k_abs_layer`, which is left at one element when
+  the kernels have all the gases.
+
+Doubts of this stage, most serious first: (1) none of the kernels has been compiled for CUDA; (2) `MixSolve` is a rewrite of three host solvers with the layers counted differently and is where I
+would look first if ral4 differs; (3) `sum_fields()` and the gas rule are lists made by reading, checked by the generator only as far as the names of the options go; (4) the estimates above.
+
+To verify, after the first stage (branch device-radiation) has passed:
+
+```
+python3 tools/gen_rad_device.py --check
+cmake --preset release && cmake --build --preset release -j8
+ctest -R 'rad_host'                                              # the host code on these captures: first
+ctest -R 'rad_device'                                            # then _hostsum and _hostgas tell which part differs
+ctest -R 'kcap_(lw|sw)'
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_REQUIRE=1 ctest -R 'regression_atm_(glob_aqua|glob_gal10|lam_ral4_seuk)$'
+# CUDA build, through gpu_run.py; look for nvcc warnings 20011, 20014 in rad_device.cpp
+ctest -R 'rad_device_host$'
+ctest -R 'rad_device$|rad_device_hostsum|rad_device_hostgas'
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
+```
+
+
+## 2026-12-22 - Radiation on the device: tests without reference data, and a comparison of the sources (branch device-radiation-2)
+
+**NOT BUILT, NOT TESTED.** `test_rad_device.cpp` and `rad_device.cpp` are syntax-checked as host C++. The one thing that was run is the Python script below, which
+reads the sources and runs no C++.
+
+- **`tests/test_rad_device.cpp`** (executable `rad_device_tests`, ctest `unit_rad_device`, `_hostsum`, `_hostgas`). Each kernel and the host routine it replaces get the same made-up
+  inputs and the results are compared by their bits, smallest piece first, so that the first failure says where to look: layer coefficients, the solver of a column, the
+  two solvers of clear and cloudy regions, `mix_column` as a whole, the gas tables, the sums, and then `radiance_calc` against the whole path. A CUDA build repeats
+  every test on the GPU. Cloud tops: every layer from the top to the surface for 1, 2, 3, 6 and 8 layers, columns with different tops in one batch, layers without cloud
+  below the top, overcast. The batches of the last test hold segments of 1 to 33 columns, one of them cloud-free. The cloudy arrays above the cloud top are NaN in
+  the solver tests, so a kernel that reads there shows it.
+- The last test also counts how many bands the kernels did, so it cannot pass on the fall-back, and has two cases that must fall back (one of them after the band was
+  prepared without its gases, which no suite case does). For this `rad_device.hpp` has a new `run_tasks()`, and the band loop of `run_batch` became `run_bands`, which both use.
+- **`tools/check_rad_kernels.py`** (ctest `lint_rad_kernels`, about a minute). It interprets the host's `solve_band_k_eqv_scl` with everything it calls, and the kernels, from their
+  sources with symbols for the inputs, and compares the expressions of every output. Integers have their values, so a wrong layer index gives another expression. Only a+b = b+a,
+  a*b = b*a and the moving of signs count as equal; nothing is reassociated. **This is the second derivation of `MixSolve`'s layer indexing**: it comes from the
+  text of the host solvers, not from my reading of them. Result: 68 cases (lw and sw; no cloud, McICA, `solver_mix_direct_hogan`, `mix_app_scat`; every cloud top for 1, 2 and 4
+  layers; slope, sub-bands, first and later bands, no clear sky), no difference; no kernel had to be changed.
+- To see whether the script can find a fault, single mistakes were put into scratch copies of the sources (15 in the kernels, 3 in the host routines): all 18 were reported.
+- **What the script does not show:** the arrays are laid out by the script, not by `rad_device.cpp`; it takes 0*x as zero, true for finite x only; decisions on real numbers are drawn
+  at random, the same for the same expression on both sides, three draws per case; at most 4 layers and 2 columns; not the gas tables, not compilers, `exp` or CUDA. A
+  misreading of C++ that is the same for both sides would not show either. The unit tests are for these.
+
+To verify, before any capture or model run (Release build, then the CUDA build through gpu_run.py):
+
+```
+python3 tools/check_rad_kernels.py -v
+cmake --preset release && cmake --build --preset release --target rad_device_tests -j8
+ctest -R 'unit_rad_device|lint_rad'
+```
+
+
+## 2026-12-22 - UKCA and GLOMAP on the device: a survey on paper
+
+Nothing was written or run. Sources read: `ukca/ukca/gen`, the cases' namelists, this journal.
+
+### What the recorded timings say
+
+**This journal has no split of UKCA's time.** The tables of `LFRIC_PHYS_TIMING` (2026-12-07, -09, -19) are all of glob-gal10 and glob-aqua, which run no UKCA, and
+that option sees `aerosol_ukca` as one call: chemistry, GLOMAP and emissions together. What there is are whole tests:
+
+| case (C12, 24 steps, 6 ranks on one GPU) | no MPS | MPS |
+|---|---|---|
+| glob_gal10 | 102.6 s | 39.9 s |
+| gal10_ukca_long (offline oxidants, 7-mode GLOMAP, RADAER) | 153.2 s | 58.5 s |
+| difference | 50.6 s, 33% of the run | 18.6 s, 32% |
+
+and StratTrop, 1 rank, 65.4 s for 8 steps, against 18.6 s for the 4 steps of dump_ancil (other options too, start-up included in both). The differences hold more than UKCA:
+the transport, convection and boundary-layer mixing of the extra tracers (80 for StratTrop alone), RADAER and the emission files. So UKCA is **at most** about a third of the offline-oxidant
+run. The shares of ASAD, GLOMAP, emissions, photolysis and RADAER are **unknown**, and which one is the largest is not established. What follows about "largest" is
+an expectation from operation counts, to be replaced by a measurement.
+
+### How often each part runs, and what it is
+
+| part | when (these cases) | independent unit | libm | expectation |
+|---|---|---|---|---|
+| ASAD solver (`asad_spmjpdriv`) | chemistry steps, every 2nd | column (see below) | `sqrt` of a constant | largest with StratTrop, small with offline oxidants |
+| ASAD rates (`asad_bimol`, `asad_trimol`, `asad_hetero`) | chemistry steps | box | `exp`, `log`, `pow` | middling |
+| GLOMAP (`ukca_aero_step`, 22 files, 11,000 lines, half of them `ukca_impc_scav_dust` with its tables) | chemistry steps | column (sedimentation uses the layer above); the others look like box by box | `exp`, `log`, `pow`, `erf` | largest with offline oxidants |
+| FastJX and the stratospheric photolysis | chemistry steps, StratTrop only | column | `exp`, `log`, others not listed | second with StratTrop |
+| emissions (`ukca_emiss_ctl`, with the boundary-layer mixing of the tracers) | not traced | column | not listed | small |
+| activation (`ukca_activate`, Abdul-Razzak and Ghan) | with GLOMAP | not traced | `exp`, `log`, `erf` | small to middling |
+| RADAER | radiation steps, every 2nd | box x mode x band | `log`, table look-ups | middling |
+
+### The expected largest with StratTrop: ASAD's solver
+
+- **Call tree:** `ukca_main1` > `ukca_chemistry_ctl_col` (loop over the columns) > `asad_cdrive` > `asad_spmjpdriv` (sub-steps) > `asad_spimpmjp` (Newton iteration) > `spfuljac` (sparse
+  Jacobian), `splinslv2` / `spresolv2` (sparse LU in a fixed order, no pivoting), `asad_ftoy`, `asad_steady`, `asad_diffun` > `asad_prls`. About 1,700 lines.
+- **State:** the module variables of `asad_mod` (about 240, not all used here). The maps of the sparse matrix, reaction and species lists are set once and only read, except `modified_map`, which each
+  factorisation rebuilds with the same contents (its fill-in depends on the pattern, not on values), so it can be built once. The work arrays (`f`, `y`, `prk`, `prod`,
+  `slos`, `spfj`, `deriv`) are also module variables, which is why the host cannot thread this either; a kernel needs them as arguments with a column index.
+- **Size:** 864 columns x 70 layers = 60,480 boxes on C12. `spfj` is allocated with 1,000 slots (3,000 only for CRI-Strat), so up to 8 kB per box: 0.5 GB for the whole
+  mesh if every slot is used. Batches of 256 columns need about 0.15 GB, plus some tens of species arrays.
+- **Not independent by box.** Convergence is decided for all the boxes of a call together: `calc_error_norm` and `calc_residual_error` take the maximum over the column, the count of
+  negative values is a sum over it, and the exits of the iteration depend on them. A box solved alone would take another number of iterations and give other bits. The unit is the column
+  (`ukca_chem_seg_size` = `model_levels` by default). A device version iterates all columns of a batch and masks those that have finished. The maxima do not depend on the order of evaluation
+  (without NaN), and the one ordered sum (quasi-Newton, over the species of a box) is serial in the box.
+- **libm:** none in the solver; `sqrt(peps)` is a constant. So nothing of `lfric::dlibm` is involved.
+- **Refusals needed:** a column that does not converge. The port throws there today (the halving of the step in `asad_spmjpdriv` is not ported), so the device returns a code per column and the host throws.
+
+### GLOMAP, the expected largest with offline oxidants
+
+Much wider: 11,000 lines, budget arrays, and `pow` and `exp` throughout. The segments are 4 columns (`ukca_mode_seg_size`). `umerf` is `std::erf`,
+which `lfric::dlibm` does not have, so glibc's `erf` would have to be ported first (`ukca_remode`, `ukca_cloudproc`, `ukca_rainout`). Before a device port, running its segments on the host's threads looks like the better first
+gain, because the work is already cut into segments with arrays of their own (`seg_*`); its module and `static` variables would have to be audited.
+
+### Recommendation
+
+1. **Measure before choosing.** No code is needed for the first level: `photol`, `aerosol_ukca`, `radaer` and `conv_gr` are call sites of their own. `perf` on the same runs splits
+   `aerosol_ukca` by routine name.
+2. **Do not start UKCA before the radiation, convection and boundary layer have run on a device.** On the present figures UKCA cannot give more than a third of an offline-oxidant run, and the radiation path is
+   still unproven on a GPU, with the same techniques.
+3. If StratTrop matters and the measurement shows ASAD first, **the first stage is `asad_spimpmjp` alone**, for a batch of columns: inputs `f`, `prk`, `dpd`, `dpw`, `y` and the maps, output `f`, `y` and the
+   number of iterations. It is the best-shaped piece in UKCA: small, no libm, fixed sparsity. The rates stay on the host in stage 1. As with the radiation, a unit test
+   against the host's solver on made-up columns comes with it, one of them needing many more iterations than its neighbours.
+4. If GLOMAP comes first, thread it on the host first.
+
+To measure (glob-gal10 for the baseline; on a quiet machine):
+
+```
+LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10(_ukca_long|_dump_strattrop|)$'
+perf record -g -o /tmp/ukca.perf ctest -R 'regression_atm_glob_gal10_dump_strattrop$' && perf report -i /tmp/ukca.perf --no-children
+```
 
 ## 2026-12-22 - The options the audit left: internal flux, idealised ancillaries, checkpoint dump (branch suite-options-3)
 
@@ -7045,6 +7999,73 @@ NOT BUILT, NOT TESTED (each changed file syntax-checked only). The entry above c
 
 To verify: build, then the whole host suite (every gungho_model case goes through the new check).
 `python3 lfric_apps/tools/option_defaults.py --against origin/review-fixes <lfric_atm working dir>,<gungho_model working dir> lfric_apps/reference <suite>`
+
+## 2026-12-22 - h2o_rad_opt 'prognostic' in a dry model: no effect
+
+By reading only; the one change is NOT BUILT, NOT TESTED (syntax-checked only). `create_physics_prognostics` puts the chemistry field `h2o` in the advected collection
+`pos_tracer_last_outer` for this combination, which looked like a transport the port lacks. It is not one, so there is nothing to port or refuse:
+
+- **Transport:** `gungho_transport_control_alg` transports the tracer collections only if the moisture formulation is not dry. The port's `collections`
+  returns none for a dry model either.
+- **Radiation:** `radiation_alg` reads the field for `h2o_rad_opt` 'ancil' only, else `mr(imr_v)`; so does the port. (The Fortran's comment says otherwise: N66.)
+- **Flexible chemistry:** it computes the field anew from pressure and temperature each step (`flexchem_bs1999`) and then writes the diagnostic, so it does not depend on the last step's.
+- **Checkpoint:** the Fortran writes the field to it. The port refuses a checkpoint with this combination by name, as before.
+- **Checksum:** rho, theta and u only in a dry model.
+- **`scm-gal10_cbl_dry`** matches because, besides this, it has no radiation, no chemistry, no checkpoint, and `use_wavedynamics` false, so no transport at all. It is the only
+  configuration with the combination (with its suite task).
+
+The same gate showed a difference: with `transport_ageofair` in a dry model the port transported the age of air, the Fortran does not. The port now returns before it. No
+reference or suite configuration has both.
+
+To verify: build, then `ctest -R "atm_scm_gal10_cbl_dry|ageofair|ageenc"`, and the host suite with the parent branch.
+
+## 2026-12-22 - Integration rehearsal, second round (branch integration-next)
+
+NOT BUILT, NOT TESTED. One merge commit a branch, on the first round (cb1954dd), with the same checks after each: every generator's `--check`, the libm and
+column-scratch lints, the boundary-layer traps, and that every line of every branch's version of this file is in it. From device-radiation-2 on also
+`check_rad_kernels.py` (68 cases, none differs).
+
+| branch | commit | conflicts beside this file |
+|---|---|---|
+| device-conv | 0bc7ec08 | `UPSTREAM_ISSUES.md` |
+| coarse-rad-aerosol | 890990e2 | none |
+| aerosol-gaps | 0131ce8d | none |
+| device-physics-2 | 4d0553d9 | none |
+| device-surface-2 (with device-surface) | 08e419d4 | none |
+| device-gwd-bench (with device-bl-3) | 4b54bd60 | `dev_column.hpp`: device-surface-2's, of which the other is an earlier state |
+| device-radiation-2 | 572dd2d8 | none |
+| suite-options-3 | 1b71e9c5 | `ancil.cpp`, `ancil_fill.cpp`, `atm_physics.cpp`, `checkpoint.cpp`, `gungho_model.cpp`, `OPTION_AUDIT.md`, `UPSTREAM_ISSUES.md`, `make_glob_cases.sh` |
+| dry-h2o | 2da1043a | none |
+
+- **Refusals of what another branch ports.** suite-options-3 still refused the coarse ozone and aerosol ancillaries and a checkpoint with `coarse_rad_aerosol`;
+  the other side still refused a checkpoint with `int_flux` and the sources 'surf'. All of these are gone. What stays refused: `coarse_orography_ancil`, and the
+  narrower lists of each port. The aerosol mesh together with a checkpoint dump, or with the sources 'surf', has no case and was only read.
+- **Options left out of the namelist.** `option_defaults.py` did not see a fallback that is a variable. Now it does, and it found one: `orography_mesh_name` left
+  out was the prime mesh in the port, where the Fortran looks up a mesh without a name whenever `use_multires_coupling` is on. It is in `required_options` now.
+  With `--against` the first round (cb1954dd) and against review-fixes the script finds no namelist, of the 353 `gungho_model` reference cases and the 101 of the
+  suite, whose run changes.
+- **Diagnostics.** aerosol-gaps' check at the start and `conv_gr`'s refusal of outputs that were never compared concern different fields; both stay.
+- **`tests/bench`** knows the switches of `jules_imp` and `jules_extra`.
+- **Correction:** the roadmap said that `LFRIC_PHYS_DEVICE=0` turns every new device path off. It does not turn off the radiation's, which looks at its own switch only.
+- **Looked at and left:** two sets of Fortran-style arrays over the interleaved arena, `farray_dev_col.hpp` (boundary layer, off by default) and `farray_column.hpp`
+  (surface and drag), in different namespaces and never included together. Three tools still have one purpose (`device_traps.py` with `device_checks.py`,
+  `bl_device_traps.py`, the checks of `gen_conv_device.py`). With `LFRIC_BL2_DEVICE` five fields (`dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq`) stay on the device between
+  `bl_imp` and `bl_imp2`; `jules_imp` takes other fields (`dqw1`, `ct_ctq1`), so by reading its switch can be on at the same time.
+
+Syntax-checked (g++, one file at a time): the files named in each merge commit. No CUDA code was seen by a compiler.
+
+To verify: `verify/PLAN.md`, beside the worktrees.
+
+### Later the same day: a check of the partitions of a multigrid chain. NOT RUN
+
+- **`reference/scripts/partition_check.sh`** makes and runs the case that shows the change of the partitions: `gm-baroclinic-c24` (C24, C12, C6, C3) on 18 processes. Rank 0's
+  shares by the Fortran's rule, worked out by hand from `get_auto_partition`: 24 x 8, 12 x 4, 6 x 2, 3 x 1. The old port had 2 x 6 on C6. The script reads the Fortran's own shares from its
+  debug log, compares the port's run with the Fortran's by `compare.py`, and can run an older port, which should not match.
+- It was tried with stand-ins for the model and for `mpirun` only, never with the real ones.
+- **Not a ctest:** 18 processes do not fit on the GPU, and the GPU gate would take it up.
+- **Doubt:** whether the Fortran runs with C3 in pieces of 3 x 1 cells and halos two cells deep. If not, `--chain3` leaves C3 out: 8 x 24, 4 x 12, 2 x 6, where the old port had 24 x 8 and 12 x 4 on the first two.
+
+To verify: `reference/scripts/partition_check.sh -n`, then without `-n`, then `partition_check.sh --control <build/release of a tree without the change> control`.
 
 ## 2026-12-22 The start dump's options, planar output, and what still stops the suite (branch `start-dump-options`, from `aerosol-gaps` and `suite-options-3`; NOT BUILT, NOT TESTED)
 

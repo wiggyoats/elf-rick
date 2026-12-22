@@ -53,9 +53,12 @@ struct Tracers {
 // the store holds).
 Tracers collections(Model& model) {
   Tracers t;
+  // gungho_transport_control_alg transports no tracer in a dry model, whatever collections the fields are in: neither the age of air, nor
+  // the chemistry field h2o that create_physics_prognostics registers for h2o_rad_opt 'prognostic' in a dry model
+  if (model.settings.moisture_formulation == "dry") return t;
   // ageofair (create_gungho_prognostics) is a last-outer positive tracer, independent of the physics
   if (model.settings.transport.transport_ageofair) t.last_pos.push_back(age_name);
-  if (!model.atm || model.settings.moisture_formulation == "dry") return t;
+  if (!model.atm) return t;
   const atm::Store& store = model.atm->store;
   const lfric::NamelistFile& nml = *store.config;
   const auto add = [&](std::vector<std::string>& to, const char* name) {
@@ -101,7 +104,7 @@ Tracers collections(Model& model) {
   } else if (chem != "none") {
     throw std::runtime_error("gungho_model port: transport of the chemistry tracers of chem_scheme " + chem + " is not ported");
   }
-  // (create_physics_prognostics: a prognostic gas is advected. h2o is the vapour itself in a moist model)
+  // (create_physics_prognostics: a prognostic gas is advected; h2o only in a dry model, which has returned above)
   for (const char* gas : {"ch4", "co", "co2", "n2o", "h2", "nh3", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo", "so2", "o3"})
     if (lower(nml.get_string("radiative_gases", std::string(gas) + "_rad_opt", "off")) == "prognostic")
       throw std::runtime_error(std::string("gungho_model port: transport of the prognostic gas ") + gas + " is not ported");

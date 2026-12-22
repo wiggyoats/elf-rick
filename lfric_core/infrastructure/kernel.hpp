@@ -22,6 +22,7 @@
 
 #include <type_traits>
 
+#include "infrastructure/column_scratch.hpp"
 #include "infrastructure/constants.hpp"
 #include "support/device_libm.hpp"
 #include "infrastructure/kernel_metadata.hpp"
@@ -59,6 +60,9 @@ using lfric::dlibm::tan;
 struct Column {
   int cell;     // zero-based cell index (the Fortran's cell - 1)
   int nlayers;  // layers of the space the kernel updates
+#ifdef LFRIC_DYNAMIC_COLUMN_SCRATCH
+  ColumnScratch scratch{};  // memory for the kernel's column arrays (column_scratch.hpp)
+#endif
 };
 
 // GH_SCALAR_ARRAY (rank 1, GH_READ): a(i) is the i-th value, counted from 0 (the Fortran counts from 1); size() is the
