@@ -824,6 +824,13 @@ if(NOT Kokkos_ENABLE_CUDA)
   add_test(NAME dev_column_lanes COMMAND dev_column_lanes)
 endif()
 
+# Fields that stay on the device (LFRIC_RESIDENT, support/resident.hpp): the bookkeeping and its check. No input data, a second.
+# Whole runs are checked by setting LFRIC_RESIDENT=check for the regression_atm_* tests, in a CPU build too.
+add_executable(resident_check resident_check.cpp ${LFRIC_PHYSICS_OBJECTS})
+target_link_libraries(resident_check PRIVATE lfric_physics lfric)
+add_test(NAME resident_check COMMAND resident_check)
+add_test(NAME resident_off COMMAND resident_check off)
+
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
 
