@@ -219,10 +219,9 @@ Settings Settings::from_file(const std::string& path) {
       } else if (k == "aerosol" && v == "um" &&
                  (nml.get_string("aerosol", "glomap_mode", "climatology") == "dust_and_clim" ||
                   nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca" ||
-                  (nml.get_string("aerosol", "glomap_mode", "climatology") == "climatology" &&
-                   nml.get_logical("multires_coupling", "coarse_rad_aerosol", false)))) {
-        // (the GLOMAP climatology without dust only with the aerosol mesh, nwp_gal10_coarse_aero_threaded: it has no case on the prime mesh)
-        // (GLOMAP-mode dust and the GLOMAP climatology, or full UKCA: atm_physics.cpp aerosol_ukca and slow_physics)
+                  nml.get_string("aerosol", "glomap_mode", "climatology") == "climatology")) {
+        // (the GLOMAP climatology, with GLOMAP-mode dust or without, or full UKCA: atm_physics.cpp slow_physics and aerosol_ukca. With
+        // 'climatology' every mode comes from the ancillary; the dust, which it does not hold, stays zero and is not a tracer)
       } else if (k == "chemistry" && v == "um" &&
                  (nml.get_string("chemistry", "chem_scheme", "none") == "offline_ox" ||
                   nml.get_string("chemistry", "chem_scheme", "none") == "strattrop") &&
@@ -243,6 +242,12 @@ Settings Settings::from_file(const std::string& path) {
         // stochastic_physics.cpp)
       } else if (v != "none" && ph.unported.empty()) {
         ph.unported = std::string(key) + "='" + v + "'";
+        // (the section is ported: name the option of its own that is not)
+        const std::string glomap = "glomap_mode='" + nml.get_string("aerosol", "glomap_mode", "climatology") + "'";
+        if (v == "um" && k == "aerosol") ph.unported += " with " + glomap;
+        if (v == "um" && k == "chemistry") ph.unported += " with chem_scheme='" + nml.get_string("chemistry", "chem_scheme", "none") + "', " + glomap;
+        if (v == "um" && k == "stochastic_physics")
+          ph.unported += " with stochastic_physics_placement='" + nml.get_string("physics", "stochastic_physics_placement", "fast") + "'";
       }
     }
     if (nml.get_logical("section_choice", "iau", false)) {
