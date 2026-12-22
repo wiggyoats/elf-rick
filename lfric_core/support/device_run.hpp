@@ -112,6 +112,11 @@ class DeviceArrays {
   };
   template <class P, class T>
   void add(const char* name, P*& p, T* host, const bool written) {
+    // LFRIC_RESIDENT: a field held by reference is where the store has sent it, and is used in place
+    if (r_.get(name).ext && devphys::fields_stay()) {
+      p = host;
+      return;
+    }
     if (!staged_) {
       mirrors_.push_back(devphys::mirror(r_, name, int(mirrors_.size())));
       written_.push_back(written);

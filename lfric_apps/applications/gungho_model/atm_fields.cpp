@@ -10,11 +10,13 @@
 #include <cctype>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 #include "support/device_physics.hpp"
 
 namespace gungho_model::atm {
 namespace kcap = lfric::kcap;
+namespace resident = lfric::physics::resident;
 
 namespace {
 // The 1-based dof of the Fortran's map for dof df of cell c of a field with ndata values per dof: layer first, so
@@ -34,6 +36,7 @@ int fortran_map(const Fld& f, int c, int df) {
 
 namespace {
 #include "applications/gungho_model/atm_sites.inc"
+#include "applications/gungho_model/atm_access.inc"
 
 // Call sites the generator leaves to code (tools/gen_atm_sites.py "bound in code"): their argument rows as the
 // manifest lists the call. interp_edge.1 is bl_hoc_exp_alg's one key for three calls (rhokm, wetrho_in_w3 and
@@ -260,6 +263,7 @@ Fld& Store::create(const std::string& name) {
     f.i.assign(n, f.empty ? 0 : imdi);
   else
     f.r.assign(n, f.empty ? 0.0 : real_unset());
+  f.r.set_name(name);
   return f_[name] = std::move(f);
 }
 
@@ -271,21 +275,42 @@ Fld& Store::create_2d(const std::string& name, int ndata) {
   f.ndf = f.fs->ndf();
   f.nlay = f.fs->nlayers();
   f.r.assign(std::size_t(f.fs->undf()) * ndata, real_unset());
+  f.r.set_name(name);
   return f_[name] = std::move(f);
 }
 
 Fld& Store::add(Fld f) {
   const std::string name = f.name;
+  f.r.set_name(name);
   return f_[name] = std::move(f);
 }
 
 Fld& Store::create_like(const std::string& name, const Fld& like) {
+  if (resident::active() && !like.is_int) {
+    // The same without reading `like`'s values, and with the memory of the field that had the name (which may be `like`), so that a
+    // field made again each step stays on the device if that is where it is used.
+    Fld f;
+    f.name = name;
+    f.empty = like.empty;
+    f.fs = like.fs;
+    f.ndata = like.ndata;
+    f.ndf = like.ndf;
+    f.nlay = like.nlay;
+    const std::size_t n = like.r.size();
+    const auto old = f_.find(name);
+    if (old != f_.end() && !old->second.is_int && old->second.r.size() == n) f.r = std::move(old->second.r);
+    else f.r.assign(n, 0.0);
+    f.r.set_name(name);
+    setval(f, f.empty ? 0.0 : real_unset());
+    return f_[name] = std::move(f);
+  }
   Fld f = like;
   f.name = name;
   if (f.is_int)
     f.i.assign(f.i.size(), f.empty ? 0 : imdi);
   else
     f.r.assign(f.r.size(), f.empty ? 0.0 : real_unset());
+  f.r.set_name(name);
   return f_[name] = std::move(f);
 }
 
@@ -337,6 +362,17 @@ Fld& Store::operator[](const std::string& name) {
   if (it == f_.end()) throw std::runtime_error("atm physics: no field " + name + " in the store");
   return it->second;
 }
+
+namespace {
+// Names what runs, for the check's messages and the count of bytes.
+struct Running {
+  explicit Running(const std::string& what) { resident::running(what); }
+  ~Running() { resident::running(""); }
+  Running(const Running&) = delete;
+  Running& operator=(const Running&) = delete;
+};
+
+}  // namespace
 
 void Store::setval(Fld& f, double v) {
   if (f.is_int) throw std::runtime_error("atm physics: setval of a real into integer field " + f.name);
@@ -461,6 +497,29 @@ PhysTiming& phys_timing() {
   return pt;
 }
 const bool phys_timing_on = std::getenv("LFRIC_PHYS_TIMING") != nullptr;
+
+// The kernels that have a device version, and the switch that turns it on where the kernel does not say so itself by registering as a
+// device kernel (LFRIC_KCAP_DEVICE_KERNEL and the like).
+const std::map<std::string, const char*>& device_versions() {
+  static const std::map<std::string, const char*> v = {
+      {"mphys", "LFRIC_MPHYS_DEVICE"},           {"jules_exp", "LFRIC_SURFACE_DEVICE"},
+      {"jules_imp", "LFRIC_SURFACE_IMP_DEVICE"}, {"jules_extra", "LFRIC_SURFACE_EXTRA_DEVICE"},
+      {"spectral_gwd", "LFRIC_SPECTRAL_DEVICE"}, {"orographic_drag", "LFRIC_OROGRAPHIC_DEVICE"},
+      {"bl_exp", nullptr},      {"bl_imp", nullptr},      {"bl_exp_du", nullptr},         {"bl_imp_du", nullptr}, {"bl_imp2", nullptr},
+      {"sw_rad_tile", nullptr}, {"pc2_checks", nullptr},  {"pc2_conv_coupling", nullptr}, {"conv_gr", nullptr}};
+  return v;
+}
+
+// With LFRIC_RESIDENT: whether a call gets its fields where the device has them. A kernel that then decides to run on the host all the
+// same works on the same memory. In a CPU build (LFRIC_RESIDENT=check) every kernel that has a device version does.
+bool resident_call(const std::string& key) {
+  const std::string kernel = key.substr(0, key.find('.'));
+  const auto v = device_versions().find(kernel);
+  if (!lfric::physics::devphys::enabled()) return resident::mode() == resident::Mode::check && v != device_versions().end();
+  if (v == device_versions().end() || !v->second) return kcap::is_device_kernel(key);
+  const char* e = std::getenv(v->second);
+  return e && e[0] == '1';
+}
 }  // namespace
 
 void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, const Alias& alias, int loop_stop) {
@@ -489,6 +548,12 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
   // metadata's ANY_SPACE_n) in order of first appearance: the (ndf, undf,
   // map) triples of the call follow them.
   std::map<std::string, Fld*> by_psy;
+  // Which of them the kernel only reads (atm_access.inc; without a row none: each counts as written)
+  std::map<std::string, bool> read_only;
+  const auto access_row = access_table.find(key);
+  const std::string* access = access_row == access_table.end() ? nullptr : &access_row->second;
+  if (access && access->size() != site->args.size())
+    throw std::runtime_error("atm physics: " + key + ": atm_access.inc is out of date (tools/gen_atm_access.py)");
   struct Space {
     std::string label;
     const Fld* f = nullptr;
@@ -502,6 +567,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
     if (al != alias.end()) name = al->second;
     Fld* f = &(*this)[name];
     by_psy[a.psy] = f;
+    if (access) read_only[a.psy] = access->at(std::size_t(&a - site->args.data())) == 'r';
     Space* sp = nullptr;
     for (auto& s : spaces)
       if (s.label == a.space) sp = &s;
@@ -523,10 +589,18 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
   kcap::Record rec;
   // A kernel with a device runner gets the fields by reference (they are in managed memory), unless two of its
   // arguments are the same field: copies would keep them apart, references would not.
-  bool zero_copy = kcap::is_device_kernel(key) && lfric::physics::devphys::enabled();
-  if (zero_copy) {
+  const bool track = resident::active();
+  bool zero_copy = track ? resident_call(key) : kcap::is_device_kernel(key) && lfric::physics::devphys::enabled();
+  bool distinct = true;
+  if (zero_copy || track) {
     std::set<const Fld*> seen;
-    for (const auto& kv : by_psy) zero_copy = zero_copy && seen.insert(kv.second).second;
+    for (const auto& kv : by_psy) distinct = distinct && seen.insert(kv.second).second;
+    zero_copy = zero_copy && distinct;
+  }
+  const Running run(zero_copy ? "kernel " + key : "host kernel " + key);
+  if (resident::counting() && device_versions().count(key.substr(0, key.find('.')))) {
+    for (const auto& [psy, f] : by_psy)
+      if (!f->is_int && !f->empty) resident::count_arguments(f->name, f->r.size() * 8, !read_only[psy]);
   }
   const int stop = loop_stop < 0 ? nowned : loop_stop;
   std::size_t triple = 0;
@@ -626,6 +700,10 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
         Fld& f = *it->second;
         if (f.is_int)
           rec.put_i4(n, f.i.data(), f.i.size());
+        else if (zero_copy && track)  // (LFRIC_RESIDENT: this is the announcement, rule 3 of support/resident.hpp)
+          rec.put_r8_ref(n, read_only[psy] ? const_cast<double*>(f.r.device_read()) : f.r.device_write(), f.r.size());
+        else if (track)
+          rec.put_r8(n, std::as_const(f.r).data(), f.r.size());
         else if (zero_copy)
           rec.put_r8_ref(n, f.r.data(), f.r.size());
         else
@@ -650,10 +728,17 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
     const std::string n = psy + "_data";
     const std::string rn = rec.has(n) ? n : psy;
     if (!rec.has(rn)) continue;
-    if (f->is_int)
+    if (f->is_int) {
       rec.take_i4(rn, f->i.data());
-    else
+    } else if (track) {
+      if (zero_copy) continue;  // (it worked on the field itself)
+      // An argument the kernel only reads is unchanged, and the field stays current on both sides. (Compared, not assumed.)
+      const kcap::Array& a = rec.get(rn);
+      if (distinct && read_only[psy] && std::memcmp(a.data(), std::as_const(f->r).data(), a.size_bytes()) == 0) continue;
       rec.take_r8(rn, f->r.data());
+    } else {
+      rec.take_r8(rn, f->r.data());
+    }
   }
 }
 
@@ -671,7 +756,7 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     }
   } timer{t0};
   auto F = [&](const char* arg) -> Fld& { return (*this)[names.at(arg)]; };
-  Fld& sd = F("sd_orog");
+  const Fld& sd = F("sd_orog");
   // the columns with orography
   std::vector<std::int32_t> cells;
   for (int c = 0; c < nowned; ++c)
@@ -683,15 +768,24 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   const char* real_args[] = {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd", "u_in_w3", "v_in_w3",
                              "wetrho_in_w3", "theta_in_wth", "exner_in_w3", "sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog",
                              "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
+  const bool in_place = resident::active() && resident_call("orographic_drag");
+  const Running run(in_place ? "kernel orographic_drag" : "host kernel orographic_drag");
   // One record for all the columns: each column writes only its own dofs (copying every field per column made this
   // cost columns x field size).
   kcap::Record rec;
   {
     rec.put_i4("loop_upper_bound", nowned);
     rec.put_i4("nlayers", nlayers);
-    for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
+    // (the first six are the kernel's outputs; no two arguments are the same field)
+    for (std::size_t k = 0; k < std::size(real_args); ++k) {
+      const char* a = real_args[k];
+      Fld& f = F(a);
+      if (resident::counting()) resident::count_arguments(f.name, f.r.size() * 8, k < 6);
+      if (in_place) rec.put_r8_ref(a, k < 6 ? f.r.device_write() : const_cast<double*>(f.r.device_read()), f.r.size());
+      else rec.put_r8(a, std::as_const(f.r).data(), f.r.size());
+    }
     for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)
-    auto triple = [&](const char* suffix, Fld& f) {
+    auto triple = [&](const char* suffix, const Fld& f) {
       const std::vector<std::int32_t>& map = cell_map(f).map;
       rec.put_i4(std::string("ndf_") + suffix, f.ndf);
       rec.put_i4(std::string("undf_") + suffix, f.fs->undf() * f.ndata);
@@ -706,6 +800,7 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   rec.put_i4("cell_index", cells.data(), cells.size());
   kcap::Context ctx{*config, "orographic_drag", {}};
   kcap::registry().at("orographic_drag")(rec, ctx);
+  if (in_place) return;
   for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
     rec.take_r8(a, F(a).r.data());
 }

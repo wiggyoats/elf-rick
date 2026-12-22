@@ -128,5 +128,5 @@ target_link_libraries(simple_diffusion PRIVATE lfric)
 # gfortran runtime routines, the Fortran array and intrinsic helpers, the allocators, and the harness that checks
 # kernels against calls captured from the Fortran (kcap). The headers come with lfric's include directory; the two
 # sources are an object library so that the programs that use them link every object.
-add_library(lfric_support OBJECT support/kcap.cpp support/device_physics.cpp)
+add_library(lfric_support OBJECT support/kcap.cpp support/device_physics.cpp support/resident.cpp)
 target_link_libraries(lfric_support PUBLIC lfric)

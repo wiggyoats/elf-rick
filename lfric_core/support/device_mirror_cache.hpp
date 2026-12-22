@@ -216,7 +216,7 @@ class MirrorSet {
     for (const Item& it : items_) {
       if (!it.written) continue;
       if (it.in_place) {
-        if (stay_.count(it.name) == 0) prefetch(it.array->ext, it.array->ext_bytes, false);
+        if (stay_.count(it.name) == 0 && !fields_stay()) prefetch(it.array->ext, it.array->ext_bytes, false);
         continue;
       }
       if (!it.cache) continue;  // an empty array
@@ -252,6 +252,10 @@ class MirrorSet {
     } else if (a.ext && a.ext_bytes > 0) {
       it.in_place = true;
       p = a.ext;
+      if (fields_stay()) {  // (LFRIC_RESIDENT: the store has sent it, and says where it stays)
+        items_.push_back(it);
+        return p;
+      }
       // An input is read by several kernels, on both sides, between two writes. With the read-mostly advice a prefetch
       // copies the pages instead of moving them, so the host keeps its own and nothing has to come back; a write on
       // either side drops the copies (the driver does this). An array written here must not have the advice, which would
