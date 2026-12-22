@@ -6856,6 +6856,21 @@ names, the CUDA side were put through `g++ -fsyntax-only`; nvcc has not seen any
   with a shadow of its bytes, compared in full on every call; an entry the kernel can write is invalid from before the launch until
   it has been copied back. Constants are compared the same way. Fields held by reference are never cached (managed memory is
   coherent); inputs get the read-mostly advice, and what the next device kernel reads is not sent back. The arena is one device buffer.
+- **With the switch off** `bl_exp` and `bl_imp` do what the tested code of `device-bl` did, statement for statement, through the shared
+  code: `MirrorSet` calls the same `devphys::mirror(r, name, slot++)` in the same order (so the same slots), `launch_columns` has the same
+  chunk size, managed arena slot and launch loop, then `wait()`, then `Mirror::out()` for the outputs and `Mirror::done()` for the inputs. What
+  differs: `bl_exp` tests more options before it launches (`26f6b937`); a failed constant upload throws at once, not at the next
+  `wait()`; the constants' bytes are also recorded, but every one is still sent; `LFRIC_BDEV_PEAK` times from just after the uploads.
+- **Can a field left on the device be read stale? No, by these steps.** (1) `stay` only leaves out a prefetch. The field is the store's own
+  `Fld::r`, in managed memory: there is no second copy, and a host read after `wait()` gets the kernel's values wherever the pages are.
+  An array the record holds by value (the integers; all of them if one field is named twice in a call) is copied back whatever
+  `stay` says. (2) What `bl_imp` leaves for `bl_imp2`: `dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq`. The driver names these five in one place,
+  where `bl_imp_alg` allocates them before the loop. Between the two calls it creates `latent_heat`, `surf_heat_flux`, `canopy_evap`,
+  `water_extraction` and `lake_evap`, and calls `jules_imp`, which takes none of the five. Diagnostics, checkpoints, stochastic
+  physics, halo exchanges and convection all run outside that loop. (3) What `bl_imp2` leaves after loop 1 (`fqw`, `ftl`, the star fluxes, the
+  moisture and cloud fields, `cca`, `ccw`, `z_lcl`, `dtheta`) is read by the `bl_imp`, `jules_imp` and `bl_imp2` of loop 2, and loop 2 sends its outputs
+  home; the host readers after the loop (`bl_imp_diag`, `setval_X` of the fluxes) come after that. (4) The kernel shadows can go stale only if the
+  device writes through a pointer to const: the generated code has no `const_cast`.
 - **Not done.** The arena still gives each column its own contiguous slice, so the threads of a warp touch separate cache lines; an
   interleaved arena would need strided arrays. `atm_fields.cpp` still rebuilds every dofmap on every call. The host loops of
   `bl_exp_du` and `bl_imp_du` are serial and could use the same disjointness test to run in chunks.
