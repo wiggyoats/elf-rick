@@ -516,6 +516,53 @@ METHODS = {"at", "view", "data", "size", "has", "copy_values"}
 ARRAY_TYPES = [r"A[1-4]<\w+>", r"V[1-4]<\w+>", r"GV2<\w+>", "B1", r"Buf<\w+>", r"eptr<(?:const )?\w+>"]
 
 
+class Replicas:
+    """The device copies of the module variables the generated functions `parts` name."""
+
+
+def replicate_modules(apps, parts, namespace, skip=()):
+    modules = {}
+    for d in MODULE_DIRS:
+        for f in sorted(os.listdir(os.path.join(apps, d))):
+            if f.endswith(".hpp") and not (d.startswith(UM) and f.startswith("jules_")):  # (the UM side has some of its own)
+                inc = os.path.normpath(os.path.join(d, f)).replace("../jules/", "")
+                parse_module_header(os.path.join(apps, d, f), inc, modules)
+    code = "\n".join(strip_comments(s + "\n" + b) for _, s, b, _ in parts)
+    words = set(re.findall(r"\w+", code))
+    used = [m for m in modules if re.search(r"(?<![\w])%s\b(?=::|;)" % re.escape(m), code) and m not in skip]
+    for m in list(used):  # what the used ones alias
+        used += [k[6:] for n, k in modules[m].names.items() if k.startswith("alias:") and n in words]
+    used = sorted(set(used), key=lambda m: (m.startswith("jules_host::"), m))
+    includes, replica, uploads, tables, runtime, constants = [], [], [], [], set(), set()
+    for m in used:
+        mod, last = modules[m], m.split("::")[-1]
+        includes += ['#include "%s"' % h for h in mod.headers]
+        lines = ["namespace %s {" % m]
+        for nm in sorted(set(mod.names) & words):
+            kind = mod.names[nm]
+            if kind.startswith("alias:"):
+                lines.append("using lfric::physics::%s::%s::%s;" % (namespace, kind[6:], nm))
+                runtime.add((last, nm))
+            elif kind == "constant":
+                lines.append("using lfric::physics::%s::%s;" % (m, nm))
+                constants.add((last, nm))
+            elif kind == "vector":
+                lines.append("__constant__ colarr::Table<%s, %d> %s;" % (mod.types[nm], TABLE, nm))
+                tables.append((m, nm, mod.types[nm]))
+                runtime.add((last, nm))
+            elif kind == "variable":
+                lines.append("__constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::%s::%s)>> %s;" % (m, nm, nm))
+                uploads.append((m, nm))
+                runtime.add((last, nm))
+        replica.append("\n".join(lines + ["}  // namespace %s" % m]))
+    r = Replicas()
+    r.used, r.includes, r.replica, r.uploads, r.tables, r.runtime, r.constants = used, includes, replica, uploads, tables, runtime, constants
+    r.updates = ["  cache.update(%s::%s::%s, lfric::physics::%s::%s);" % (namespace, m, nm, m, nm) for m, nm in uploads]
+    r.updates += ["  cache.update(%s::%s::%s, colarr::table_of<%s, %d>(lfric::physics::%s::%s));" % (namespace, m, nm, ty, TABLE, m, nm)
+                  for m, nm, ty in tables]
+    return r
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     apps = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -565,40 +612,8 @@ def main():
     structs = "\n".join(device_struct(read(p), nm) for p, names in STRUCTS for nm in names)
 
     # ---- the modules
-    modules = {}
-    for d in MODULE_DIRS:
-        for f in sorted(os.listdir(os.path.join(apps, d))):
-            if f.endswith(".hpp") and not (d.startswith(UM) and f.startswith("jules_")):  # (the UM side has some of its own)
-                inc = os.path.normpath(os.path.join(d, f)).replace("../jules/", "")
-                parse_module_header(os.path.join(apps, d, f), inc, modules)
-    code = "\n".join(strip_comments(s + "\n" + b) for _, s, b, _ in parts)
-    words = set(re.findall(r"\w+", code))
-    used = [m for m in modules if re.search(r"(?<![\w])%s\b(?=::|;)" % re.escape(m), code) and m != "theta_field_sizes"]
-    for m in list(used):  # what the used ones alias
-        used += [k[6:] for n, k in modules[m].names.items() if k.startswith("alias:") and n in words]
-    used = sorted(set(used), key=lambda m: (m.startswith("jules_host::"), m))
-    includes, replica, uploads, tables, runtime, constants = [], [], [], [], set(), set()
-    for m in used:
-        mod, last = modules[m], m.split("::")[-1]
-        includes += ['#include "%s"' % h for h in mod.headers]
-        lines = ["namespace %s {" % m]
-        for nm in sorted(set(mod.names) & words):
-            kind = mod.names[nm]
-            if kind.startswith("alias:"):
-                lines.append("using lfric::physics::sdev::%s::%s;" % (kind[6:], nm))
-                runtime.add((last, nm))
-            elif kind == "constant":
-                lines.append("using lfric::physics::%s::%s;" % (m, nm))
-                constants.add((last, nm))
-            elif kind == "vector":
-                lines.append("__constant__ colarr::Table<%s, %d> %s;" % (mod.types[nm], TABLE, nm))
-                tables.append((m, nm, mod.types[nm]))
-                runtime.add((last, nm))
-            elif kind == "variable":
-                lines.append("__constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::%s::%s)>> %s;" % (m, nm, nm))
-                uploads.append((m, nm))
-                runtime.add((last, nm))
-        replica.append("\n".join(lines + ["}  // namespace %s" % m]))
+    mods = replicate_modules(apps, parts, "sdev", skip=("theta_field_sizes",))
+    used, includes, replica, tables, runtime, constants = mods.used, mods.includes, mods.replica, mods.tables, mods.runtime, mods.constants
     replica.append("namespace theta_field_sizes {  // um_sizes_init(1): one column\nconstexpr int t_i_length = 1, t_j_length = 1;\n}")
     constants |= {("theta_field_sizes", "t_i_length"), ("theta_field_sizes", "t_j_length")}
     replica.append("namespace tables {  // not module variables: c_z0h_z0m's ratios (z0h_z0m_tiles of jules_exp.cpp), topography == 'horizon'\n"
@@ -619,9 +634,7 @@ def main():
                "// the __constant__ replicas belong to the translation unit, so this function must too.\n"
                "[[maybe_unused]] static void upload(cudaStream_t stream, const std::vector<double>& z0h_z0m, const bool topography_horizon) {\n"
                "  static devarena::ConstantCache cache;\n  cache.begin(stream);")
-    out += ["  cache.update(sdev::%s::%s, lfric::physics::%s::%s);" % (m, nm, m, nm) for m, nm in uploads]
-    out += ["  cache.update(sdev::%s::%s, colarr::table_of<%s, %d>(lfric::physics::%s::%s));" % (m, nm, ty, TABLE, m, nm)
-            for m, nm, ty in tables]
+    out += mods.updates
     out.append("  cache.update(sdev::tables::z0h_z0m, colarr::table_of<double, %d>(z0h_z0m));\n"
                "  cache.update(sdev::tables::topography_horizon, topography_horizon);\n  cache.end();\n}\n" % TABLE)
     out.append("// ---- the derived types, with the device's arrays\n")
