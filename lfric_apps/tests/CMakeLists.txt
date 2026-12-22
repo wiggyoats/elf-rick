@@ -744,13 +744,14 @@ add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_
 # ..._rad_device_host runs the same kernels on the host there. LFRIC_RAD_DEVICE_REQUIRE: a fall-back to the host code fails.
 # ..._rad_device_hostsum leaves the sums over the k-terms to the host's augment_radiance (LFRIC_RAD_DEVICE_SUMS=host).
 # ..._rad_host is the host code on the cases that the lists above leave out, to compare with.
-foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
+# gal10 and aqua: McICA; ral4: clear and cloudy regions (mix_column), and the lw_inc and sw_inc kernels.
+foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10 scm-ral4_constrain scm-ral4_moruses scm-ral4_urban2t)
   set(dir "${LFRIC_KCAP_ROOT}/${case}")
   string(REPLACE "-" "_" short "${case}")
-  foreach(k lw sw)
+  foreach(k lw sw lw_inc sw_inc)
     file(GLOB calls "${dir}/kcap/${k}_[0-9]*_in.bin")
     if(NOT calls)
-      message(STATUS "No ${k} captures in ${dir}/kcap: its rad_device tests are skipped")
+      message(STATUS "No ${k} captures in ${dir}/kcap: no rad_device test")
       continue()
     endif()
     set(run kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k})
