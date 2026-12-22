@@ -243,6 +243,11 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
         for (const auto& [suffix, ids] : screen)
           if (n == std::string(base) + suffix) {
             if (!(nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false))) return 0;
+            // (or the fields themselves; the three are made together)
+            for (const char* own : {"surface__t1p5m", "surface__q1p5m", "surface__qcl1p5m"})
+              for (const auto& f : diag_files)
+                for (const auto& fid : f.fields)
+                  if (fid.needs(own + suffix)) return 1;
             for (const auto& f : diag_files)
               for (const auto& fid : f.fields)
                 for (const auto& id : ids)
@@ -1120,6 +1125,7 @@ void AtmPhysics::illuminate_alg() {
   if (!illuminate_first_call_)
     store.call("illuminate", {{"timestep", int(model_.timestep)}, {"dt", s.dt}, {"current_year", illuminate_year_},
                               {"day_of_year", illuminate_doy_}, {"second_of_day", illuminate_sod_}});
+  if (!illuminate_first_call_) write_site("illuminate");  // (the call at the start comes before the first output step)
   int sod;
   date_at(calendar_start(nml_), long(model_.timestep) * long(s.dt), illuminate_year_, illuminate_doy_, sod);
   illuminate_sod_ = double(sod);
@@ -1435,6 +1441,7 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
   const Fld& lw = store["lw_heating_rate"];
   for (std::size_t k = 0; k < d.r.size(); ++k) d.r[k] = dt * sw.r[k] + dt * lw.r[k];
   inc_X_divideby_Y(d, store["exner_in_wth"]);
+  write_site("radiation");
 }
 
 // get_da_at_w2 as a physics kernel sees it. The Fortran's is one cached field; the first loop that reads it into
@@ -1598,6 +1605,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     }
     if (nml_.get_logical("microphysics", "turb_gen_mixph", false)) store.call("mphys_turb_gen.2", {}, {{"dz_in_wth", "dz_wth"}});
     if (store.has("dmv_mphys")) setval_X(store["dmv_mphys"], store[dmrn("dmr_mphys", imr_v)]);
+    if (nml_.get_logical("microphysics", "microphysics_casim", false)) {
+      write_site("casim");
+    } else {
+      write_site("mphys");
+      if (nml_.get_string("convection", "cv_scheme", "gregory_rowntree") != "comorph") write_site("mphys_rain");
+    }
   }
 
   // flexchem_alg: before the radiation, which reads the abundances
@@ -1703,6 +1716,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     for (const char* n : {"u_in_w3", "v_in_w3", "tile_fraction", "sea_u_current_ptr", "sea_v_current_ptr"})
       if (store.has(n) && !store[n].empty) store.halo_exchange(n);
     store.call("jules_exp", {{"day_of_year", doy}, {"second_of_day", int((seconds + origin_sod(origin)) % 86400)}, {"flux_e", flux_e}, {"flux_h", flux_h}});
+    write_site("jules_exp");
   }
 
   // bl_hoc_exp_alg (bl_scheme HoC): the higher-order-closure explicit boundary layer, the W2 copies of rhokm, wetrho
@@ -1825,6 +1839,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
                                      {"fd_tauy", "fd_taux"}, {"sea_v_current", "sea_u_current"}});
       store.call("bl_exp_du.2", {}, {});
     }
+    write_site("bl_exp");
   }
 
   // bm_tau_alg
@@ -2173,6 +2188,7 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     // (initialise_diags_for_conv: cv_base is zeroed because the kernel tests it, cv_top is overwritten)
     if (!comorph) Store::setval(fresh("cv_base"), 0.0);
     store.call(comorph ? "conv_comorph" : "conv_gr", {{"outer", outer}});
+    if (!comorph && outer == m.settings.outer_iterations) write_site("conv_gr");
     // set_wind of the convective wind increments (the vertical one zero) into du
     lfric::Field& pdu = pf("du_conv", FsKind::W3);
     lfric::Field& pdv = pf("dv_conv", FsKind::W3);
@@ -2210,6 +2226,7 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
       store.create("grid_snow_mass");
     store.call("jules_extra");
     if (nml_.get_logical("surface", "lake_water_conservation", false)) lake_water_correction();
+    write_site("jules_extra");
     if (nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output)
       bl_extra_diags_alg(nml_.get_logical("io", "diag_always_on_sampling", false));
   }
@@ -2350,6 +2367,7 @@ void AtmPhysics::flexchem_alg() {
                                          nh3.r.data(), h2.r.data(), he.r.data(), tio.r.data(), vo.r.data(), na.r.data(),
                                          k.r.data(), li.r.data(), rb.r.data(), cs.r.data(), 2, int32_t(p.r.size()), &map_wth);
   }
+  write_site("flexchem");
 }
 
 void AtmPhysics::smagorinsky_outer(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho,
@@ -2494,6 +2512,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
         Store::setval(fresh_like("lake_evap", "sw_down_surf"), 0.0);
       }
       store.call("jules_imp", {{"outer", outer}, {"loop", loop}});
+      if (outer == m.settings.outer_iterations) write_site_at_frequency(loop == 1 ? "jules_imp_1" : "jules_imp_2");
     }
     store.call("bl_imp2", {{"outer", outer}, {"loop", loop}}, a_bl);
   }
@@ -2545,11 +2564,11 @@ void AtmPhysics::bl_imp_alg(int outer) {
     setval_X(store["moist_flux_bl"], store["fqw"]);
   }
   // bl_imp_alg on the last outer iteration with XIOS: the 10 m wind speed, which UKCA needs with glomap_mode ukca or
-  // dust_and_clim (it is also made for diagnostics and coupling, which the port does not output). map_physics_winds
+  // dust_and_clim, and the diagnostics (it is also made for coupling, which the port does not have). map_physics_winds
   // on the 2D mesh takes the prime mesh's coordinates (get_coordinates), so it is the 3D mapping of the bottom layer.
   if (outer == m.settings.outer_iterations && nml_.get_logical("io", "use_xios_io", false)) {
     const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
-    if (gm == "ukca" || gm == "dust_and_clim") {
+    if (gm == "ukca" || gm == "dust_and_clim" || nml_.get_logical("io", "write_diag", false)) {
       const Fld& w10 = store["wind10m_w2"];
       lfric::Field& pw2 = pf("wind10m_bottom", FsKind::W2);
       lfric::builtins::setval_c(pw2, 0.0);
@@ -2580,6 +2599,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
         ws.r[std::size_t(ws.fs->dofmap_host(c, 0))] = std::pow(u2 + v2, 0.5);
       }
     }
+    write_site_at_frequency("bl_imp");
   }
   (void)f;
 }
@@ -2827,6 +2847,7 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
   if (!b4_conv) {
     export_field(store["dtheta_cld"], dtheta_cld, nc);
     for (int i = 0; i < nummr; ++i) export_field(store[mrn(i)], m.mr[i], nc);
+    write_site_at_frequency("cloud");
   }
   if (m.settings.physics.write_conservation_diag) {
     // cld_alg's water budget, after the lower bound on the mixing ratios: before the convection (the fast physics'

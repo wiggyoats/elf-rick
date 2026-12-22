@@ -1,11 +1,13 @@
 // The diagnostics of the GLOMAP and RADAER aerosol algorithms (glomap_aerosol_alg_mod, aerosol_ukca_alg_mod, glomap_ccn_diags_mod,
 // radaer_diags_mod, and locate_tropopause_alg's processed__trop_level), by the XIOS ids the Fortran writes.
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/diagnostic_requests.hpp"
 #include "components/lfric-xios/output.hpp"
 #include "interfaces/physics_schemes_interface/kernel/glomap_ccn_diag.hpp"
 #include "ukca/modules/ukca_config_specification_mod.hpp"
@@ -72,6 +74,33 @@ void AtmPhysics::write_diagnostic(const std::string& id, const atm::Fld& f, cons
   }
 }
 
+void AtmPhysics::write_site(const char* site) {
+  if (!model_.output) return;
+  const std::string name = site;
+  for (const PortedDiagnostic& p : ported_diagnostics()) {
+    if (name != p.site || !*p.field || !diagnostic_requested(p.id)) continue;
+    if (!store.has(p.field)) throw std::runtime_error(std::string("the diagnostic ") + p.id + " is requested, but the port has no field " + p.field + " in this configuration");
+    write_diagnostic(p.id, store[p.field], store);
+  }
+}
+
+void AtmPhysics::write_derived_fields() {
+  write_site("derived");
+  const std::pair<const char*, const char*> pressures[] = {{"processed__pressure_in_w3", "exner"}, {"processed__pressure_in_wth", "exner_in_wth"}};
+  for (const auto& [id, exner] : pressures) {
+    if (!diagnostic_requested(id)) continue;
+    atm::Fld p = store[exner];
+    const double one_over_kappa = model_.settings.cp / model_.settings.rd;  // (planet_config_mod: cp / rd, not 1 / kappa)
+    for (double& x : p.r) x = std::pow(x, one_over_kappa);
+    atm::inc_a_times_X(model_.settings.p_zero, p);
+    write_diagnostic(id, p, store);
+  }
+}
+
+void AtmPhysics::write_site_at_frequency(const char* site) {
+  if (int(model_.timestep) % model_.config.io.diagnostic_frequency == 0) write_site(site);
+}
+
 void AtmPhysics::write_aerosol_fields(const std::vector<std::string>& names) {
   static const Names prime_mesh = {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du", "cloud_drop_no_conc"};
   const bool coarse = coarse_aerosol_ && coarse_aerosol_->rad();
@@ -98,6 +127,9 @@ void AtmPhysics::glomap_aerosol_diags() {
 // drydp_ait_sol to pvol_om_ait_sol once more, then the other partial volumes. XIOS takes one value of a field a step (field_is_active is false
 // once it has it), so with dust_and_clim the output holds glomap_aerosol_alg's values, from the slow physics; the calls are made as in the Fortran.
 void AtmPhysics::ukca_aerosol_diags() {
+  const std::string chem = nml_.get_string("chemistry", "chem_scheme", "none");
+  if (chem == "strattrop" || chem == "strat_test") write_site("ukca_chemistry");
+  write_site("ukca");
   const Names& all = glomap_fields();
   write_aerosol_fields(all);
   const auto from = std::find(all.begin(), all.end(), "drydp_ait_sol"), to = std::find(all.begin(), all.end(), "pvol_om_ait_sol") + 1;
