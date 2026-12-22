@@ -124,19 +124,26 @@ void exchange(Store& store, Fld& f) {
   if (store.nhalo1 == store.nowned) return;
   lfric::Field tmp(f.fs, f.name);
   auto d = tmp.data();
-  for (std::size_t b = 0; b < f.r.size(); ++b) d(b) = f.r[b];
+  double* v = f.r.data();
+  for (std::size_t b = 0; b < f.r.size(); ++b) d(b) = v[b];
   tmp.halo_exchange(1);
-  for (std::size_t b = 0; b < f.r.size(); ++b) f.r[b] = d(b);
+  for (std::size_t b = 0; b < f.r.size(); ++b) v[b] = d(b);
 }
 
 void inc_X_plus_bY(Fld& x, double b, const Fld& y) {
-  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] + b * y.r[k];
+  const double* yv = y.r.data();
+  double* xv = x.r.data();
+  for (std::size_t k = 0; k < x.r.size(); ++k) xv[k] = xv[k] + b * yv[k];
 }
 void inc_X_times_Y(Fld& x, const Fld& y) {
-  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] * y.r[k];
+  const double* yv = y.r.data();
+  double* xv = x.r.data();
+  for (std::size_t k = 0; k < x.r.size(); ++k) xv[k] = xv[k] * yv[k];
 }
 void a_times_X(Fld& z, double a, const Fld& x) {
-  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = a * x.r[k];
+  const double* xv = x.r.data();
+  double* zv = z.r.data();
+  for (std::size_t k = 0; k < z.r.size(); ++k) zv[k] = a * xv[k];
 }
 void inc_X_powreal_a(Fld& x, double a) {
   for (double& v : x.r) v = std::pow(v, a);
@@ -1022,12 +1029,14 @@ void AtmPhysics::skeb_main(Fld& du_stph) {
     setval_X(field_w2, du_div);
     const lfric::FunctionSpace& f2 = *st.w2_2d;
     if (f2.ndf() != w2->ndf()) throw std::runtime_error("stochastic physics: scale_by_lat needs the 2D W2 to have the 3D W2's dofs");
+    const double* from = std::as_const(field_w2).r.data();
+    double* to = du_div.r.data();
     each_owned([&](int c) {
       for (int df = 0; df < w2->ndf(); ++df) {
         const double lat = st.lat_w2[std::size_t(f2.dofmap_host(c, df))];
         for (int k = 0; k < nl; ++k) {
           const std::size_t i = std::size_t(w2->dofmap_host(c, df)) + k;
-          du_div.r[i] = field_w2.r[i] * std::copysign(1.0, lat) * (-1.0);
+          to[i] = from[i] * std::copysign(1.0, lat) * (-1.0);
         }
       }
     });

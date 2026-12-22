@@ -830,6 +830,8 @@ add_executable(resident_check resident_check.cpp ${LFRIC_PHYSICS_OBJECTS})
 target_link_libraries(resident_check PRIVATE lfric_physics lfric)
 add_test(NAME resident_check COMMAND resident_check)
 add_test(NAME resident_off COMMAND resident_check off)
+add_test(NAME resident_thread COMMAND resident_check thread)
+set_tests_properties(resident_thread PROPERTIES PASS_REGULAR_EXPRESSION "LFRIC_RESIDENT=check: field victim: marked current on both sides")
 
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})

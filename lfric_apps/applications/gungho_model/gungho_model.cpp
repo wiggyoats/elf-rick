@@ -2163,6 +2163,10 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
 }
 
 void finalise(const std::string& program_name, Model& model) {
+  if (model.atm) {  // (LFRIC_RESIDENT=check)
+    model.atm->store.check_residency();
+    if (const CoarseAerosol* coarse = model.atm->coarse_aerosol()) coarse->store.check_residency();
+  }
   std::vector<std::pair<Field, std::string>> fields = {{model.rho, "rho"}, {model.theta, "theta"}, {model.u, "u"}};
   if (model.settings.moisture_formulation != "dry")
     for (int i = 0; i < nummr; ++i) fields.push_back({model.mr[i], "mr" + std::to_string(i + 1)});

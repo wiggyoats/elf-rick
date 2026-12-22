@@ -51,6 +51,7 @@ void* scratch(const int slot, const std::size_t bytes) {
 }
 
 void prefetch([[maybe_unused]] void* p, [[maybe_unused]] std::size_t bytes, [[maybe_unused]] bool to_device) {
+  if (bytes == 0) return;  // (an error for CUDA, which the next wait() would take for a failed launch)
   cudaMemLocation loc;
   loc.type = to_device ? cudaMemLocationTypeDevice : cudaMemLocationTypeHost;
   loc.id = 0;

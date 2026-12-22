@@ -589,6 +589,12 @@ void export_field(const Fld& f, const lfric::Field& p, int /*ncells*/) {
 }
 
 
+void Store::check_residency() const {
+  if (resident::mode() != resident::Mode::check) return;
+  for (const auto& [name, f] : f_)
+    if (!f.is_int) f.r.check();
+}
+
 void Store::halo_exchange(const std::string& name) {
   Fld& f = (*this)[name];
   if (f.empty || !f.fs || f.is_int) throw std::runtime_error("atm physics: halo exchange of " + name + ": not a real field");
@@ -597,12 +603,13 @@ void Store::halo_exchange(const std::string& name) {
   if (f.ndata > 1 && f.nlay != 1)
     throw std::runtime_error("atm physics: halo exchange of the multidata field " + name + " with levels is not ported");
   // one exchange per value of a dof (a 2D multidata field holds value j of dof b at b * ndata + j)
+  double* v = f.r.data();
   lfric::Field tmp(f.fs, name);
   auto d = tmp.data();
   for (int j = 0; j < f.ndata; ++j) {
-    for (std::size_t b = 0; b < undf; ++b) d(b) = f.r[b * f.ndata + j];
+    for (std::size_t b = 0; b < undf; ++b) d(b) = v[b * f.ndata + j];
     tmp.halo_exchange(1);
-    for (std::size_t b = 0; b < undf; ++b) f.r[b * f.ndata + j] = d(b);
+    for (std::size_t b = 0; b < undf; ++b) v[b * f.ndata + j] = d(b);
   }
 }
 
@@ -870,9 +877,9 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       rec.take_i4(rn, f->i.data());
     } else if (track) {
       if (zero_copy) continue;  // (it worked on the field itself)
-      // An argument the kernel only reads is unchanged, and the field stays current on both sides. (Compared, not assumed.)
+      // An argument the kernel left as it was: the field stays current where it is. (Compared, not taken from the access table.)
       const kcap::Array& a = rec.get(rn);
-      if (distinct && read_only[psy] && std::memcmp(a.data(), std::as_const(f->r).data(), a.size_bytes()) == 0) continue;
+      if (distinct && std::memcmp(a.data(), std::as_const(f->r).data(), a.size_bytes()) == 0) continue;
       rec.take_r8(rn, f->r.data());
     } else {
       rec.take_r8(rn, f->r.data());

@@ -87,6 +87,10 @@ class Store {
   // Brings the field's halo cells up to date to depth 1 (halo_exchange; a no-op on one process).
   void halo_exchange(const std::string& name);
 
+  // LFRIC_RESIDENT=check: compares both copies of every field (at the start of each step's physics and at the end of the run), so that
+  // an unannounced write is found even if nothing reads the field again.
+  void check_residency() const;
+
   // Sets every value (setval_c).
   static void setval(Fld& f, double v);
   static void setval(Fld& f, std::int32_t v);
