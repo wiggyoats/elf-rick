@@ -344,7 +344,7 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-fields-mpi6|gal10-dump-fields-co1-mpi6|gal10-dump-fields-mg-mpi6|gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
@@ -359,7 +359,7 @@ PY
         ln -sfn ../glob-$a-mpi6/ancil "$d/ancil"
       elif [ -d "$R/atm/glob-$b/ancil" ]; then
         rm -rf "${d:?}/ancil"
-        (cd "$R/atm/glob-$b/ancil" && find . -type f) | while read -r f; do
+        (cd "$R/atm/glob-$b/ancil" && find -L . -type f) | while read -r f; do
           mkdir -p "$d/ancil/$(dirname "$f")"; nccopy -k 4 "$R/atm/glob-$b/ancil/$f" "$d/ancil/$f" || exit 1
         done
       fi
@@ -648,7 +648,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
         *-mpi6) echo "glob-gal10 with checkpoint/restart (step $st) on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6" > "$d/case_info.txt" ;;
         *)      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
       esac ;;
-    gal10-dump-ancil-nodust-ckpt-w2|gal10-dump-ancil-nodust-ckpt-w3|gal10-dump-ancil-nodust-ckpt-r2|gal10-dump-ancil-nodust-ckpt-r3|gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3|gal10-dump-ancil-ckpt-w2|gal10-dump-ancil-ckpt-w3|gal10-dump-ancil-ckpt-r2|gal10-dump-ancil-ckpt-r3|gal10-dump-ancil-murk-upd-ckpt-w2|gal10-dump-ancil-murk-upd-ckpt-w3|gal10-dump-ancil-murk-upd-ckpt-r2|gal10-dump-ancil-murk-upd-ckpt-r3|gal10-casim-ukca-ckpt-w2|gal10-casim-ukca-ckpt-w3|gal10-casim-ukca-ckpt-r2|gal10-casim-ukca-ckpt-r3|gal10-dump-strattrop-ckpt-w4|gal10-dump-strattrop-ckpt-w5|gal10-dump-strattrop-ckpt-r4|gal10-dump-strattrop-ckpt-r5|gal10-dump-strattrop-ckpt-w6|gal10-clim-cosp-ckpt-w2|gal10-clim-cosp-ckpt-w3|gal10-clim-cosp-ckpt-r2|gal10-clim-cosp-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
+    gal10-dump-fields-ckpt-w2|gal10-dump-fields-ckpt-r2|gal10-dump-ancil-nodust-ckpt-w2|gal10-dump-ancil-nodust-ckpt-w3|gal10-dump-ancil-nodust-ckpt-r2|gal10-dump-ancil-nodust-ckpt-r3|gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3|gal10-dump-ancil-ckpt-w2|gal10-dump-ancil-ckpt-w3|gal10-dump-ancil-ckpt-r2|gal10-dump-ancil-ckpt-r3|gal10-dump-ancil-murk-upd-ckpt-w2|gal10-dump-ancil-murk-upd-ckpt-w3|gal10-dump-ancil-murk-upd-ckpt-r2|gal10-dump-ancil-murk-upd-ckpt-r3|gal10-casim-ukca-ckpt-w2|gal10-casim-ukca-ckpt-w3|gal10-casim-ukca-ckpt-r2|gal10-casim-ukca-ckpt-r3|gal10-dump-strattrop-ckpt-w4|gal10-dump-strattrop-ckpt-w5|gal10-dump-strattrop-ckpt-r4|gal10-dump-strattrop-ckpt-r5|gal10-dump-strattrop-ckpt-w6|gal10-clim-cosp-ckpt-w2|gal10-clim-cosp-ckpt-w3|gal10-clim-cosp-ckpt-r2|gal10-clim-cosp-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
                    # and of glob-gal10-clim (climate: stochastic physics, energy correction, age of air, GLOMAP climatology), and of
                    # glob-gal10-ageenc (glob-gal10 with the age-of-air tracer and the energy correction (apply, reset every hour) on):
                    # as gal10-ckpt-*, but the checkpoint (stem restart_gal10_stph) is written at the end of step 2 / 3 and holds the random seed
@@ -657,7 +657,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
       b=${t%%-ckpt*}; bb=$b; [ "$b" = gal10-ageenc ] && bb=gal10; d=$R/atm/glob-$t; mkdir -p "$d"
       for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$bb/$f" "$d/"; done
       for l in spec lut precalc; do [ -L "$R/atm/glob-$bb/$l" ] && cp -P "$R/atm/glob-$bb/$l" "$d/"; done
-      if [ "$b" = gal10-dump-ancil ] || [ "$b" = gal10-dump-ancil-nodust ] || [ "$b" = gal10-dump-strattrop ] || [ "$b" = gal10-dump-ancil-murk-upd ]; then
+      if [ "$b" = gal10-dump-ancil ] || [ "$b" = gal10-dump-ancil-nodust ] || [ "$b" = gal10-dump-fields ] || [ "$b" = gal10-dump-strattrop ] || [ "$b" = gal10-dump-ancil-murk-upd ]; then
         # the start dump (init_option fd_start_dump) with the stand-in ancillaries (ancil_option fixed): the -w case reads both; a restart
         # (checkpoint_read) takes the prognostics from the checkpoint, reads no dump and, with ancil_option fixed, no ancillaries
         # (gungho_init_fields_mod.X90 396-408), but the links stay so that the case is the same configuration
@@ -684,7 +684,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
               echo "$w" > "$d/restart_in.txt" ;;
       esac
       echo "glob-$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
-    gal10-dump-ancil-nodust-ckpt-w2-mpi6|gal10-dump-ancil-nodust-ckpt-w3-mpi6|gal10-dump-ancil-nodust-ckpt-r2-mpi6|gal10-dump-ancil-nodust-ckpt-r3-mpi6|gal10-dump-ancil-ckpt-w2-mpi6|gal10-dump-ancil-ckpt-w3-mpi6|gal10-dump-ancil-ckpt-r2-mpi6|gal10-dump-ancil-ckpt-r3-mpi6|gal10-casim-ukca-ckpt-w2-mpi6|gal10-casim-ukca-ckpt-w3-mpi6|gal10-casim-ukca-ckpt-r2-mpi6|gal10-casim-ukca-ckpt-r3-mpi6|gal10-clim-cosp-ckpt-w2-mpi6|gal10-clim-cosp-ckpt-w3-mpi6|gal10-clim-cosp-ckpt-r2-mpi6|gal10-clim-cosp-ckpt-r3-mpi6|gal10-dump-strattrop-ckpt-w4-mpi6|gal10-dump-strattrop-ckpt-w5-mpi6|gal10-dump-strattrop-ckpt-r4-mpi6|gal10-dump-strattrop-ckpt-r5-mpi6)   # the start-dump + ancillaries
+    gal10-dump-fields-ckpt-w2-mpi6|gal10-dump-fields-ckpt-r2-mpi6|gal10-dump-ancil-nodust-ckpt-w2-mpi6|gal10-dump-ancil-nodust-ckpt-w3-mpi6|gal10-dump-ancil-nodust-ckpt-r2-mpi6|gal10-dump-ancil-nodust-ckpt-r3-mpi6|gal10-dump-ancil-ckpt-w2-mpi6|gal10-dump-ancil-ckpt-w3-mpi6|gal10-dump-ancil-ckpt-r2-mpi6|gal10-dump-ancil-ckpt-r3-mpi6|gal10-casim-ukca-ckpt-w2-mpi6|gal10-casim-ukca-ckpt-w3-mpi6|gal10-casim-ukca-ckpt-r2-mpi6|gal10-casim-ukca-ckpt-r3-mpi6|gal10-clim-cosp-ckpt-w2-mpi6|gal10-clim-cosp-ckpt-w3-mpi6|gal10-clim-cosp-ckpt-r2-mpi6|gal10-clim-cosp-ckpt-r3-mpi6|gal10-dump-strattrop-ckpt-w4-mpi6|gal10-dump-strattrop-ckpt-w5-mpi6|gal10-dump-strattrop-ckpt-r4-mpi6|gal10-dump-strattrop-ckpt-r5-mpi6)   # the start-dump + ancillaries
                    # checkpoint/restart cases on 6 ranks (one panel each): the 1-rank case's configuration, iodef.xml, mesh, links and checkpoint
                    # lists, with the 6-rank ancil/ (NetCDF-4 copies, glob-gal10-dump-ancil-mpi6). Fortran lfric_atm.xios-par-notrap on 6 ranks:
                    # run_atm.sh glob-<case> reference/install/lfric_atm.xios-par-notrap 6; the -r cases read the -w case's checkpoint (copied in).
@@ -1295,6 +1295,85 @@ PY
       grep -q file_def_ancil_hadisst.xml "$d/iodef.xml" || { echo "no file_def_ancil_hadisst.xml in $d/iodef.xml"; exit 1; }
       sed -i 's/file_def_ancil_hadisst.xml/file_def_ancil_reynolds.xml/' "$d/iodef.xml"
       echo "glob-$t: see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+    gal10-dump-fields|gal10-dump-fields-co1|gal10-dump-fields-mg)   # what the regional tasks take from their start dump and the global ones do not: the wind on
+                  # the cell faces (read_w2h_wind), the Exner pressure (init_exner_method 'dump'), the surface altitude (orog_init_option 'start_dump')
+                  # and the sea surface temperature (sst_source 'start_dump'). On glob-gal10-dump-ancil (make that case first). The global dump has none of
+                  # the four, so they are in a file of their own, ancil/dump_fields (make_standin_option_inputs.py: made from the dump's own wind,
+                  # density and temperature, and from the stand-in ancillaries with other values, so that a field read from the wrong file shows). It has
+                  # the XIOS field ids of the suite's iodef_ral.xml, so the Fortran reads it as it would the dump. No orography_mean_ancil or sst file is read.
+                  # -co1: coord_order 1 (ral4_mixmol-uk_MG). -mg: the surface altitude mapped to a multigrid chain, as every regional task does.
+      b=gal10-dump-ancil; d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-$b/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+      for l in spec dump lut precalc; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      link_ancils $b $t
+      python3 -I "$R/scripts/make_standin_option_inputs.py" dump_fields "$d" "$d/mesh_C12.nc" "$(ls "$d"/dump/nwp-gal9_N320L70_C12L70.nc)" || exit 1
+      $P "$d/configuration.nml" initialization.read_w2h_wind=.true. initialization.init_exner_method="'dump'" initialization.init_sort_theta=.false. \
+        initialization.sst_source="'start_dump'" orography.orog_init_option="'start_dump'" orography.n_orog_smooth=0
+      case $t in
+        gal10-dump-fields-co1) $P "$d/configuration.nml" finite_element.coord_order=1 ;;
+        gal10-dump-fields-mg)
+          gen_mesh_c12_mg_l2; rm -f "$d/mesh_C12.nc"; cp "$R/mesh-C12_MG_l2/mesh_C12_MG_l2.nc" "$d/"
+          sed -i 's/mesh_C12/mesh_C12_MG_l2/g' "$d/case_info.txt"
+          $P "$d/configuration.nml" base_mesh.file_prefix="'mesh_C12_MG_l2'" formulation.l_multigrid=.true. helmholtz_solver.preconditioner="'multigrid'" \
+            multigrid.chain_mesh_tags="'dynamics','multigrid_l1'" multigrid.coarsen_multigrid_tiles=.false. multigrid.multigrid_chain_nitems=2 \
+            multigrid.n_coarsesmooth=4 multigrid.n_postsmooth=2 multigrid.n_presmooth=2 multigrid.smooth_relaxation=0.8 ;;
+      esac
+      python3 -I - "$d/iodef.xml" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/iodef_ral.xml" <<'PY'
+import re, sys
+p, suite = sys.argv[1:3]
+s, t = open(p).read(), open(suite).read()
+fields = [re.search(r'<field id="%s" [^>]*/>' % i, t).group(0) for i in ("read_h_wind", "read_exner_in_w3", "surface_altitude", "read_tstar_sea")]
+m = re.search(r'(<file id="read_lfric_fd_dump".*?</file>)', s, re.S)
+new = ('\n      <file id="read_dump_fields" name="ancil/dump_fields/dump_fields" mode="read" output_freq="1ts" convention="UGRID" cyclic="false" enabled=".TRUE.">\n'
+       '       <field_group id="read_dump_fields_field_group" >\n' + "".join("        " + f + "\n" for f in fields) + '       </field_group>\n      </file>\n')
+open(p, "w").write(s[:m.end()] + new + s[m.end():])
+PY
+      echo "glob-$b with the start dump's face winds, Exner pressure, surface altitude and sea surface temperature ($t): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    ral4-dump-seuk)  # the suite's ral4-seuk_MG as it is, but for its input data and its diagnostic files (write_diag and output_lbcs off): start dump, ancillaries (with
+                     # topography 'horizon'), boundary file, GLOMAP climatology and RADAER, 8 steps of 60 s. The dump, the ancillaries and the boundary file are
+                     # stand-ins (make_standin_lbcs.py --start-dump, make_standin_ancils.py --regional), with one another's patterns: a round island in the area.
+      CASE_PREFIX=lam mk ral4-dump-seuk ral4-seuk_MG 8   # (mk's analytic profiles are what make_standin_lbcs.py builds the atmosphere from)
+      d=$R/atm/lam-ral4-dump-seuk
+      $P "$d/configuration.nml" initialization.ancil_option="'fixed'" initialization.init_option="'fd_start_dump'" idealised.test="'none'" \
+        initial_wind.u0=5.0 initial_wind.v0=2.0 boundaries.output_lbcs=.false. \
+        files.start_dump_directory="'dump'" files.lbc_directory="'lbc'" files.ancil_directory="'ancil'" \
+        files.aerosols_ancil_path="'aerosol_clims/glomap/qrclim.aerosols70.fixed'" files.ozone_ancil_path="'ozone/sparc/1994-2005/qrclim.ozone_L70_O70'" \
+        files.plant_func_ancil_path="'vegetation/func_type_modis/qrparm.veg.func.fixed'" files.sea_ancil_path="'general_sea/GlobColour/qrclim.sea'" \
+        files.sea_ice_ancil_path="'sstice/hadisst_6190/qrclim.sstice_ice'" files.sst_ancil_path="'sstice/hadisst_6190/qrclim.sstice_sst'" \
+        files.hydtop_ancil_path="'hydrol_lsh/hydrosheds/qrparm.hydtop'" files.land_area_ancil_path="'land_sea_mask/etop01/qrparm.landfrac'" \
+        files.orography_subgrid_ancil_path="'orography/gmted_ramp2/qrparm.orog'" files.soil_ancil_path="'soil_parameters/hwsd_vg/qrparm.soil.fixed'" \
+        files.surface_frac_ancil_path="'vegetation/fractions_cci/qrparm.veg.frac.fixed'"
+      sed 's/output_freq="1h"/output_freq="4mi"/' "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_lbcs.xml" > "$d/file_def_lbcs.xml"
+      python3 -I - "$d/iodef.xml" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/iodef_ral.xml" <<'PY'
+import re, sys
+p, suite = sys.argv[1:3]
+s = open(p).read()
+f = "../../src/lfric_apps/rose-stem/app/lfric_atm/file/"
+g = '<grid_definition src="../metadata/grid_def_main.xml"/>'
+assert g in s
+s = s.replace(g, g + '\n    <grid_definition src="../metadata/grid_def_aero_ctl.xml"/>')
+fd = '<field_definition src="../metadata/field_def_lbc_diags.xml"/>'
+assert fd in s
+s = s.replace(fd, fd + "".join('\n    <file_definition src="%s"/>' % n for n in
+              (f + "file_def_ancil_main.xml", f + "file_def_ancil_ral.xml", f + "file_def_ancil_hadisst.xml", "file_def_lbcs.xml")))
+grp = re.search(r'<field_group id="read_lfric_fd_dump_field_group".*?</field_group>', open(suite).read(), re.S).group(0)
+m = re.search(r'(<file id="read_lfric_fd_dump"[^>]*>)\s*(</file>)', s)
+assert m and "read_lfric_fd_dump_field_group" not in s
+open(p, "w").write(s[:m.end(1)] + "\n" + grp + "\n      " + s[m.start(2):])
+PY
+      python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" --start-dump
+      python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_seuk_MG.nc" --regional
+      radaer_data lam-ral4-dump-seuk
+      echo "ral4-seuk_MG with stand-in start dump, ancillaries and LBCs: see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh lam-ral4-dump-seuk" >> "$d/case_info.txt" ;;
+    ral4-dump-2T-seuk)  # lam-ral4-dump-seuk (make it first) on 8 ranks with 2 threads, as ral4-2T-seuk_MG; its files converted to NetCDF-4 (nc_open_par refuses
+                        # classic). Fortran reference/install/lfric_atm.xios-par: run_atm.sh lam-ral4-dump-2T-seuk <absolute path of the binary> 8 (OMP_NUM_THREADS=2).
+      b=$R/atm/lam-ral4-dump-seuk; d=$R/atm/lam-$t; mkdir -p "$d"
+      cp "$b"/{case_info.txt,configuration.nml,iodef.xml,file_def_lbcs.xml,mesh_seuk_MG.nc} "$d/"
+      cp -P "$b"/{spec,lut,precalc} "$d/"
+      (cd "$b" && find lbc dump ancil -type f -name '*.nc') | while read -r f; do
+        mkdir -p "$d/$(dirname "$f")"; nccopy -k 4 "$b/$f" "$d/$f" || exit 1
+      done
+      echo "lam-ral4-dump-seuk on 8 ranks with 2 threads: see make_glob_cases.sh" >> "$d/case_info.txt" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

@@ -658,6 +658,21 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_ckpt_r2_mpi6|atm/glob-gal10-dump-ancil-nodust-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_ckpt_r3_mpi6|atm/glob-gal10-dump-ancil-nodust-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_aero_out_mpi6|atm/glob-gal10-dump-ancil-nodust-aero-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the wind on the cell faces, the Exner pressure, the surface altitude and the sea surface temperature from the start dump, as the regional
+      # tasks take them (stand-ins): with coordinates of order 1 (-co1), with a multigrid chain (-mg), and restarted (the surface altitude is read
+      # from the dump again). Then ral4-seuk_MG itself on a stand-in dump, ancillaries and boundary file, on 1 rank and on 8 with 2 threads.
+      "gungho_model|atm_glob_gal10_dump_fields|atm/glob-gal10-dump-fields|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_mpi6|atm/glob-gal10-dump-fields-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_co1|atm/glob-gal10-dump-fields-co1|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_co1_mpi6|atm/glob-gal10-dump-fields-co1-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_mg|atm/glob-gal10-dump-fields-mg|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_mg_mpi6|atm/glob-gal10-dump-fields-mg-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_w2|atm/glob-gal10-dump-fields-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_w2_mpi6|atm/glob-gal10-dump-fields-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_r2|atm/glob-gal10-dump-fields-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_fields_ckpt_r2_mpi6|atm/glob-gal10-dump-fields-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_dump_seuk|atm/lam-ral4-dump-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_dump_2T_seuk|atm/lam-ral4-dump-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
       # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
       "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"
