@@ -1069,6 +1069,7 @@ void AtmPhysics::aerosol_ukca() {
   store.call("aerosol_ukca", sc, {{"state(igh_t)", "theta"}, {"state(igh_p)", "exner"}, {"latitude_w3", "latitude"},
                                   {"longitude_w3", "longitude"}});
   for (int i = 0; i < 7; ++i) ukca_previous_[i] = now[i];
+  ukca_aerosol_diags();
 }
 
 // pressure_in_wth and temperature_in_wth (slow_physics: for microphysics or radiation)
@@ -1128,6 +1129,8 @@ void AtmPhysics::coarse_slow_aerosol() {
   calls.glomap = clim && (nml_.get_string("aerosol", "activation_scheme", "fixed") == "jones" || radaer);
   calls.rad_this_tstep = (int(model_.timestep) - 1) % (n_radaer_step * n_radstep) == 0;
   coarse_aerosol_->slow_aerosol(store, calls);
+  if (calls.tropopause) trop_level_diag();
+  if (calls.glomap) glomap_aerosol_diags();
 }
 
 // radaer_alg: RADAER's modal optical properties for the radiation, every n_radaer_step * n_radstep steps (aerosol = um,
@@ -1141,10 +1144,11 @@ void AtmPhysics::radaer_alg() {
   const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
   if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
   if (coarse_aerosol_ && coarse_aerosol_->rad()) {  // coarse_rad_aerosol
+    radaer_diags();
     coarse_aerosol_->radaer(store);
     return;
   }
-  // (the optional diagnostics are not requested: write_diag and use_xios_io select output_main_diags_for_radaer)
+  radaer_diags();
   store.call("radaer", {}, {{"dz_in_wth", "dz_wth"}, {"exner_in_w3", "exner"}, {"theta_in_wth", "theta"}});
 }
 
@@ -1163,6 +1167,7 @@ void AtmPhysics::easyaerosol_alg() {
   if (sw)
     store.call("easyaerosol_sw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_radaer_step", n_radaer_step}, {"n_sw_band", soc::n_sw_band}});
   if (lw) store.call("easyaerosol_lw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_lw_band", soc::n_lw_band}});
+  easyaerosol_diags(sw, lw);
 }
 
 // illuminate_alg: the kernel is not run the first time, and sees the date saved by the call before
@@ -1610,6 +1615,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     if (strat || ((clim || gm == "ukca" || gm == "radaer_test") && radaer)) {
       fresh("trop_level");
       store.call("locate_tropopause");
+      trop_level_diag();
     }
     if (clim && (nml_.get_string("aerosol", "activation_scheme", "fixed") == "jones" || radaer)) {
       Fld& mr_ice = fresh_like("mr_ice", "theta");
@@ -1622,6 +1628,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
       const bool rad_this_tstep = (int(m.timestep) - 1) % (n_radaer_step * n_radstep) == 0;
       store.call("glomap_aerosol", {{"rad_this_tstep", rad_this_tstep}}, {{"theta_in_wth", "theta"}, {"mr_n", mrn(imr_v)}});
+      glomap_aerosol_diags();
     }
     if (strat) store.call("strat_aerosol.2");
   }
