@@ -177,7 +177,7 @@ Field restrict_to_nudging(const NudgingState& st, const Field& fine, const char*
 }
 
 // prolong_scalar_simple with recovery_order_linear (invoke_prolong_scalar_linear_kernel_type with a depth 1 cross stencil and
-// prolong_scalar_linear_kernel_code): fine = a linear reconstruction of coarse about each coarse cell's value from its four
+// prolong_scalar_linear_kernel_code; nudging_alg passes recovery_order_linear itself, whatever the namelist's recovery_order is): fine = a linear reconstruction of coarse about each coarse cell's value from its four
 // neighbours; a cell without all four neighbours (a corner of the cubed sphere) takes the coarse value. The Fortran tests
 // `2*y_idx == ncell_fine_per_coarse_y` for the central row (not `... + 1` as for x): reproduced as written (harmless: in the central
 // row of an odd ratio y_fine is exactly 0, and for an even ratio the test is never true).

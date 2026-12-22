@@ -72,6 +72,10 @@ class AtmPhysics {
   // the 2D field accumulated_fluxes.
   void sum_fluxes(const lfric::Field& accumulated_fluxes);
 
+  // gungho_diagnostics_driver's derived physics fields, by their own names
+  // and pressure_diag_alg's pressures
+  void write_derived_fields();
+
   atm::Store store;
   // The fields and maps of the aerosol mesh (coarse_rad_aerosol, coarse ancillaries), or null
   CoarseAerosol* coarse_aerosol() const { return coarse_aerosol_.get(); }
@@ -130,6 +134,20 @@ class AtmPhysics {
   void illuminate_alg();
   void radaer_alg();
   void coarse_slow_aerosol();  // slow_physics' aerosol calls with coarse_rad_aerosol
+  // aerosol_diags.cpp: the GLOMAP and RADAER diagnostics, where the Fortran writes them
+  bool diagnostic_requested(const std::string& id) const;
+  void trop_level_diag();       // locate_tropopause_alg
+  void glomap_aerosol_diags();  // glomap_aerosol_alg, after its kernel
+  void ukca_aerosol_diags();    // aerosol_ukca_alg, after its kernel
+  bool radaer_diags_begin(atm::Store& s);  // radaer_alg, before its kernel: the requested depth fields made in the kernel's store
+  void radaer_diags_end(atm::Store& s);    // ... and after it: written, when radaer_diags_begin made any
+  void glomap_ccn_diags(bool ukca);
+  void write_aerosol_fields(const std::vector<std::string>& names);
+  void write_diagnostic(const std::string& id, const atm::Fld& f, const atm::Store& s) const;
+  // diagnostic_table.inc's store fields of one Fortran output routine, where that routine writes them
+  void write_site(const char* site);
+  // ... for the routines that run every &io diagnostic_frequency steps only
+  void write_site_at_frequency(const char* site);
   void easyaerosol_alg();
   // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
   // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)

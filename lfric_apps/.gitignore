@@ -59,3 +59,4 @@ reference/atm/glob-gal10-clim-cosp-ckpt-*/restart_*.nc
 reference/atm/lam-*-ckpt-*/restart_*.nc
 # (the end-of-run checkpoints of the aerosol mesh cases, which their tests compare)
 reference/atm/glob-gal10-dump-ancil-caero*/restart_*.nc
+reference/atm/glob-gal10-dump-ancil-nodust-ckpt-*/restart_*.nc
