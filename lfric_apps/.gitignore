@@ -56,4 +56,5 @@ reference/atm/glob-gal10-dump-ancil-murk-upd-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-casim-ukca-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-dump-strattrop-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-clim-cosp-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-ckptdump*/restart_*.nc
 reference/atm/lam-*-ckpt-*/restart_*.nc
