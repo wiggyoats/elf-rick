@@ -752,9 +752,22 @@ foreach(case IN LISTS LFRIC_KCAP_CASES)
   endforeach()
 endforeach()
 
+# The surface and gravity-wave kernels with a device version, on captures with real coasts (land beside sea, so columns that take
+# different paths), the half-land globe, open sea, snow, desert, sea ice and urban tiles. In a CUDA build they run on the device with
+# LFRIC_SURFACE_DEVICE=1, LFRIC_SURFACE_IMP_DEVICE=1, LFRIC_SURFACE_EXTRA_DEVICE=1, LFRIC_OROGRAPHIC_DEVICE=1, LFRIC_SPECTRAL_DEVICE=1.
+set(lfric_kcap_surface "")
+foreach(case glob-gal10-dump-ancil-murk glob-gal10 glob-aqua scm-gal10_snow scm-gal10_sahara scm-gal10_seaice scm-ral4_moruses scm-ral4_urban2t)
+  foreach(k jules_exp jules_imp jules_extra)
+    list(APPEND lfric_kcap_surface "${k}|${case}")
+  endforeach()
+endforeach()
+foreach(case glob-gal10-dump-ancil-murk glob-gal10)
+  list(APPEND lfric_kcap_surface "orographic_drag|${case}" "spectral_gwd|${case}")
+endforeach()
+
 # Explicit regressions for kernels on cases not in LFRIC_KCAP_CASES (so the
 # newly-ported kernels are locked in and can't silently regress).
-foreach(kc "conv_ll|scm-llcs"
+foreach(kc ${lfric_kcap_surface} "conv_ll|scm-llcs"
            "process_urban|scm-ral4_moruses" "process_urban|scm-ral4_urban2t"
            "casim_ice_act|scm-ral4_moruses" "casim_ice_act|scm-ral4_urban2t"
            "casim_activate|scm-ral4_moruses" "casim_activate|scm-ral4_urban2t"

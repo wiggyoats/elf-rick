@@ -7532,3 +7532,165 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 
 
 No existing test shows the partition change. The cheapest check is a C24_MG case with the four-mesh chain (`gm-baroclinic-c24`'s configuration) on 18 ranks against the Fortran: the port used to share the third mesh 3 x 1 and
 the others 1 x 3; the Fortran shares them all 1 x 3.
+## 2026-12-22 - Surface and gravity-wave kernels for the device (branch device-surface). NOT BUILT, NOT TESTED
+
+Coding only, as the entry before: g++ `-fsyntax-only` on the host builds, and on the device branches with stand-ins for the CUDA names and the
+launches removed. nvcc has not seen any of it, nothing has run, there is no timing. Host code unchanged; every path is opt-in.
+
+- **Which kernels.** By the quiet-machine table (glob-gal10, 24 steps, 1 thread / 4 threads) and the note on the drag, the dearest kernels nobody
+  is moving are `jules_exp` (0.48 / 0.14 s), `orographic_drag` (0.26 / 0.08 s) and `spectral_gwd` (0.21 / 0.06 s). All three are here. They
+  are small beside radiation and convection, so the possible gain at C12 is a few tenths of a second per run at most.
+- **`jules_exp`: are the columns independent?** Yes, once the whole-domain fields are given. The sea, ice and land lists are within one column's
+  points, and the Monin-Obukhov iterations have a fixed count per point. The one coupling is `buddy_sea`: a coastal column reads its
+  neighbours' land fraction, winds and currents. The host builds those five fields for the domain, with the same lines as `jules_exp_code`
+  (`surface_host::whole_domain`), and the device reads them.
+- **Generators.** `tools/gen_surface_device.py` (jules_exp), `tools/gen_orographic_drag_device.py`, `tools/gen_spectral_gwd_device.py`, each with
+  its own header next to the kernel. A refused option goes to the host (`device_options_ok`, from each script's `REFUSALS`).
+- **Generator checks** (`tools/device_checks.py`, also in `gen_mphys_device.py`). nvcc only warns about a host function called from device
+  code and drops what follows it. The generators stop on a call not known to run on the device, a `std::` name or character literal,
+  a module variable or namespace without a device copy, and a write to a module variable. The new headers also make warnings 20011
+  and 20014 errors.
+- **Arrays.** `lfric_core/support/farray_column.hpp`: the `A1`..`A4`, `V1`..`V4` of `farray.hpp` over `dev_column.hpp`'s interleaved arena. An array
+  of one element is in the object, on the thread's stack. The signalling-NaN fill is kept here, because `jules_exp` writes unset tile
+  values to its output fields. `support/device_run.hpp` holds the transfers and timing that were in `mphys.cpp`.
+- **Switches.** `LFRIC_SURFACE_DEVICE=1`, `LFRIC_OROGRAPHIC_DEVICE=1`, `LFRIC_SPECTRAL_DEVICE=1`; `..._TIMING=1` (2: each call) prints the split
+  between upload, launch, kernel and copy-back; `..._STAGE=0` uses managed fields in place; `LFRIC_MDEV_PEAK=1` prints the arena use and fallbacks.
+  The three kernels are not registered with `LFRIC_KCAP_DEVICE_KERNEL`, so the integration still hands them copies.
+- **Doubts.** (1) Arithmetic on a NaN gives another payload on the GPU than on x86, so an output that holds a computed NaN would differ.
+  (2) `jules_exp`'s stack per thread may be large (some 150 array headers and long argument lists), and CUDA reserves it for every thread
+  the device can hold. (3) `jules_exp_words()` is an estimate: check it with `LFRIC_MDEV_PEAK`. (4) Whether the module replicas (65 tables of 32
+  values and the real64 saturation tables) fit the 64 kB of constant memory with the rest is an estimate too, about 45 kB. (5) The
+  host's `sin(x) * cos(x)` in `gw_wave` may be compiled to `sincos`, assumed to give the same bits.
+- **Not done.** `jules_imp` (0.07 / 0.03 s) would be next. `jules_extra` branches on whether the domain has any land or soil points, so
+  one column at a time needs those flags passed in (see 2026-12-08).
+
+To verify (from `lfric_apps`, after the libm and mphys steps of the entry before):
+
+- `for g in mphys surface orographic_drag spectral_gwd; do python3 tools/gen_${g}_device.py --check; done`
+- the CUDA build, then with `LFRIC_SURFACE_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1 LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time:
+  the `kcap_jules_exp*` tests if the build has them, `regression_atm_glob_aqua`, `regression_atm_glob_gal10`
+- the same with the `_TIMING=1` switches, against `LFRIC_PHYS_TIMING=1` on the host
+- the GPU gate with the switches on, and the CPU suite (host builds change only in includes)
+
+### Later the same day: NaNs and stack of `jules_exp` on the device. NOT BUILT, NOT TESTED
+
+- **How NaNs are compared.** By their bits, everywhere: `kcap_main.cpp` uses `memcmp` per element, `compare_nc_bits` compares bytes,
+  `compare.py` compares the checksum's hexadecimal pattern and the log lines as text. So a NaN with another payload or sign is a failure.
+- **Doubt (1) above is settled by reading: no output of `jules_exp` holds a computed NaN, so nothing had to change.** Each array filled with
+  the signalling NaN and copied to a field is set first at every point copied:
+  - land tiles, all land points: `alpha1`, `resfs`, `chr1p5m`, `z0m`, `ftl`, `fqw` are zeroed in `jules_land_sf_explicit_land`; `gc_surft`,
+    `canhc_surft`, `wt_ext_type`, `resp_s_soilt` and `smc_soilt` in `physiol`; `hcons_soilt` is set in `heat_con`; `fracaero_*` and `z0h`
+    start at 0. `ashtf_prime`, `dtstar`, `rhokh` and `wt_ext` are copied only for the tiles present, where `sf_flux` and `physiol` set them;
+  - sea and ice, all points: `fcdch` zeroes `recip_l_mo`; `alpha1_sea`, `alpha1_sice`, `rhokh_1_sice_ncats`, `rhokm_ssi`, `z0h_sea` and
+    `chr1p5m_*` start at 0 or are set; `ashtf_prime_*` and `dtstar_*` are copied only at sea or ice points. `rhokh_sea` is set only with several ice
+    categories, which is also the only case where it is copied.
+
+  Arithmetic on unset values does happen (`v_layer` at absent soil layers, `fsmc` off the tile points) but stays in local arrays. Points the
+  kernel does not write go to the device and back as bytes. What remains is an invalid operation (0/0) at a point in use, which would
+  be a NaN in the Fortran too. The fill is kept: it costs little and keeps the host's bits if a path was missed.
+- **Stack (doubt 2).** There are no large automatic arrays: long arrays were in the arena already, and what fills the stack is array headers
+  and views passed by value. The array headers no longer repeat the element count and the views have 16-bit bounds (`farray_column.hpp`): `A2` 24
+  to 16 bytes, `A3` 32 to 24, `V2` 32 to 16, `V3` 40 to 24. Counted from the generated text, with nothing inlined or kept in registers,
+  the deepest chain (`jules_exp_column` to `leaf`) goes from 13.6 to 8.9 kB. The real figure is nvcc's (`-Xcuda "-v"` or
+  `cudaFuncGetAttributes`). If it is still too much, the next step is to pass views by reference in `physiol`.
+
+To verify: the list of the entry above, and `compare.py`/`kcap` results on a case with land and land ice (glob-gal10) for the first point.
+
+### Review of device-surface: columns of a warp that allocate differently. NOT BUILT, NOT TESTED
+
+- **Arena bug, found by review, fixed.** `col_array` packed types narrower than 8 bytes, 32 ints to half a row, so a thread's int lay in
+  another thread's word. That is right only while all 32 threads have allocated the same. In `jules_exp` a land column takes five words for
+  `surft_index` and a sea column none, so the sea threads' `l_lice_surft` overwrote the land threads' tile indices. Every element now has a word of its
+  own (`element_stride` in `dev_column.hpp`), and a thread's arrays lie only in its own lane. `lvec`, and so `mphys`, takes 8-byte elements only and
+  never had the fault.
+- **Test.** `tests/dev_column_lanes.cpp` (ctest `dev_column_lanes`, host builds, no data): 64 threads stand for two warps, allocate and release random
+  sequences of int, bool, char, float and double arrays, and check after each step that no element changed and that each lies in its lane.
+- **Arena sizes with a word per element.** `orographic_drag`: 47 arrays over the levels, the generator's count, exact, with 64 words spare. `spectral_gwd`: 42 a
+  level and 56 words of short arrays, so 46 a level and 64 are given (44 before). `jules_exp`: about 1300 words along the deepest chain by a count of the
+  declarations, 6200 given. `mphys`: unchanged.
+- **Also.** `LFRIC_MDEV_PEAK` reports the most over all launches, not the last one. `orographic_drag` hands a record of several calls with
+  the stress diagnostics to the host, which refuses it. The three launches here share `devrun::launch_columns` and one arena.
+- **Which regression shows what.** `glob_aqua` has no land and `glob_gal10` has the same half-land surface in every column, so neither has land beside sea in a warp
+  nor uses the coastal average of `buddy_sea`. `regression_atm_glob_gal10_dump_ancil_murk` has real coasts: the lists above are not enough without it.
+
+To verify, first of all: `ctest -R dev_column_lanes` (host build); then, in the CUDA build with `LFRIC_SURFACE_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1
+LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`.
+
+## 2026-12-22 - jules_imp and jules_extra on the device, and what bounces between the kernels (branch device-surface-2). NOT BUILT, NOT TESTED
+
+Coding only again: g++ `-fsyntax-only` on the host builds, and on the device branches with stand-ins for the CUDA names. Host code unchanged.
+
+- **`jules_imp`** (`tools/gen_surface_imp_device.py`). The columns are independent, and both calls (`loop` 1 and 2) run. To the host: a call that wants a 1.5 m
+  diagnostic (its cloud scheme works on the whole domain), the diagnostics and coupled ocean points the host refuses, and the refused options.
+- **`jules_extra`** (`tools/gen_surface_extra_device.py`). The two facts about the whole domain, whether it has land and whether it has soil points, are counted on the host
+  with the kernel's own lines (`extradev_host::domain_points`). Without land nothing is launched. `soil_pts_domain` goes to the device, where
+  `hydrol` takes the soil branch at land-ice points as the whole-domain call does. The note of 2026-12-08 expects a NaN in `sub_surface_runoff` at
+  land-ice points: by reading there is none, because `stf_sub_surf_roff` is true and `soil_hyd_wt` then sets the runoff of all land points to 0 first.
+- **Shared.** `tools/surface_kernels.py` writes both headers, with the checks of the earlier generators. Arguments the device code does not read are not sent.
+- **Unset values.** Neither kernel writes one, by the same reading as for `jules_exp`; arrays of absent tiles are zeroed or copied through.
+- **Switches.** `LFRIC_SURFACE_IMP_DEVICE=1`, `LFRIC_SURFACE_EXTRA_DEVICE=1`, with `..._TIMING` and `..._STAGE` as for the other kernels, and `LFRIC_MDEV_PEAK=1`. Arena words along
+  the deepest chain, by a count of the declarations with 9 tiles: about 540 of 1780 given (`jules_imp`), 560 of 2200 (`jules_extra`). Stack: about 4.5 kB each,
+  counted as for `jules_exp`.
+- **kcap tests** (`tests/CMakeLists.txt`): the three JULES kernels on the captured globes (`dump-ancil-murk` has land beside sea), snow, desert, sea ice and urban cases;
+  `orographic_drag` and `spectral_gwd` on two globes. They have not been run on the host either: a failure there is not the device's.
+- **Doubts.** (1) The host's own `jules_imp` and `jules_extra` take 0.07 and 0.05 s of a run with one thread, so on their own a launch probably costs more than it
+  saves; the reason to have them is the next section. (2) `hydrol` passes about 85 arguments. nvcc may not inline it.
+
+### Which fields go back and forth in a physics step
+
+On paper, for `glob-gal10` (864 columns, 70 levels, PC2, 2 outer iterations, a step without a full radiation call), with every device switch of all the branches on.
+Method: each call's fields and sizes from `atm_sites.inc`, read or written from the Fortran kernels' metadata, and the host loops between them from `atm_physics.cpp`.
+"Now" is each launch sending every field argument and bringing back what it writes. "Kept" sends a field only when the other side
+has written it since. `lw` and `sw`, dofmaps and halos are left out; the sizes scale with the number of columns.
+
+- **Now: about 520 MB a step. Kept: about 120 MB.** So 400 MB is fields that nobody on the host touches between two device kernels.
+  The host also copies each field into the call's record and back (`Store::call`), inputs too, for the kernels not registered as device kernels.
+- By kernel, MB up and down over its calls: `bl_imp2` 84 + 41 (4 calls), `conv_gr` 60 + 40 (2), `bl_imp` 45 + 18 (4), `bl_imp_du` 38 + 9 (2), `jules_imp` 31 + 7 (4), `bl_exp` 24 + 10,
+  `mphys` 19 + 8, `pc2_conv_coupling` 14 + 6 (2), `bl_exp_du` 11 + 2, `jules_exp` 12 + 4, `pc2_checks` 9 + 4, `orographic_drag` 8 + 3, `spectral_gwd` 5 + 2, `jules_extra` 2 + 2.
+
+**Fields that need not move at all between kernels** (MB a step now, about 0 to 2 when kept), in order:
+
+| fields | MB | who shares them |
+|---|---|---|
+| `dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq` | 39 | `bl_imp`, `bl_imp2`, both loops; no host code reads them |
+| `height_wth`, `height_w3`, `rdz_w3`, `rdz_fd1`, `dtrdz_tq_bl` | 33 | nearly all; set once a run or once a step |
+| `cca`, `ccw`, `tau_w2`, `rh_crit`, `rhokh` | 31 | `conv_gr`, `bl_exp`, `bl_imp_du`, `bl_imp2` |
+| `fqw`, `ftl` | 23 | `bl_imp`, `jules_imp`, `bl_imp2`, both loops; the host only copies them in and out around the pair |
+| `qw`, `tl` | 20 | the same loops |
+| `exner_in_wth` | 11 | nearly all; set once a step |
+
+**What is left, by the host code that causes it** (MB a step, both directions):
+
+| host code between device kernels | MB | fields |
+|---|---|---|
+| `bl_imp_alg`: before and after `bl_imp_du` | 23 | `du`, `dissip`, `u_physics_star`, `diss_u`, `diss_v`, copies of fluxes and ice |
+| `conv_gr`: zeroing its outputs, the ice copy, the latest winds | 16 | 17 `*_conv` and flux fields, `mr_ice` |
+| after `conv_gr`: adding the increments | 16 | `d*_conv`, `mr`, cloud fractions, `theta_latest` |
+| the slow physics' sums before and after `pc2_checks` | 11 | `mr`, `dmr_mphys`, cloud fractions, `*_pc2_checks` |
+| `map_physics_fields` (start of the step) | 9 | the state, from the model's own fields |
+| drag sums and `set_wind` | 9 | `d*_orog_*`, `d*_spectral_gwd`, `fd_tau*`, `d*_conv` |
+| zeroing `dmr_mphys` and the drag increments | 8 | fields that are overwritten or added to on the device |
+| the fast physics' first and last lines | 7 | `mr`, `theta_latest`, to and from the stepper |
+| `interp_bl` (a kernel still on the host) | 6 | `rhokm`, `ngstress`, `wetrho` and their W2 copies |
+| host kernels `fsd_condensate`, `pc2_homogeneous`, `sw_mts`, `lw_mts` | 5 | `f_arr`, cloud fractions, heating rates |
+| `dtl_mphys`, `dmt_mphys` | 4 | |
+
+What this says for a design that keeps the state on the device:
+
+1. Most of the gain needs no new kernels: a mark per field of the store saying which side wrote it last, tested in `Store::call` and in the store's host loops. That takes 520 MB to 120.
+   A miss gives stale data, so every host access to `Fld::r` has to go through it. `device_mirror_cache.hpp` (`device-bl-2`) does this by hand for `dqw`, `dtl`, `dqw_nt`, `dtl_nt` and `ct_ctq`.
+2. Next, the store's elementwise loops (`setval_c`, `setval_X`, `inc_X_plus_Y`, `X_times_Y`, `import_field`, `export_field`), about ten of them, as device loops. They
+   cause nearly all of the second table, are sums and copies with no libm, and bring the 120 MB to about 11.
+3. Then the host kernels: `interp_bl` first (it adds to shared faces, so its order must be kept), then `fsd_condensate` and `pc2_homogeneous`.
+4. `jules_imp` and `jules_exp` read one or two levels of whole 3D fields. With 1 that no longer matters.
+
+At about 10 GB/s, a figure assumed and not measured, 520 MB is some 50 ms a step, more than a second over 24 steps.
+
+To verify (from `lfric_apps`, CUDA environment as in TESTING.md, GPU runs through the queue):
+
+- `for g in mphys surface surface_imp surface_extra orographic_drag spectral_gwd; do python3 tools/gen_${g}_device.py --check; done`
+- host build: `ctest -R "dev_column_lanes|kcap_(jules_(exp|imp|extra)|orographic_drag|spectral_gwd)_"`
+- CUDA build (look for 20011 and 20014 in its log), then with `LFRIC_SURFACE_DEVICE=1 LFRIC_SURFACE_IMP_DEVICE=1 LFRIC_SURFACE_EXTRA_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1
+  LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time: the same kcap tests, then
+  `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`; "host fallback" lines are expected only from calls that want diagnostics
+- the same with the `_TIMING=1` switches and `LFRIC_PHYS_TIMING=1`
