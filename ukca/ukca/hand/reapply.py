@@ -344,3 +344,129 @@ sub('gen/ukca_um_strat_photol_mod.cpp',
 # fastjx_photoj (rz_block(ix,:), od600(ix,:), pz_block(ix,:), tz_block(ix,:): rows of 2-D arrays, stride kpcx, passed to
 # explicit-shape dummies) and ukca_chemistry_ctl_col's asad_cdrive(zftr(kcs:kce,:), ...): f2c now passes a contiguous copy
 # (copy-in, copy-out unless intent(in)) of a non-contiguous section, as Fortran does (f2c_ext.pack_section); no hand edit needed.
+
+# RADAER optical depth diagnostics (2026-12-22): ukca_radaer_compute_aod is ported by hand (hand/ukca_radaer_compute_aod.cpp)
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''    throw std::runtime_error("ukca_radaer_lfric_interface: lines 460-531 not ported (not run in the BOMEX reference)");
+''',
+    '''    compute_aod(ukca_mode_setup::ip_ukca_mode_aitken, soluble_wanted, ukca_mode_setup::mode_ait_sol - 1);  // hand: lines 460-531
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''    throw std::runtime_error("ukca_radaer_lfric_interface: lines 540-611 not ported (not run in the BOMEX reference)");
+''',
+    '''    compute_aod(ukca_mode_setup::ip_ukca_mode_accum, soluble_wanted, ukca_mode_setup::mode_acc_sol - 1);  // hand: lines 540-611
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''    throw std::runtime_error("ukca_radaer_lfric_interface: lines 620-691 not ported (not run in the BOMEX reference)");
+''',
+    '''    compute_aod(ukca_mode_setup::ip_ukca_mode_coarse, soluble_wanted, ukca_mode_setup::mode_cor_sol - 1);  // hand: lines 620-691
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''    throw std::runtime_error("ukca_radaer_lfric_interface: lines 700-771 not ported (not run in the BOMEX reference)");
+''',
+    '''    compute_aod(ukca_mode_setup::ip_ukca_mode_aitken, soluble_unwanted, ukca_mode_setup::mode_ait_insol - 1);  // hand: lines 700-771
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''    throw std::runtime_error("ukca_radaer_lfric_interface: lines 780-851 not ported (not run in the BOMEX reference)");
+''',
+    '''    compute_aod(ukca_mode_setup::ip_ukca_mode_accum, soluble_unwanted, ukca_mode_setup::mode_acc_insol - 1);  // hand: lines 780-851
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''    throw std::runtime_error("ukca_radaer_lfric_interface: lines 859-930 not ported (not run in the BOMEX reference)");
+''',
+    '''    compute_aod(ukca_mode_setup::ip_ukca_mode_coarse, soluble_unwanted, ukca_mode_setup::mode_cor_insol - 1);  // hand: lines 859-930
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''  if ((l_aod_ukca_ait_sol || l_aaod_ukca_ait_sol)) {
+''',
+    '''  // hand: the call of ukca_radaer_compute_aod and the two copies of its results that the six blocks below share
+  const auto compute_aod = [&](const int type_wanted, const lg soluble, const int m) {
+    ukca_radaer_compute_aod(npd_profile, npd_layer, n_ukca_mode, n_ukca_cpnt, npd_ukca_aod_wavel, nmodes, ncp_max, ncp_max_x_nmodes, ptr(i_cpnt_index), ptr(i_cpnt_type), ptr(n_cpnt_in_mode), l_nitrate, ptr(l_soluble), l_sustrat, ptr(i_mode_type), l_cornarrow_ins, ptr(ukca_dry_diam), ptr(ukca_wet_diam), ptr(d_mass_theta_levels), ptr(ukca_comp_vol), ptr(ukca_modal_vol), ptr(ukca_modal_rho), ptr(ukca_modal_wtv), ptr(ukca_mode_mix_ratio), ptr(ukca_modal_number), type_wanted, soluble, i_ukca_radaer_prescribe_ssa, ptr(trindxrad), ptr(aod_ukca_this_mode), ptr(sod_ukca_this_mode), ptr(aaod_ukca_this_mode), npd_profile, npd_layer, n_radaer_mode, npd_ukca_aod_wavel);
+    for (int kk = 1; kk <= npd_ukca_aod_wavel; ++kk)
+      for (int ii = 1; ii <= npd_profile; ++ii) aod_ukca_all_modes(ii, kk, m) = aod_ukca_this_mode(ii, kk);
+    for (int kk = 1; kk <= npd_ukca_aod_wavel; ++kk)
+      for (int ii = 1; ii <= npd_profile; ++ii) aaod_ukca_all_modes(ii, kk, m) = aaod_ukca_this_mode(ii, kk);
+  };
+  if ((l_aod_ukca_ait_sol || l_aaod_ukca_ait_sol)) {
+''')
+sub('gen/ukca_radaer_lfric_api_mod.cpp',
+    '''#include "ukca/gen/ukca_radaer_band_average.hpp"
+''',
+    '''#include "ukca/gen/ukca_radaer_band_average.hpp"
+#include "ukca/hand/ukca_radaer_compute_aod.hpp"  // hand
+''')
+# (this file is in lfric_apps: interfaces/physics_schemes_interface/ukca)
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1336-1347 not ported (not run in the BOMEX reference)");
+''',
+    '''    // hand: lines 1336-1347, the mass thickness of the levels
+    d_mass_theta_levels(1, 1, 1) = (rho_in_wth(map_wth(2)) * ((dz_in_wth(map_wth(2)) + dz_in_wth(map_wth(1)))));
+    for (k = 2; k <= (nlayers - 1); ++k) d_mass_theta_levels(1, 1, k) = (rho_in_wth((map_wth(1) + k)) * dz_in_wth((map_wth(1) + k)));
+    d_mass_theta_levels(1, 1, nlayers) = ((p_zero * frpow(exner_in_w3(((map_w3(1) + nlayers) - 1)), ((1.0 / kappa)))) / planet_constants_mod::g);
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1533-1538 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_ait_sol(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_sol - 1));  // hand: lines 1533-1538
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1542-1547 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_ait_sol(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_sol - 1));  // hand: lines 1542-1547
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1555-1560 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_acc_sol(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_sol - 1));  // hand: lines 1555-1560
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1564-1569 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_acc_sol(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_sol - 1));  // hand: lines 1564-1569
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1577-1582 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_cor_sol(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_sol - 1));  // hand: lines 1577-1582
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1586-1591 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_cor_sol(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_sol - 1));  // hand: lines 1586-1591
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1599-1604 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_ait_ins(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_insol - 1));  // hand: lines 1599-1604
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1608-1613 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_ait_ins(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_ait_insol - 1));  // hand: lines 1608-1613
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1621-1626 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_acc_ins(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_insol - 1));  // hand: lines 1621-1626
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1630-1635 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_acc_ins(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_acc_insol - 1));  // hand: lines 1630-1635
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1643-1648 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aod_ukca_cor_ins(((map_aod_wavel(1) + k) - 1)) = aod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_insol - 1));  // hand: lines 1643-1648
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''    throw std::runtime_error("radaer_code: lines 1652-1657 not ported (not run in the BOMEX reference)");
+''',
+    '''    for (k = 1; k <= npd_ukca_aod_wavel; ++k) aaod_ukca_cor_ins(((map_aod_wavel(1) + k) - 1)) = aaod_ukca_all_modes(1, k, (ukca_mode_setup::mode_cor_insol - 1));  // hand: lines 1652-1657
+''')
+sub('../../lfric_apps/interfaces/physics_schemes_interface/ukca/gen/radaer_kernel_mod.cpp',
+    '''#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+''',
+    '''#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"  // hand
+''')

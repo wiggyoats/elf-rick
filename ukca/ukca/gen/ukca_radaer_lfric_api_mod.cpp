@@ -13,6 +13,7 @@
 #include "ukca/modules/ukca_radaer_lfric_saved_mod.hpp"
 #include "ukca/gen/ukca_radaer_prepare.hpp"
 #include "ukca/gen/ukca_radaer_band_average.hpp"
+#include "ukca/hand/ukca_radaer_compute_aod.hpp"  // hand
 
 namespace lfric::physics::uk {
 
@@ -88,23 +89,31 @@ void ukca_radaer_lfric_interface(int npd_profile, int npd_layer, int npd_exclude
   if (l_any_lit_points) {
     ukca_radaer_band_average(npd_profile, npd_layer, n_radaer_mode, n_sw_band, npd_exclude_sw, n_sw_band, ip_solar, l_exclude_sw, ptr(sw_n_band_exclude), ptr(sw_index_exclude), npd_profile, npd_layer, n_ukca_mode, n_ukca_cpnt, nd_prof_ssa, nd_layr_ssa, nd_band_ssa, nmodes, ncp_max, ncp_max_x_nmodes, ptr(i_cpnt_index), ptr(i_cpnt_type), ptr(i_mode_type), l_nitrate, ptr(l_soluble), l_sustrat, l_cornarrow_ins, ptr(n_cpnt_in_mode), ptr(ukca_mode_mix_ratio), ptr(ukca_modal_number), ptr(ukca_dry_diam), ptr(ukca_wet_diam), ptr(ukca_comp_vol), ptr(ukca_modal_vol), ptr(ukca_modal_rho), ptr(ukca_modal_wtv), l_inverted, i_ukca_radaer_prescribe_ssa, ptr(trindxrad), ptr(ukca_radaer_presc_ssa), i_ukca_tune_bc, i_glomap_clim_tune_bc, ptr(aer_sw_absorption), ptr(aer_sw_scattering), ptr(aer_sw_asymmetry));
   }
+  // hand: the call of ukca_radaer_compute_aod and the two copies of its results that the six blocks below share
+  const auto compute_aod = [&](const int type_wanted, const lg soluble, const int m) {
+    ukca_radaer_compute_aod(npd_profile, npd_layer, n_ukca_mode, n_ukca_cpnt, npd_ukca_aod_wavel, nmodes, ncp_max, ncp_max_x_nmodes, ptr(i_cpnt_index), ptr(i_cpnt_type), ptr(n_cpnt_in_mode), l_nitrate, ptr(l_soluble), l_sustrat, ptr(i_mode_type), l_cornarrow_ins, ptr(ukca_dry_diam), ptr(ukca_wet_diam), ptr(d_mass_theta_levels), ptr(ukca_comp_vol), ptr(ukca_modal_vol), ptr(ukca_modal_rho), ptr(ukca_modal_wtv), ptr(ukca_mode_mix_ratio), ptr(ukca_modal_number), type_wanted, soluble, i_ukca_radaer_prescribe_ssa, ptr(trindxrad), ptr(aod_ukca_this_mode), ptr(sod_ukca_this_mode), ptr(aaod_ukca_this_mode), npd_profile, npd_layer, n_radaer_mode, npd_ukca_aod_wavel);
+    for (int kk = 1; kk <= npd_ukca_aod_wavel; ++kk)
+      for (int ii = 1; ii <= npd_profile; ++ii) aod_ukca_all_modes(ii, kk, m) = aod_ukca_this_mode(ii, kk);
+    for (int kk = 1; kk <= npd_ukca_aod_wavel; ++kk)
+      for (int ii = 1; ii <= npd_profile; ++ii) aaod_ukca_all_modes(ii, kk, m) = aaod_ukca_this_mode(ii, kk);
+  };
   if ((l_aod_ukca_ait_sol || l_aaod_ukca_ait_sol)) {
-    throw std::runtime_error("ukca_radaer_lfric_interface: lines 460-531 not ported (not run in the BOMEX reference)");
+    compute_aod(ukca_mode_setup::ip_ukca_mode_aitken, soluble_wanted, ukca_mode_setup::mode_ait_sol - 1);  // hand: lines 460-531
   }
   if ((l_aod_ukca_acc_sol || l_aaod_ukca_acc_sol)) {
-    throw std::runtime_error("ukca_radaer_lfric_interface: lines 540-611 not ported (not run in the BOMEX reference)");
+    compute_aod(ukca_mode_setup::ip_ukca_mode_accum, soluble_wanted, ukca_mode_setup::mode_acc_sol - 1);  // hand: lines 540-611
   }
   if ((l_aod_ukca_cor_sol || l_aaod_ukca_cor_sol)) {
-    throw std::runtime_error("ukca_radaer_lfric_interface: lines 620-691 not ported (not run in the BOMEX reference)");
+    compute_aod(ukca_mode_setup::ip_ukca_mode_coarse, soluble_wanted, ukca_mode_setup::mode_cor_sol - 1);  // hand: lines 620-691
   }
   if ((l_aod_ukca_ait_ins || l_aaod_ukca_ait_ins)) {
-    throw std::runtime_error("ukca_radaer_lfric_interface: lines 700-771 not ported (not run in the BOMEX reference)");
+    compute_aod(ukca_mode_setup::ip_ukca_mode_aitken, soluble_unwanted, ukca_mode_setup::mode_ait_insol - 1);  // hand: lines 700-771
   }
   if ((l_aod_ukca_acc_ins || l_aaod_ukca_acc_ins)) {
-    throw std::runtime_error("ukca_radaer_lfric_interface: lines 780-851 not ported (not run in the BOMEX reference)");
+    compute_aod(ukca_mode_setup::ip_ukca_mode_accum, soluble_unwanted, ukca_mode_setup::mode_acc_insol - 1);  // hand: lines 780-851
   }
   if ((l_aod_ukca_cor_ins || l_aaod_ukca_cor_ins)) {
-    throw std::runtime_error("ukca_radaer_lfric_interface: lines 859-930 not ported (not run in the BOMEX reference)");
+    compute_aod(ukca_mode_setup::ip_ukca_mode_coarse, soluble_unwanted, ukca_mode_setup::mode_cor_insol - 1);  // hand: lines 859-930
   }
 }
 
