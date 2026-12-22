@@ -738,3 +738,36 @@ endforeach()
 
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
 add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})
+
+# The opt-in device path of the radiation (socrates/rad_device.hpp) against the same captures: kcap_<lw|sw>_<case>_rad_device.
+# Without CUDA its kernels run on the host's threads, so these tests need no GPU; in a CUDA build they run on the GPU, and
+# ..._rad_device_host runs the same kernels on the host there. LFRIC_RAD_DEVICE_REQUIRE: a fall-back to the host code fails.
+# ..._rad_host is the host code on the cases that the lists above leave out, to compare with.
+foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
+  set(dir "${LFRIC_KCAP_ROOT}/${case}")
+  string(REPLACE "-" "_" short "${case}")
+  foreach(k lw sw)
+    file(GLOB calls "${dir}/kcap/${k}_[0-9]*_in.bin")
+    if(NOT calls)
+      message(STATUS "No ${k} captures in ${dir}/kcap: its rad_device tests are skipped")
+      continue()
+    endif()
+    set(run kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k})
+    if(NOT case IN_LIST LFRIC_KCAP_CASES)
+      add_test(NAME kcap_${k}_${short}_rad_host COMMAND ${run} WORKING_DIRECTORY ${dir})
+    endif()
+    add_test(NAME kcap_${k}_${short}_rad_device COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1")
+    if(Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES)
+      add_test(NAME kcap_${k}_${short}_rad_device_host COMMAND ${run} WORKING_DIRECTORY ${dir})
+      set_tests_properties(kcap_${k}_${short}_rad_device_host PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=host;LFRIC_RAD_DEVICE_REQUIRE=1")
+    endif()
+  endforeach()
+endforeach()
+
+# The generated parts of that path are up to date, and its device code names nothing that would not run on the device.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME lint_rad_device COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/gen_rad_device.py --check)
+  set_tests_properties(lint_rad_device PROPERTIES ENVIRONMENT "LFRIC_SOCRATES_DIR=${LFRIC_SOCRATES_DIR}")
+endif()
