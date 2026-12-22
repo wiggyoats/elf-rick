@@ -1615,6 +1615,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       Fld& mr_ice = fresh_like("mr_ice", "theta");
       setval_X(mr_ice, store[mrn(imr_s)]);
       if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn(imr_ci)]);
+      // "Remove any negative values in these fields" (enforce_lower_bound_kernel, 0): the prognostic dust itself, before the kernel reads it
+      // and before the transport takes its values after the slow physics
+      for (const char* n : {"acc_ins_du", "n_acc_ins", "cor_ins_du", "n_cor_ins"}) atm::clip_negative(store[n], store.nowned);
       const int n_radstep = nml_.raw("radiation", "n_radstep") ? nml_.get_int("radiation", "n_radstep") : 1;
       const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
       const bool rad_this_tstep = (int(m.timestep) - 1) % (n_radaer_step * n_radstep) == 0;

@@ -61,16 +61,6 @@ void store_owned(Fld& f, const Field& p, const int mode = 0) {
   }
 }
 
-// enforce_lower_bound_kernel(f, 0) over the owned cells
-void clip_owned(Fld& f) {
-  const int nl = levels(f), nowned = f.fs->mesh().last_edge_cell();
-  for (int c = 0; c < nowned; ++c) {
-    const std::size_t b = column(f, c, 0);
-    for (int k = 0; k < nl; ++k)
-      if (f.r[b + std::size_t(k)] < 0.0) f.r[b + std::size_t(k)] = 0.0;
-  }
-}
-
 Field mass_matrix_diagonal(const MeshLevel& level, const std::shared_ptr<const FunctionSpace>& w3, const char* name) {
   const Field d(w3, name);
   builtins::setval_c(d, 0.0);
@@ -235,7 +225,7 @@ void CoarseAerosol::restrict_mr(Fld& coarse, const Fld& fine) const {
     builtins::X_divideby_Y(mr.viewed_on(rho_shifted_.fs_ptr()), rho_x_coarse, rho_shifted_);
     store_owned(coarse, mr);
   }
-  clip_owned(coarse);  // enforce_lower_bound_kernel, whatever negative_correction is
+  atm::clip_negative(coarse, store.nowned);  // enforce_lower_bound_kernel, whatever negative_correction is
 }
 
 // slow_physics_alg: the state at the start of the step mapped to the aerosol mesh
@@ -273,7 +263,7 @@ void CoarseAerosol::slow_aerosol(atm::Store& fine, const Calls& calls) {
     for (const char* n : {"bulk_fraction", "liquid_fraction", "cloud_drop_no_conc"}) to_coarse(store[n], fine[n]);
     atm::setval_X(store["mr_ice"], store["mr_n(imr_s)"]);  // (without CASIM)
     // "Remove any negative values in these fields": the dust, prognostic and on the prime mesh
-    for (const char* n : dust_fields) clip_owned(fine[n]);
+    for (const char* n : dust_fields) atm::clip_negative(fine[n], fine.nowned);
     // The Fortran passes the kernel the prime mesh's dust fields themselves beside fields of the aerosol mesh, and its PSy layer takes the
     // dofmap of the first (theta on the aerosol mesh) for them all: coarse cell c reads the dust of the c-th local cell of the
     // prime mesh, not of the cells under it (UPSTREAM_ISSUES N51). Reproduced: the first values of the prime mesh's array.
