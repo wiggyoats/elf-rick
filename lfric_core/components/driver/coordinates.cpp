@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "infrastructure/log.hpp"
@@ -33,6 +35,23 @@ std::string partitioned_mesh_file(const Config& config) {
   std::snprintf(rank, sizeof rank, "%0*d", n_digit, parallel::rank());
   return config.base_mesh.file_prefix + "_" + rank + "-" + std::to_string(total_ranks) + ".nc";
 }
+
+namespace {
+// calc_mapping_factor over the run's meshes, and create_local_mesh's constraint (any map between meshes, and check_partitions). The meshes are
+// read once for their width.
+Partition::Alignment alignment_of(const Config& config, const std::string& filename, const GlobalMesh& mesh) {
+  if (config.partitioning.mapped_meshes.size() < 2) return {};
+  static std::map<std::string, int> widths;
+  int shortest = mesh.panel_width();
+  for (const std::string& name : config.partitioning.mapped_meshes) {
+    const std::string key = filename + ":" + name;
+    auto it = widths.find(key);
+    if (it == widths.end()) it = widths.emplace(key, name == mesh.name ? mesh.panel_width() : GlobalMesh::read_ugrid(filename, name).panel_width()).first;
+    shortest = std::min(shortest, it->second);
+  }
+  return {std::max(1, mesh.panel_width() / shortest), true};
+}
+}  // namespace
 
 Meshes init_mesh(const Config& config, const int stencil_depth, const std::string& mesh_name) {
   if (config.base_mesh.prepartitioned) {
@@ -71,15 +90,16 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
   const std::string filename = config.base_mesh.file_prefix + ".nc";
   const GlobalMesh global_mesh =
       GlobalMesh::read_ugrid(filename, mesh_name.empty() ? config.base_mesh.prime_mesh_name : mesh_name);
+  const Partition::Alignment alignment = total_ranks == 1 ? Partition::Alignment{} : alignment_of(config, filename, global_mesh);
   // partitioner_planar for planar meshes (also on one process), else the
   // cubed-sphere partitioners.
   const Partition partition =
       planar ? Partition::rectangular_panels(global_mesh, 1, config.partitioning.panel_decomposition == "row",
                                              local_rank, total_ranks, stencil_depth,
-                                             config.partitioning.generate_inner_halos)
+                                             config.partitioning.generate_inner_halos, alignment)
       : total_ranks == 1 ? Partition::cubedsphere_serial(global_mesh, stencil_depth)
                          : Partition::cubedsphere(global_mesh, local_rank, total_ranks, stencil_depth,
-                                                  config.partitioning.generate_inner_halos);
+                                                  config.partitioning.generate_inner_halos, alignment);
 
   // Which rank owns each global cell. (LFRic finds the owners of its halo
   // cells with a halo exchange; here the processes pool their owned lists.)

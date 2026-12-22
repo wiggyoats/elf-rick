@@ -1653,6 +1653,20 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // get_required_stencil_depth: spectral nudging's stencil on the nudging mesh (the prime mesh without coarse nudging; a coarse
   // nudging mesh gets it when nudging_initialise creates it)
   if (s.nudging.on && s.nudging.method == "convolution" && !s.nudging.coarse) stencil_depth = std::max(stencil_depth, s.nudging.spectral_stencil_extent);
+  {
+    // base_mesh_names: the prime mesh, the multigrid chain's (all its tags) and the multi-resolution coupling's
+    const NamelistFile nml(model.config_path);
+    std::vector<std::string>& names = model.config.partitioning.mapped_meshes;
+    const auto add = [&](const std::string& n) {
+      if (!n.empty() && std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
+    };
+    names.clear();
+    add(model.config.base_mesh.prime_mesh_name);
+    if (s.l_multigrid)
+      for (const std::string& n : s.chain_mesh_tags) add(n);
+    if (nml.get_logical("formulation", "use_multires_coupling", false))
+      for (const std::string& n : nml.get_string_list("multires_coupling", "multires_coupling_mesh_tags")) add(n);
+  }
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
   // The coarser meshes of the multigrid chain.
@@ -1692,8 +1706,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     model.aerosol_level->meshes = init_mesh(model.config, depth, s.aerosol_mesh.mesh_name);
     model.aerosol_level->coordinates = init_fem(model.config, model.aerosol_level->meshes, model.spaces, false);
     model.aerosol_level->map_to_finer = init_mesh_map(model.config, *model.aerosol_level->meshes.prime, *model.meshes.prime);
-    // The Fortran partitions the meshes with enforce_constraints, so that the fine cells under an owned coarse cell are owned by the same rank.
-    // The port's decomposition does not apply the constraint: where the shares do not line up by themselves, stop.
+    // The meshes are partitioned so that the fine cells under an owned coarse cell are owned by the same rank (enforce_constraints): make sure,
+    // for a mesh that is not in multires_coupling_mesh_tags or comes from a partitioned file.
     const auto cells = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.aerosol_level->map_to_finer.cell_map);
     const int owned = model.meshes.prime->last_edge_cell();
     for (int c = 0; c < model.aerosol_level->meshes.prime->last_edge_cell(); ++c)
