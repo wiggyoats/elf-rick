@@ -120,7 +120,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14). The two hd209458b tasks
    (`chemistry='um'`, `chem_scheme='flexchem'`, `flexchem_opt='bs1999'`, a dry 9000 km deep hot Jupiter) are bit for
    bit with the ga9 spectra (2026-12-16: `scm-hd209458b`, 120 steps; `glob-hd209458b`, C24, 6 ranks, 120 steps). Not ported:
-   `flexchem_opt` other than `bs1999`/`none`, `h2o_rad_opt='prognostic'`; and the suite's own spectra
+   `flexchem_opt` other than `bs1999`/`none` (no suite task uses one); and the suite's own spectra
    (socrates-spectral hd209458b, camembert_case3_gj1214b still stops on its missing spectral file).
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
@@ -146,6 +146,27 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    on 6 ranks too (2026-12-16, `lfric_atm.xios-par`): `-iau-mpi6`, `-iau-inst-mpi6`, `-iau-da-mpi6`, `-iau-mixed-mpi6` and `-iau-eda-mpi6`, 8 steps, bit for bit; `iau_outerloop` with the instantaneous and DA-window modes ported 2026-12-20 (`glob-gal10-iau-{inst,da}-outer`; the other window modes stop in the Fortran, UPSTREAM_ISSUES N45, and the port refuses them); not ported: `iau_ts_start > 1` (UPSTREAM_ISSUES N27), the coupled-only sea_surf_temp_pert part of iau_sst (see ANCIL_PORT_NOTES.md). The suite's DA tasks need Met Office checkpoint dumps.
 
 Each step ends with the configuration's next refusal recorded here.
+
+## Options the suite reaches that still hit a refusal (survey 2026-12-21)
+
+About 2,285 "not ported" refusals exist, but almost all guard options no suite task uses. The 101 suite tasks' configurations (made with
+`make_rose_stem_atm_case.py`) were compared with every value the reference cases cover; this is what is left, task by task.
+
+| Option (value) | Suite task(s) | Fortran runs it here? | Decision |
+|---|---|---|---|
+| `topography='horizon'` (16 horizon directions, 1 layer) | all 13 RAL tasks (ral4-seuk, 3dte, ral4-2T, ral_dev, ral4_ens, ral4_mixmol-seuk/uk, ral4-tr_bdf2, ral4-seuk_ls_and_jedi, ral4-uk, ral4-uk_672, ral4-melbourne, ral4-ukv) | yes, from the start dump with stand-in ancillaries (`set_topography` runs only for a start dump) | **ported 2026-12-21** (`glob-gal10-dump-ancil-horizon`, 1 and 6 ranks) |
+| `lake_water_conservation=.true.` | nwp_gc6, clim_gc6 | yes (needs diagnostics on: the Fortran writes `surface__lake_evap` unconditionally) | **ported 2026-12-21** (`glob-gal10-dump-ancil-lake`, 1 and 6 ranks) |
+| CASIM rain and snow numbers in the visibility diagnostics (`beta_precip`) | ral4-uk_MG | yes | **ported 2026-12-21** (`glob-gal10-dump-ancil-murk-casim-vis-out`) |
+| 3D `aerosol__murk` output | ral4-uk_MG | yes | **ported 2026-12-21** (`glob-gal10-dump-ancil-murk-3d-out`) |
+| `coarse_rad_aerosol=.true.` (the aerosol and RADAER chain on a coarser mesh, 14 inter-mesh maps, coarse aerosol ancillaries) | nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded | not tried (needs a multi-mesh case with coarse ancillaries) | not done: the whole GLOMAP/RADAER/strat chain would run on a second mesh, with the inter-mesh maps of `map_scalar_field`, `map_rho_intermesh`, `map_physics_scalars` and `map_mr_bundle_intermesh`; 2 tasks |
+| `iau_ts_start` > 1 | none (the suite uses 1; 2 tasks) | the Fortran stops with a division by zero for the non-instantaneous modes (N27) | skipped: no task reaches it |
+| `flexchem_opt` other than `bs1999` | none | - | skipped |
+| `h2o_rad_opt='prognostic'` | 97 tasks | yes | already supported (the old roadmap line was out of date); `'ancil'` is the exoplanet tasks' (camembert, hd209458b, thai) |
+| orographic drag: scale-aware, nonhydrostatic, moisture options; `gw_segment` > 1 | none: every task has `include_moisture='lowmoist'`, no scale-aware or nonhydrostatic option; the ragged `gw_segment` case is done | - | skipped |
+| time-varying radiative gases with `l_inc_radstep` (`lw_inc`/`sw_inc`) | none: the 16 climate tasks that vary the gases never use the incremental radiation step (the RAL tasks do) | - | skipped (unreachable) |
+| restart with the murk (N39), snow analysis (N31) | - | no: Fortran-blocked | skipped, confirmed |
+| `ls_ppn_segment`, `ussp_segment`, `gw_segment` 32, `n_radstep` 5, energy correction `reset_hours` 24, glomap climatology, `activation_scheme` off, `n_radaer_step` 4, `output_lbcs` | many | - | column chunking or plumbing the port already supports; nothing to port |
+| DA tasks (checkpoint dump and the surface sources), Met Office data paths | - | no data here | not verifiable here |
 
 ## GPU (CUDA) backend
 

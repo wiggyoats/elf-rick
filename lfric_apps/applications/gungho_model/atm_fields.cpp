@@ -216,7 +216,7 @@ Fld& Store::create(const std::string& name) {
                                                     "snow_layers_and_tiles", "soil_levels_and_tiles", "land_tile_rad_band"};
     // (the RADAER modes: l_radaer gives the aerosol-mode radiation fields 6 modes; the captures hold one)
     // (photol_species: the photolysis reactions of StratTrop, one value for the other chemistry schemes)
-    static const std::set<std::string> mode_axes = {"aero_modes", "sw_bands_aero_modes", "lw_bands_aero_modes", "aod_wavel",
+    static const std::set<std::string> mode_axes = {"aero_modes", "sw_bands_aero_modes", "lw_bands_aero_modes", "aod_wavel", "horizon_angles", "horizon_aspects",
                                                     "photol_species"};
     // (photol_rates has its axis through its grid, full_level_face_grid_photol_species, which the table does not follow)
     const std::string axis_name = name == "photol_rates" ? "photol_species"

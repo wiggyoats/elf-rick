@@ -190,14 +190,17 @@ CPU and the Fortran, bit for bit:
 - every 6-rank `lfric_atm` case (20 of them), and the limited-area, biperiodic and
   planar multi-rank cases that fit on the card.
 
-The CUDA build (Kokkos's `nvcc_wrapper` as the compiler; `--fmad=false` is required, or
-the results differ from the CPU's in the last bits):
+The CUDA build (Kokkos's `nvcc_wrapper` as the compiler). `lfric_core` adds
+`--fmad=false` (without it the results differ from the CPU's in the last bits) and
+`--expt-relaxed-constexpr` itself whenever Kokkos is built for CUDA:
 
 ```bash
 cmake -S . -B build/cuda -DCMAKE_BUILD_TYPE=Release -DKokkos_ENABLE_CUDA=ON -DKokkos_ARCH_AMPERE86=ON \
   -DCMAKE_CXX_COMPILER=$PWD/build/release/_deps/kokkos-src/bin/nvcc_wrapper \
-  "-DCMAKE_CXX_FLAGS=--fmad=false --expt-relaxed-constexpr" -DLFRIC_REFERENCE_DIR=$PWD/reference/run-kgo
+  -DLFRIC_REFERENCE_DIR=$PWD/reference/run-kgo -DLFRIC_XIOS_DIR=$PWD/reference/src/xios-par
 ```
+
+(`LFRIC_XIOS_DIR` is set by the presets; without it the `lfric_atm` cases stop at start-up.)
 
 How results stay identical on the GPU:
 

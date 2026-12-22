@@ -4,7 +4,7 @@
 #
 # Translates the named routines and everything they call (in code that the
 # BOMEX reference run executes), one .cpp/.hpp pair per Fortran file.
-import re, os, sys, subprocess, collections
+import re, os, sys, subprocess, collections, tempfile
 from f2c_parse import *
 
 CAT = os.environ.get('F2C_CAT') or os.path.join(ROOT, 'reference/kcap/annotate.sh')  # per case: F2C_CAT=annotate_case.sh with COVCASE
@@ -1171,13 +1171,16 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
 
 def write_kernel(outdir, byfile, g):
     R = g.R
-    kdir = os.path.join(outdir, '..', 'kernels')
+    # The kernel wrapper in interfaces/physics_schemes_interface/kernel/conv_gr.cpp was edited by hand after it was
+    # generated, so the draft goes to F2C_KERNEL_DIR (default: a scratch directory), never over the committed file.
+    kdir = os.environ.get('F2C_KERNEL_DIR') or os.path.join(tempfile.gettempdir(), 'f2c_kernel_draft')
+    os.makedirs(kdir, exist_ok=True)
     rec = [l.strip().split('|')[1] for l in open(os.path.join(ROOT, 'reference/atm/scm-bomex/kcap/conv_gr.args'))]
     src = open(os.path.join(outdir, 'conv_gr_kernel_mod.cpp')).read()
-    extra = ''.join('#include "physics/um/modules/%s.hpp"\n' % m for m in ('planet_constants_mod', 'cv_run_mod', 'cv_dependent_switch_mod',
+    extra = ''.join('#include "%s"\n' % inc('physics/um/modules/%s.hpp' % m) for m in ('planet_constants_mod', 'cv_run_mod', 'cv_dependent_switch_mod',
                     'jules_control_init_mod', 'jules_surface_mod', 'mixing_config_mod', 'timestepping_config_mod',
                     'microphysics_config_mod', 'timestep_mod', 'nlsizes_namelist_mod', 'tuning_segments_mod', 'cloud_inputs_mod'))
-    src = src.replace('#include "physics/um/conv_gr_kernel_mod.hpp"', '#include "interfaces/physics_schemes_interface/kernel/conv_gr.hpp"\n#include "support/kcap.hpp"\n' + extra)
+    src = src.replace('#include "%s"' % inc('physics/um/conv_gr_kernel_mod.hpp'), '#include "interfaces/physics_schemes_interface/kernel/conv_gr.hpp"\n#include "support/kcap.hpp"\n' + extra)
     src = src.replace('conv_gr_code(', 'conv_gr_code(', 1)
     calls = []
     for a, rn in zip(R.args, rec):
@@ -1251,13 +1254,13 @@ def main():
     for stem, items in byfile.items():
         with open(os.path.join(outdir, stem + '.cpp'), 'w') as f:
             f.write('// %s (UM convection), ported from the preprocessed Fortran; draft by f2c.py\n' % stem)
-            f.write('#include "physics/um/%s.hpp"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "support/fortran.hpp"\n#include "support/farray.hpp"\n#include "support/f2c_rt.hpp"\n#include "science/physics_schemes/um/qsat_mod.hpp"\n' % stem + ('#include "science/physics_schemes/um/f2c_dbg.hpp"\n' if DUMP else ''))
+            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "support/fortran.hpp"\n#include "support/farray.hpp"\n#include "support/f2c_rt.hpp"\n#include "science/physics_schemes/um/qsat_mod.hpp"\n' % inc('physics/um/%s.hpp' % stem) + ('#include "science/physics_schemes/um/f2c_dbg.hpp"\n' if DUMP else ''))
             mods = collections.OrderedDict()
             for n, g, lines in items:
                 for m, nm in g.used_mods.items():
                     mods.setdefault(m, []).extend(nm)
             for m in mods:
-                f.write('#include "physics/um/modules/%s.hpp"\n' % m)
+                f.write('#include "%s"\n' % inc('physics/um/modules/%s.hpp' % m))
                 MODNEED.setdefault(m, set()).update(mods[m])
             callee_hdrs = collections.OrderedDict()
             for n, g, lines in items:
@@ -1268,7 +1271,7 @@ def main():
                         if cs != stem:
                             callee_hdrs[cs] = 1
             for cs in callee_hdrs:
-                f.write('#include "physics/um/%s.hpp"\n' % cs)
+                f.write('#include "%s"\n' % inc('physics/um/%s.hpp' % cs))
             f.write('\nnamespace lfric::physics {\n\n')
             own = collections.OrderedDict()
             for n, g, lines in items:
@@ -1294,7 +1297,7 @@ def main():
                 f.write(g.signature() + ';\n')
             f.write('\n}  // namespace lfric::physics\n')
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'conv_gr_files.txt'), 'w') as f:
-        f.write(' '.join('src/physics/um/%s.cpp' % st for st in byfile if st != 'conv_gr_kernel_mod'))
+        f.write(' '.join(repo_rel(os.path.join(outdir, st + '.cpp')) for st in byfile if st != 'conv_gr_kernel_mod'))
     if not DUMP:
         if 'conv_gr_code' in done:
             write_kernel(outdir, byfile, done['conv_gr_code'])
@@ -1357,7 +1360,7 @@ def modgen(need, moddir, apply=False):
                             d3[o3] = s3
                             changed = True
     for defmod, d in byfile.items():
-        path = os.path.join(moddir, defmod + '.hpp')
+        path = find_header('um/modules', defmod + '.hpp') or os.path.join(moddir, defmod + '.hpp')
         existing = open(path).read() if os.path.exists(path) else ''
         missing = []
         mi = parsed(find_module(defmod))[0][defmod]

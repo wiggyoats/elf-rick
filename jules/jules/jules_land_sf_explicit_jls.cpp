@@ -221,13 +221,17 @@ bool jules_land_sf_explicit_land(
     }
   }
 
-  // net radiation (l_skyview is off)
+  // net radiation (with the skyview factor when l_skyview)
   for (int n = 1; n <= nsurft; ++n)
     for (int k = 1; k <= L.surft_pts(n); ++k) {
       const int l = L.surft_index(k, n);
       const int j = (L.land_index(l) - 1) / t_i_length + 1;
       const int i = L.land_index(l) - (j - 1) * t_i_length;
-      radnet_surft(l, n) = L.sw_surft(l, n) + L.emis_surft(l, n) * (lw_down(i, j) - sbcon * fipow(L.tstar_surft(l, n), 4));
+      if (L.l_skyview)
+        radnet_surft(l, n) = L.sw_surft(l, n) + L.emis_surft(l, n) * L.sky(i, j) *
+                                                    (lw_down(i, j) - sbcon * fipow(L.tstar_surft(l, n), 4));
+      else
+        radnet_surft(l, n) = L.sw_surft(l, n) + L.emis_surft(l, n) * (lw_down(i, j) - sbcon * fipow(L.tstar_surft(l, n), 4));
     }
 
   // snow depth on canopy-snow tiles

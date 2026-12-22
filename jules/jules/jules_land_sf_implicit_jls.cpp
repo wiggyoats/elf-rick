@@ -116,15 +116,21 @@ void jules_land_sf_implicit_land(LandState& L, V2<double> flandg, double r_gamma
       L.le_surft(l, n) = 0.0;
     }
 
-  // Net radiation (l_skyview is .false.)
+  // Net radiation (with the skyview factor when l_skyview)
   for (int n = 1; n <= nsurft; ++n)
     for (int k = 1; k <= surft_pts(n); ++k) {
       const int l = surft_index(k, n);
       const int j = (land_index(l) - 1) / ni + 1;
       const int i = land_index(l) - (j - 1) * ni;
-      L.radnet_surft(l, n) =
-          L.sw_surft(l, n) + L.emis_surft(l, n) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n) -
-                                                   sbcon * fipow(L.tstar_surft(l, n), 4));
+      if (L.l_skyview)
+        L.radnet_surft(l, n) =
+            L.sw_surft(l, n) + L.emis_surft(l, n) * L.sky(i, j) *
+                                   (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n) -
+                                    sbcon * fipow(L.tstar_surft(l, n), 4));
+      else
+        L.radnet_surft(l, n) =
+            L.sw_surft(l, n) + L.emis_surft(l, n) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n) -
+                                                     sbcon * fipow(L.tstar_surft(l, n), 4));
     }
 
   // lake_evap (lake_water_conserve_method = use_elake_surft)

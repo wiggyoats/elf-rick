@@ -29,6 +29,7 @@
 #include "applications/gungho_model/physics.hpp"
 #include "support/fortran.hpp"
 #include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 #include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
 #include "interfaces/socrates_interface/modules/um_physics_init_mod.hpp"
 #include "interfaces/socrates_interface/socrates_setup.hpp"
@@ -384,7 +385,9 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions(c
   constexpr int ndiv = 6;                  // dust_parameters_mod: LFRic always sets l_twobin_dust false
   const int rad_nband = nml_.get_logical("jules_radiation", "l_spec_albedo", false) ? 2 : 1;  // check_jules_radiation
   const bool horizon = !rad_none && nml_.get_string("radiation", "topography", "flat") == "horizon";
-  if (horizon) throw std::runtime_error("lfric_atm port: radiation topography = horizon (horizon axes) not ported");
+  // (horizon_angles and horizon_aspects: n_horiz_layer * n_horiz_ang and n_horiz_ang with topography 'horizon', else 1)
+  const int n_horiz_ang = horizon ? nml_.get_int("radiation", "n_horiz_ang") : 1;
+  const int n_horiz_angles = horizon ? nml_.get_int("radiation", "n_horiz_layer") * n_horiz_ang : 1;
   // photol_species: n_phot_spc with StratTrop, the number of photolysis reactions ukca_get_photol_reaction_data returns (set
   // by um_ukca_init, which the port runs lazily and does not yet run for StratTrop: the Fortran case's log, i_ukca_chem_version 117,
   // has 60 FJX_JFACTA lines); else 1
@@ -409,8 +412,8 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions(c
       {"aero_modes", upi::mode_dimen},
       {"sw_bands_aero_modes", rad(upi::sw_band_mode)},
       {"lw_bands_aero_modes", rad(upi::lw_band_mode)},
-      {"horizon_angles", 1},
-      {"horizon_aspects", 1},
+      {"horizon_angles", n_horiz_angles},
+      {"horizon_aspects", n_horiz_ang},
       {"aod_wavel", l_radaer_dims ? 6 : 1},  // npd_ukca_aod_wavel
       {"sw_bands", rad(n_sw_band)},
       {"lw_bands", rad(n_lw_band)},
@@ -1269,8 +1272,11 @@ void AtmPhysics::bl_extra_diags_alg(bool diag_always_on) {
       {"surface__dew_point", "dew_point"},
       {"surface__dew_point_ssi", "dew_point_ssi"},
       {"surface__dew_point_land", "dew_point_land"}};
-  // the murk is written whole when it is sampled (a 3D field: not ported)
-  if (sampled("aerosol__murk")) throw std::runtime_error("atm physics: output of aerosol__murk is not ported");
+  // the murk is written whole when it is sampled (a column per owned cell, as the Fortran field holds it)
+  if (sampled("aerosol__murk") && nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output) {
+    const atm::Fld& murk = store["murk"];
+    model_.output->write_columns("aerosol__murk", murk.r.data(), int(murk.r.size() / std::size_t(store.ncells)), store.nowned);
+  }
   bool any = false;
   std::vector<bool> made;
   for (const Diag& d : diags) {
@@ -1289,8 +1295,6 @@ void AtmPhysics::bl_extra_diags_alg(bool diag_always_on) {
     }
   }
   if (any) {
-    if (nml_.get_logical("microphysics", "microphysics_casim", false))
-      throw std::runtime_error("atm physics: bl_extra_diags with microphysics_casim is not ported");
     store.call("bl_extra_diags", {}, {{"rho_in_w3", "rho"}, {"ms", mrn(imr_s)}, {"mr", mrn(imr_r)}});
     for (std::size_t k = 0; k < std::size(diags); ++k) {
       if (!made[k]) continue;
@@ -2221,7 +2225,6 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // jules_extra_alg
   if (sc.bl && sc.jules && outer == m.settings.outer_iterations) {
-    if (nml_.get_logical("surface", "lake_water_conservation", false)) throw std::runtime_error("atm physics: lake_water_conservation is not ported");
     for (const char* n : {"soil_moisture_content", "throughfall"})
       if (store.has(n)) fresh(n);
     if (sampled("snow__grid_snow_mass"))
@@ -2229,6 +2232,7 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     else
       store.create("grid_snow_mass");
     store.call("jules_extra");
+    if (nml_.get_logical("surface", "lake_water_conservation", false)) lake_water_correction();
     if (nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output)
       bl_extra_diags_alg(nml_.get_logical("io", "diag_always_on_sampling", false));
   }
@@ -2631,6 +2635,89 @@ void AtmPhysics::moisture_fluxes() {
   lfric::log_event("Conservation: boundary layer moisture flux in " + lfric::fortran_e(bl_source_mass, 32, 12));
   lfric::log_event("Conservation: microphysics moisture flux out " + lfric::fortran_e(ls_rain_mass + ls_snow_mass, 32, 12));
   lfric::log_event("Conservation: convective moisture flux out " + lfric::fortran_e(conv_rain_mass + conv_snow_mass, 32, 12));
+}
+
+// lake_water_correction_alg: the lake evaporation over the whole globe (summed over the cells' areas, times dt) is removed from the
+// bottom soil layer of the land points whose unfrozen moisture is above the wilting point, spread by area (generate_land_frac,
+// generate_moist_mask and apply_lake_correction kernels, on the owned columns).
+void AtmPhysics::lake_water_correction() {
+  using namespace atm;
+  using lfric::FsKind;
+  Model& m = model_;
+  constexpr int sm_levels = 4;
+  constexpr double tiny = 1.0e-20, density_h2o = 1000.0;
+  const double dt = m.settings.dt;
+  lfric::physics::jules_soil_mod::init_soil(nml_);
+  const double dzsoil_bottom = lfric::physics::jules_soil_mod::dzsoil[sm_levels - 1];
+  const int n_land_tile = lfric::physics::jules_control_init_mod::n_land_tile;
+  Fld& lake_evap = store["lake_evap"];
+  Fld& soil_moisture = store["soil_moisture"];
+  Fld& unfrozen = store["unfrozen_soil_moisture"];
+  const Fld& sat = store["soil_moist_sat"];
+  const Fld& wilt = store["soil_moist_wilt"];
+  const Fld& tile_fraction = store["tile_fraction"];
+  const bool soilm_change_flag = sampled("soil__soilm_change_lakes");
+  // (the bottom layer's moisture before the correction: multi_extract_kernel of level sm_levels)
+  const auto bottom = [&](const Fld& f, int c) { return std::size_t(f.fs->dofmap_host(c, 0)) * std::size_t(f.ndata) + (sm_levels - 1); };
+  std::vector<double> soilm_init(std::size_t(store.nowned), 0.0);
+  if (soilm_change_flag)
+    for (int c = 0; c < store.nowned; ++c) soilm_init[std::size_t(c)] = soil_moisture.r[bottom(soil_moisture, c)];
+  // get_da_msl_proj: the area of the cell's top face, projected to mean sea level
+  const lfric::Field& da = m.physics->da_at_w2;
+  const auto ah = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), da.data());
+  const bool sphere = m.meshes.prime->is_spherical();
+  const double radius = nml_.get_real("extrusion", "planet_radius");
+  const double ratio = radius / (radius + nml_.get_real("extrusion", "domain_height"));
+  const lfric::Field evap_whole(lake_evap.fs, "evap_whole_grid_cell"), ones(lake_evap.fs, "ones"), mask(lake_evap.fs, "moist_mask"),
+      land_area(lake_evap.fs, "land_area");
+  lfric::builtins::setval_c(ones, 1.0);
+  lfric::builtins::setval_c(evap_whole, 0.0);
+  lfric::builtins::setval_c(mask, 0.0);
+  lfric::builtins::setval_c(land_area, 0.0);
+  auto de = evap_whole.data();
+  auto dm = mask.data();
+  auto dl = land_area.data();
+  for (int c = 0; c < store.nowned; ++c) {
+    const double top = ah(da.fs().dofmap_host(c, 4) + store.nlayers);
+    const double cell_area = sphere ? top * (ratio * ratio) : top;
+    const std::size_t d2 = std::size_t(lake_evap.fs->dofmap_host(c, 0));
+    de(evap_whole.fs().dofmap_host(c, 0)) = lake_evap.r[d2] * cell_area;
+    // generate_land_frac
+    const std::size_t tb = std::size_t(tile_fraction.fs->dofmap_host(c, 0)) * std::size_t(tile_fraction.ndata);
+    double land_fraction = 0.0;
+    for (int n = 0; n < n_land_tile; ++n) land_fraction = land_fraction + tile_fraction.r[tb + std::size_t(n)];
+    // generate_moist_mask
+    const std::size_t s2 = std::size_t(sat.fs->dofmap_host(c, 0)), w2 = std::size_t(wilt.fs->dofmap_host(c, 0));
+    const bool moist = land_fraction > tiny && wilt.r[w2] > tiny && unfrozen.r[bottom(unfrozen, c)] * sat.r[s2] > wilt.r[w2];
+    dm(mask.fs().dofmap_host(c, 0)) = moist ? 1.0 : 0.0;
+    dl(land_area.fs().dofmap_host(c, 0)) = cell_area * land_fraction;
+  }
+  const double global_evap_rate = lfric::builtins::X_innerproduct_Y(evap_whole, ones);
+  const double global_evap_total = global_evap_rate * dt;
+  const double moist_area = lfric::builtins::X_innerproduct_Y(mask, land_area);
+  const double water_reduction = global_evap_total / moist_area;
+  // apply_lake_correction
+  for (int c = 0; c < store.nowned; ++c) {
+    if (!(dm(mask.fs().dofmap_host(c, 0)) > 0.5)) continue;
+    const std::size_t b = bottom(soil_moisture, c), bu = bottom(unfrozen, c);
+    soil_moisture.r[b] = soil_moisture.r[b] - water_reduction;
+    unfrozen.r[bu] = unfrozen.r[bu] - water_reduction / (sat.r[std::size_t(sat.fs->dofmap_host(c, 0))] * density_h2o * dzsoil_bottom);
+  }
+  if (nml_.get_logical("surface", "check_soilm_negatives", false)) {
+    for (const Fld* f : {&soil_moisture, &unfrozen})
+      for (int c = 0; c < store.nowned; ++c)
+        for (int j = 0; j < f->ndata; ++j)
+          if (f->r[std::size_t(f->fs->dofmap_host(c, 0)) * std::size_t(f->ndata) + std::size_t(j)] < -1.0 * tiny)
+            throw std::runtime_error("lake water conservation: " + f->name + " has gone negative");
+  }
+  const bool write = nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output;
+  if (soilm_change_flag) {
+    std::vector<double> change(std::size_t(store.ncells), 0.0);
+    for (int c = 0; c < store.nowned; ++c)
+      change[std::size_t(lake_evap.fs->dofmap_host(c, 0))] = (soil_moisture.r[bottom(soil_moisture, c)] - soilm_init[std::size_t(c)]) / dt;
+    if (write) model_.output->write_columns("soil__soilm_change_lakes", change.data(), 1, store.nowned);
+  }
+  if (write && sampled("surface__lake_evap")) model_.output->write_columns("surface__lake_evap", lake_evap.r.data(), 1, store.nowned);
 }
 
 // sum_fluxes_alg: the energy fluxes into the model over a step, added to accumulated_fluxes: the surface sensible heat
