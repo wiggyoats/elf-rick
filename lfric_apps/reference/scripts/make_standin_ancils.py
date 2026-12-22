@@ -21,6 +21,10 @@ emiss_om_biomass, monthly climatologies; the GC5 set has the _high/_low time ser
 With --horizon the orography file also holds the horizon angles and directions of the regional files (radiation topography
 'horizon': horizon_angle and horizon_aspect, 16 directions).
 
+With --regional the files are the regional tasks' (file_def_ancil_ral.xml in place of file_def_ancil_gal.xml, with the horizon fields) and the
+patterns are those of a window of the globe (REGION) stretched over the mesh, so that a small limited area has land, sea and coasts. The
+paths are the same.
+
 With --albedo, --oxidants, --easy-aerosol, --cdnc and --murk it writes the stand-ins of the other 'updating' paths
 (l_albedo_obs: albedo_vis/albedo_nir; the offline oxidants h2o2_limit, ho2, no3, o3, oh; easyaerosol_sw/lw: six band-resolved
 climatologies; easyaerosol_cdnc; murk_prognostic: the murk emission).
@@ -333,6 +337,18 @@ def mountains(lon, lat):
 def season(month, hemisphere):
     """+1 in the hemisphere's summer, -1 in its winter."""
     return hemisphere * math.cos(2.0 * PI * (month - 6.5) / 12.0)
+
+
+# the window of the globe (degrees) whose patterns a regional mesh gets: one round continent in the middle, sea around it, no sea ice
+REGION = {"lon": (-10.0, 54.0), "lat": (-26.0, 38.0)}
+
+
+def regional_position(lons, lats):
+    """The longitudes and latitudes of a limited area stretched linearly over REGION."""
+    def stretch(v, window):
+        lo, hi = min(v), max(v)
+        return [window[0] + (window[1] - window[0]) * (x - lo) / (hi - lo) for x in v]
+    return stretch(lons, REGION["lon"]), stretch(lats, REGION["lat"])
 
 
 class Fields:
@@ -681,7 +697,10 @@ def main():
     mesh = args[1] if len(args) > 1 else os.path.join(case, "mesh_C12.nc")
     coarse = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--coarse=")), None)
     lons, lats = read_face_centres(mesh, coarse or "dynamics")
-    F = Fields(lons, lats)
+    regional = "--regional" in sys.argv
+    F = Fields(*(regional_position(lons, lats) if regional else (lons, lats)))
+    if regional:
+        DEF_FILES[DEF_FILES.index("file_def_ancil_gal.xml")] = "file_def_ancil_ral.xml"
     defs = read_file_defs()
     if "--horizon" in sys.argv:
         # topography 'horizon': the regional orography file's horizon angle and aspect fields (file_def_ancil_ral.xml) in the file
@@ -713,7 +732,7 @@ def main():
     if coarse:   # (the files gungho_setup_io takes from coarse_ancil_directory)
         paths = {k: PATHS[k] for k in ("ozone_ancil", "aerosols_ancil")}
     for fid, rel in paths.items():
-        if rel in written:
+        if rel in written or (regional and fid not in defs):   # (the regional definitions have no soil_rough_ancil)
             continue
         # (the orography file serves both orography_mean_ancil and orography_subgrid_ancil)
         fields = list(defs[fid])

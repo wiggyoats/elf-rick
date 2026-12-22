@@ -156,14 +156,18 @@ struct Settings {
   // orography: 'none' or 'analytic' (the DCMIP 2.0.0 mountain on the sphere)
   std::string orog_init_option = "none", orog_profile;
   int orography_order = 2;  // &orography: the order of the surface altitude's W0 nodes + 1
-  // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump
-  // (start_dump.cpp); only ancil_option 'none' is ported, so the dump's soil, snow and tile fields are not read
+  // (the surface altitude read from a file: its own ancillary, or the start dump's field)
+  bool orography_from_file() const { return (orog_init_option == "ancil" && ancil.on) || orog_init_option == "start_dump"; }
+  // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump (start_dump.cpp). `path` is also
+  // set for orog_init_option 'start_dump' without it: the file is then read for the surface altitude alone (a restart does that too).
   struct StartDump {
     bool on = false;
+    bool w2h_wind = false;  // read_w2h_wind: the wind normal to the cell faces, on the W2H dofs, instead of the zonal and meridional winds
     std::string path, exner_method = "hydrostatic";
     int eos_height = 0;
     bool sort_theta = false;
   } start_dump;
+  bool regrav_interp = false;  // the start dump's temperature is given at geopotential heights (a deep atmosphere only)
   // init_option 'checkpoint_dump': the initial state read from a checkpoint file (of another run) in the start dump's place,
   // <start_dump_directory>/<start_dump_filename>; a new run otherwise (checkpoint_read is a restart)
   struct CheckpointDump {
@@ -174,6 +178,7 @@ struct Settings {
   // paths of the &files namelist (relative to it, without the .nc)
   struct Ancil {
     bool on = false;
+    bool from_start_dump = false;  // ancil_option 'start_dump' (`on` is off): the ozone and the sea surface temperature are fields of the dump
     bool updating = false;  // ancil_option 'updating': the time-varying ancillaries follow the clock (ancil.hpp Updater)
     std::string directory;
     std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory

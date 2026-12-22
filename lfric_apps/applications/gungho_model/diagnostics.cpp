@@ -15,6 +15,7 @@
 #include "applications/gungho_model/atm_physics.hpp"
 #include "applications/gungho_model/checkpoint.hpp"
 #include "applications/gungho_model/diagnostic_requests.hpp"
+#include "applications/gungho_model/energy_correction.hpp"
 #include "applications/gungho_model/ffsl.hpp"
 #include "applications/gungho_model/ffsl_kernels.hpp"
 #include "applications/gungho_model/gungho_model.hpp"
@@ -101,15 +102,16 @@ void initialise_io(Model& model) {
   s.seconds_per_step = model.settings.dt;
   s.first_step = model.config.time.timestep_start;
   s.file_convention = io.file_convention;
+  s.initial_file = !io.checkpoint_read;
   if (io.write_diag) s.diag_files = io.diag_active_files;
   s.diagnostic_frequency = io.diagnostic_frequency;
   s.diag_always_on_sampling = io.diag_always_on_sampling;
   checkpoint_setup_output(model, s);
   checkpoint_setup_input(model, s);
   // gungho_setup_io's dump-reading context information: the start dump (init_option fd_start_dump) unless restarting
-  // from a checkpoint; its fields are those of the XML's read_lfric_fd_dump. (ancil_option and orog_init_option
-  // start_dump are not ported: the settings stop the run.)
-  if (model.settings.start_dump.on && !io.checkpoint_read) {
+  // from a checkpoint, and always for the surface altitude of orog_init_option start_dump; its fields are those of the
+  // XML's read_lfric_fd_dump. (ancil_option start_dump is not ported: the settings stop the run.)
+  if ((model.settings.start_dump.on && !io.checkpoint_read) || model.settings.orog_init_option == "start_dump") {
     std::string path = model.settings.start_dump.path;
     if (path.size() > 3 && path.compare(path.size() - 3, 3, ".nc") == 0) path.resize(path.size() - 3);
     s.read_files.push_back({"read_lfric_fd_dump", path, -999, "", false});
@@ -134,7 +136,7 @@ void initialise_io(Model& model) {
     s.extra_meshes.push_back({model.settings.aerosol_mesh.mesh_name, &model.aerosol_level->meshes, &model.aerosol_level->coordinates});
   if (model.settings.nudging.on)
     s.read_files.push_back({"nudging", model.settings.nudging.directory + "/" + model.settings.nudging.filename, -999, "", false});
-  // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
+  // A planar mesh: with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
   // checkpoint to write and no file to read, there is nothing for it to do.
   if (!((io.write_diag && !io.diag_active_files.empty()) || io.checkpoint_write || !s.read_files.empty() ||
@@ -198,6 +200,7 @@ void write_diagnostics(Model& model, const int timestep) {
   } else if (out) {
     require_inactive(*out, {prefix + "height_w3", prefix + "height_wth"}, "height");
   }
+  if (init && model.physics) write_requested("area_at_msl", get_da_msl_proj(model));
   if (model.settings.moisture_formulation != "dry") {
     static const char* const mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
     for (int i = 0; i < nummr; ++i) write_requested(mr_names[i], model.mr[i]);

@@ -7,11 +7,16 @@
 
 #include "applications/gungho_model/chemistry_fields.hpp"
 #include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/ffsl.hpp"
 #include "applications/gungho_model/gungho_model_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/sample_w3_to_wtheta_kernel.hpp"
 #include "applications/gungho_model/semi_implicit_kernels.hpp"
 #include "applications/gungho_model/si_operators_kernels.hpp"
+#include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "applications/gungho_model/start_dump_kernels.hpp"
 #include "infrastructure/log.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
 #include "components/lfric-xios/output.hpp"
 #include "infrastructure/psy.hpp"
 #include "components/science/builtins.hpp"
@@ -50,13 +55,12 @@ int nearest_level(const Mesh& mesh, const int height) {
 }  // namespace
 
 // hydrostatic_balance of map_fd_to_prognostics_alg_mod: with exner_from_rho, the Exner pressure from the equation of state at
-// the level eos_height names; then hydrostatic balance with the vertical Coriolis term from there (and, with recompute_rho, the
+// the level eos_height names; then, shallow, hydrostatic balance with the vertical Coriolis term from there (and, with recompute_rho, the
 // density from the equation of state), in the columns the mask (W3, null for every column) is on.
 void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, const Field& theta, const Field& u,
                          const std::array<Field, num_moist_factors>& moist_dyn, const int eos_height, const bool recompute_rho,
                          const bool exner_from_rho, const Field* lbc_mask) {
   const Settings& s = model.settings;
-  if (!s.shallow) throw std::runtime_error("gungho_model port: the hydrostatic balance is ported for shallow atmospheres only");
   const Coordinates& c = model.coordinates;
   const Field& phi = get_geopotential(model);
   const bool planar = !model.u.fs().mesh().is_spherical();
@@ -92,10 +96,34 @@ void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, con
     builtins::setval_c(ones, 1.0);
     lbc_mask = &ones;
   }
-  psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, phi, model.height_w3, *lbc_mask, s.cp,
-              eos_level);
-  if (recompute_rho)
-    psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
+  if (s.shallow) {
+    psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, phi, model.height_w3, *lbc_mask, s.cp,
+                eos_level);
+    if (recompute_rho)
+      psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
+    return;
+  }
+
+  // A deep atmosphere: the balance with a constant gravity down to the surface (the kernel does it to the top too), the absolute temperature
+  // of that state, and from the surface up the balance with the model's own geopotential for that temperature; then theta and the density again
+  // (whatever recompute_rho says). With regrav_interp the temperature is first moved from geopotential heights to the model's.
+  const Field geopotential_g_const(phi.fs_ptr(), "geopotential_g_const"), exner_in_wth(theta.fs_ptr(), "exner_in_wth"),
+      temperature(theta.fs_ptr(), "temperature");
+  builtins::a_times_X(geopotential_g_const, s.gravity, model.height_w3);
+  psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, geopotential_g_const, model.height_w3, *lbc_mask,
+              s.cp, eos_level);
+  psy::invoke(sci_k::sample_w3_to_wtheta_kernel<>{}, exner_in_wth, exner, model.height_wth, model.height_w3);
+  builtins::X_times_Y(temperature, exner_in_wth, theta);
+  if (s.regrav_interp) {
+    const Field temp(theta.fs_ptr(), "temp");
+    builtins::setval_X(temp, temperature);
+    psy::invoke(dumpk::regrav_geopot_kernel{}, temperature, temp, model.height_wth, s.planet_radius);
+  }
+  psy::invoke(dumpk::regrav_preserve_t_kernel{}, exner, temperature, c_vert_term, moist_dyn[gas_law], moist_dyn[total_mass], phi,
+              model.height_w3, model.height_wth, *lbc_mask, s.cp);
+  psy::invoke(sci_k::sample_w3_to_wtheta_kernel<>{}, exner_in_wth, exner, model.height_wth, model.height_w3);
+  builtins::X_divideby_Y(theta, temperature, exner_in_wth);
+  psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
 }
 
 Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
@@ -121,10 +149,18 @@ void start_dump_prognostics(Model& model) {
   const auto w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
   log_event("Physics: Creating Finite Difference prognostics...");
   log_event("Physics: Finite diff prognostics created");
-  const Field ew_wind = read_start_dump_field(model, "read_ew_wind_in_w3", "ew_wind", w3);
-  const Field ns_wind = read_start_dump_field(model, "read_ns_wind_in_w3", "ns_wind", w3);
+  const bool w2h_wind = s.start_dump.w2h_wind, dump_exner = s.start_dump.exner_method == "dump";
+  Field ew_wind, ns_wind, h_wind, exner_in;
+  if (w2h_wind) {
+    h_wind = read_start_dump_field(model, "read_h_wind", "h_wind", model.fs(FsKind::W2H));
+  } else {
+    ew_wind = read_start_dump_field(model, "read_ew_wind_in_w3", "ew_wind", w3);
+    ns_wind = read_start_dump_field(model, "read_ns_wind_in_w3", "ns_wind", w3);
+  }
   const Field dry_rho = read_start_dump_field(model, "read_dry_rho_in_w3", "rho", w3);
-  const Field upward_wind = zero_field(model, FsKind::Wtheta, "upward_wind_in_wtheta");
+  if (dump_exner) exner_in = read_start_dump_field(model, "read_exner_in_w3", "exner", w3);
+  // (combine_w2_field takes the vertical wind on W2V, whose two dofs a cell are Wtheta's)
+  const Field upward_wind = zero_field(model, w2h_wind ? FsKind::W2V : FsKind::Wtheta, "upward_wind_in_wtheta");
   (void)read_start_dump_field(model, "read_upward_wind_in_wtheta", "upward_wind", wt);  // read, then set to zero below
   const Field theta_in = read_start_dump_field(model, "read_theta_in_wtheta", "theta", wt);
   const Field mv = read_start_dump_field(model, "read_mv_in_wtheta", "m_v", wt);
@@ -143,13 +179,22 @@ void start_dump_prognostics(Model& model) {
   builtins::setval_c(model.mr[imr_ci], 0.0);
   builtins::setval_c(model.mr[imr_g], 0.0);
   builtins::setval_c(upward_wind, 0.0);
-  set_wind(model, model.u, ew_wind, ns_wind, upward_wind);
+  if (w2h_wind) {
+    // the wind on the cell faces, times their areas (no boundary condition is applied here, as in the Fortran)
+    const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+    psy::invoke(sci_k::combine_w2_field_kernel<r_def>{}, model.u, h_wind, upward_wind, psy::read_only(c.face_selector_ew, *c.w3_2d),
+                psy::read_only(c.face_selector_ns, *c.w3_2d));
+    builtins::inc_X_times_Y(model.u, compute_da_at_w2(model));
+  } else {
+    set_wind(model, model.u, ew_wind, ns_wind, upward_wind);
+  }
   moist_dyn_factors(model);
   if (s.start_dump.sort_theta) psy::invoke(siop::sort_ref_kernel<r_def>{}, model.theta);
-  if (s.start_dump.exner_method != "hydrostatic")
-    throw std::runtime_error("gungho_model port: init_exner_method '" + s.start_dump.exner_method + "' is not ported");
-  hydrostatic_balance(model, model.exner, model.rho, model.theta, model.u, model.moist_dyn, s.start_dump.eos_height, false, true,
-                      nullptr);
+  if (dump_exner)
+    builtins::setval_X(model.exner, exner_in);  // (as read: neither balanced nor consistent with the equation of state)
+  else
+    hydrostatic_balance(model, model.exner, model.rho, model.theta, model.u, model.moist_dyn, s.start_dump.eos_height, false, true,
+                        nullptr);
   log_event("Gungho: Set prognostic fields from FD fields");
 }
 
@@ -163,6 +208,21 @@ void start_dump_physics_fields(const Model& model, atm::Store& store) {
     atm::Fld& f = store[e.field];
     if (f.empty || !f.fs) continue;
     atm::import_field(f, read_start_dump_field(model, std::string("read_") + e.field, e.variable, f.fs), store.ncells);
+  }
+  if (model.settings.ancil.from_start_dump) {
+    // ancil_option 'start_dump': the ozone, and the surface temperature on the sea tiles (update_tstar_alg)
+    atm::Fld& ozone = store["ozone"];
+    if (ozone.empty || !ozone.fs) throw std::runtime_error("start dump: the field ozone is not allocated");
+    atm::import_field(ozone, read_start_dump_field(model, "read_ozone", "ozone", ozone.fs), store.ncells);
+    const atm::Fld& zh = store["zh"];  // (a field of one value a column)
+    const Field tstar = read_start_dump_field(model, "read_tstar", "tstar", zh.fs);
+    const auto t = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), tstar.data());
+    atm::Fld& tile_temperature = store["tile_temperature"];
+    namespace jc = lfric::physics::jules_control_init_mod;
+    for (int c = 0; c < store.nowned; ++c)
+      for (int i = 0; i < jc::n_sea_tile; ++i)
+        tile_temperature.r[static_cast<std::size_t>(tile_temperature.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(tile_temperature.ndata) +
+                           static_cast<std::size_t>(jc::first_sea_tile - 1 + i)] = t(zh.fs->dofmap_host(c, 0));
   }
   if (store.config->get_string("chemistry", "chem_scheme", "none") == "strattrop")
     start_dump_chemistry_fields(model, store, store.config->path());
