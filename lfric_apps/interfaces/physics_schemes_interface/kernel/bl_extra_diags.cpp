@@ -47,7 +47,7 @@ void bl_extra_diags_code(int32_t /*nlayers*/, const BlExtraDiagsArgs& a, const i
 
   // the single-level fields (the Fortran's (row_length, rows) arrays, element (1,1))
   double ls_rain = nan_value, ls_snow = nan_value, conv_rain = nan_value, conv_snow = nan_value, cca_2d = nan_value,
-         p_star = nan_value, rho1 = nan_value, qcf1 = nan_value, aerosol1 = nan_value, plsp = nan_value,
+         p_star = nan_value, rho1 = nan_value, qcf1 = nan_value, qrain1 = nan_value, rain_number = nan_value, snow_number = nan_value, aerosol1 = nan_value, plsp = nan_value,
          t1p5m_loc = nan_value, q1p5m_loc = nan_value, qcl1p5m_loc = nan_value;
   double beta_ls_rain = nan_value, beta_ls_snow = nan_value, beta_c_rain = nan_value, beta_c_snow = nan_value, vis = nan_value,
          vis_ls_precip = nan_value, vis_c_precip = nan_value, vis_no_precip = nan_value, dew_pnt = nan_value,
@@ -55,7 +55,6 @@ void bl_extra_diags_code(int32_t /*nlayers*/, const BlExtraDiagsArgs& a, const i
   double vis_threshold[n_vis_thresh], pvis[n_vis_thresh];
   double ftl_surf, fqw_surf, wstar3_imp = nan_value, std_dev, gust_contribution, z_on_l, f_stab;
   int icode = 0;
-  if (a.microphysics_casim) throw std::runtime_error("bl_extra_diags: microphysics_casim (the rain and snow numbers) not ported");
 
   if (a.wind_gust || a.scale_dep_wind_gust || a.thermal_speed) {
     ftl_surf = a.heat_flux_bl[w3] / a.cp;
@@ -105,7 +104,12 @@ void bl_extra_diags_code(int32_t /*nlayers*/, const BlExtraDiagsArgs& a, const i
       a.vis_with_precip_ssi) {
     rho1 = a.wetrho_in_w3[w3];
     qcf1 = a.mci[wth + 1];
-    // (qrain1 = mr(map_wth + 1) is read only by the CASIM branch of beta_precip, which is refused)
+    qrain1 = a.mr[wth + 1];
+    // (the number prognostics of the visibility calculation: only with CASIM, otherwise they are not used)
+    if (a.microphysics_casim) {
+      rain_number = a.nr_mphys[wth + 1];
+      snow_number = a.ns_mphys[wth + 1];
+    }
     ls_rain = a.ls_rain_2d[d2];
     ls_snow = a.ls_snow_2d[d2];
     conv_rain = a.conv_rain_2d[d2];
@@ -122,7 +126,7 @@ void bl_extra_diags_code(int32_t /*nlayers*/, const BlExtraDiagsArgs& a, const i
   // Visibility at 1.5 m including precipitation
   if (a.visibility_with_precip || a.visibility_with_dust || a.visibility_with_precip_dust) {
     beta_precip(&ls_rain, &ls_snow, &conv_rain, &conv_snow, &qcf1, &rho1, &t1p5m_loc, &p_star, &plsp, &cca_2d, pct, avg, 1, 1, 1,
-                &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow);
+                &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow, &qrain1, &rain_number, &snow_number);
     vis_precip(&vis_no_precip, &plsp, &cca_2d, pct, &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow, 1, 1, 1, &vis,
                &vis_ls_precip, &vis_c_precip, icode);
   }
@@ -167,7 +171,7 @@ void bl_extra_diags_code(int32_t /*nlayers*/, const BlExtraDiagsArgs& a, const i
     } else {
       visbty(&p_star, &t1p5m_loc, &q1p5m_loc, &qcl1p5m_loc, &aerosol1, calc_prob_of_vis, rhcrit1, l_murk, 1, &vis_no_precip);
       beta_precip(&ls_rain, &ls_snow, &conv_rain, &conv_snow, &qcf1, &rho1, &t1p5m_loc, &p_star, &plsp, &cca_2d, pct, avg, 1, 1, 1,
-                  &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow);
+                  &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow, &qrain1, &rain_number, &snow_number);
       vis_precip(&vis_no_precip, &plsp, &cca_2d, pct, &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow, 1, 1, 1, &vis,
                  &vis_ls_precip, &vis_c_precip, icode);
       a.vis_with_precip_ssi[d2] = vis;
@@ -202,7 +206,7 @@ void bl_extra_diags_code(int32_t /*nlayers*/, const BlExtraDiagsArgs& a, const i
     } else {
       visbty(&p_star, &t1p5m_loc, &q1p5m_loc, &qcl1p5m_loc, &aerosol1, calc_prob_of_vis, rhcrit1, l_murk, 1, &vis_no_precip);
       beta_precip(&ls_rain, &ls_snow, &conv_rain, &conv_snow, &qcf1, &rho1, &t1p5m_loc, &p_star, &plsp, &cca_2d, pct, avg, 1, 1, 1,
-                  &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow);
+                  &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow, &qrain1, &rain_number, &snow_number);
       vis_precip(&vis_no_precip, &plsp, &cca_2d, pct, &beta_ls_rain, &beta_ls_snow, &beta_c_rain, &beta_c_snow, 1, 1, 1, &vis,
                  &vis_ls_precip, &vis_c_precip, icode);
       a.vis_with_precip_land[d2] = vis;
@@ -231,7 +235,15 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const NamelistFile& nml = ctx.config;
   planet_constants_mod::init(nml);
   cloud_inputs_mod::init_precip_cloud(nml);
-  mphys_inputs_mod::init_precip(nml);
+  if (nml.get_logical("microphysics", "microphysics_casim", false)) {
+    // (um_physics_init_mod with CASIM: beta_precip reads x1r, x2r, l_casim and l_psd, which CASIM clears)
+    mphys_inputs_mod::init(nml);
+    mphys_inputs_mod::x1r = 2.2000e-1;
+    mphys_inputs_mod::x2r = 2.2000;
+    mphys_inputs_mod::l_psd = false;
+  } else {
+    mphys_inputs_mod::init_precip(nml);
+  }
   const int32_t undf_2d = r.i4s("undf_ads1_zh");
   // a diagnostic that was not requested is the empty field (one value; the others have a value per dof)
   const auto out = [&](const char* n) -> double* { return (r.get(n).count() == 1 && undf_2d > 1) ? nullptr : r.r8(n); };

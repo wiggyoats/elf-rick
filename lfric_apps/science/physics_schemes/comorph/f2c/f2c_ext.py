@@ -859,9 +859,7 @@ UM_MODULES_DIR = None
 
 
 def um_module_header(M, m):
-    import os
-    p = os.path.join(M.ROOT, 'port/src/physics/um/modules', m + '.hpp')
-    return p if os.path.exists(p) else None
+    return M.find_header('um/modules', m + '.hpp')
 
 
 def module_decl(M, g, s):
@@ -1032,7 +1030,8 @@ def modgen2(M, need, moddir, report):
 
 
 def mod_include(M, m):
-    return ('physics/um/modules/%s.hpp' if um_module_header(M, m) else 'physics/comorph/modules/%s.hpp') % m
+    h = um_module_header(M, m)
+    return M.inc_of_path(h) if h else M.inc('physics/comorph/modules/%s.hpp' % m)
 
 
 def subst_params(M, e, modname, depth=0):

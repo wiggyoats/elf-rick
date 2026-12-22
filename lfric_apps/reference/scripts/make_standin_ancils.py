@@ -18,6 +18,9 @@ natural SO2); the time-series files hold 36 monthly records so that a run in 202
 With --gc3-emissions it writes the three files that the GC3 emission set adds (emiss_so2_high, and the 3D emiss_bc_biomass and
 emiss_om_biomass, monthly climatologies; the GC5 set has the _high/_low time series in their place).
 
+With --horizon the orography file also holds the horizon angles and directions of the regional files (radiation topography
+'horizon': horizon_angle and horizon_aspect, 16 directions).
+
 With --albedo, --oxidants, --easy-aerosol, --cdnc and --murk it writes the stand-ins of the other 'updating' paths
 (l_albedo_obs: albedo_vis/albedo_nir; the offline oxidants h2o2_limit, ho2, no3, o3, oh; easyaerosol_sw/lw: six band-resolved
 climatologies; easyaerosol_cdnc; murk_prognostic: the murk emission).
@@ -153,7 +156,8 @@ DAYS_TIME_FILES = {"albedo_vis_ancil", "albedo_nir_ancil"}
 DEF_FILES = ["file_def_ancil_main.xml", "file_def_ancil_gal.xml", "file_def_ancil_hadisst.xml"]
 
 SW_BANDS, LW_BANDS = 6, 9     # the GA9 spectral files
-AXIS_LEN = {"land_tiles": 9, "plant_func_types": 5, "dust_divisions": 6, "full_levels": 71, "time": 12,
+N_HORIZ_ANG = 16   # the suite's n_horiz_ang (with n_horiz_layer 1)
+AXIS_LEN = {"horizon_angles": N_HORIZ_ANG, "horizon_aspects": N_HORIZ_ANG, "land_tiles": 9, "plant_func_types": 5, "dust_divisions": 6, "full_levels": 71, "time": 12,
             "sea_ice_categories": 1, "sw_bands": SW_BANDS, "lw_bands": LW_BANDS}
 NLEV = 71
 REF_DATE_HOURS = "hours since 2000-01-01 00:00:00"
@@ -426,6 +430,20 @@ class Fields:
             return [2.0 * s for s in self.sd_orog]
         if which == "silhouette_area_orog":
             return [s / 4000.0 for s in self.sd_orog]
+        if which in ("horizon_angle", "horizon_aspect"):
+            # topography 'horizon' (--horizon): N_HORIZ_ANG directions, clockwise from north, in the file's order (the direction axis
+            # slowest). The horizon zenith angle is pi/2 less the elevation of the terrain in that direction: none over the sea, a
+            # few degrees over land, more where the standard deviation of the orography is larger and toward one side of each continent
+            out = []
+            for k in range(N_HORIZ_ANG):
+                a = 2.0 * PI * k / N_HORIZ_ANG
+                for lo, sd in zip(self.lon, self.sd_orog):
+                    if which == "horizon_aspect":
+                        out.append(a)
+                    else:
+                        elev = 0.0 if sd == 0.0 else min(0.6, 0.0035 * sd * (1.0 + 0.6 * math.sin(a + 3.0 * lo)))
+                        out.append(PI / 2.0 - elev)
+            return out
         raise KeyError(which)
 
     # --- monthly ------------------------------------------------------------------------------------------------
@@ -660,6 +678,14 @@ def main():
     lons, lats = read_face_centres(mesh)
     F = Fields(lons, lats)
     defs = read_file_defs()
+    if "--horizon" in sys.argv:
+        # topography 'horizon': the regional orography file's horizon angle and aspect fields (file_def_ancil_ral.xml) in the file
+        text = open(os.path.join(FILE_DEF_DIR, "file_def_ancil_ral.xml")).read()
+        fm = re.search(r'<file id="orography_subgrid_ancil"[^>]*>(.*?)</file>', text, re.S)
+        for e in re.finditer(r"<field\s+([^>]*?)/?>", fm.group(1)):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', e.group(1)))
+            if attrs["id"].startswith("horizon_"):
+                defs["orography_subgrid_ancil"].append(attrs)
     root = os.path.join(case, "ancil")
     if "--chem-start" in sys.argv:
         write_chem_start(os.path.join(root, "chem_start", "chem_start.nc"), lons, lats)

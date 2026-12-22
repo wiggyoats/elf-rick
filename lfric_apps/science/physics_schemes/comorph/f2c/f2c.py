@@ -4,7 +4,7 @@
 #
 # Translates the named routines and everything they call (in code that the
 # BOMEX reference run executes), one .cpp/.hpp pair per Fortran file.
-import re, os, sys, subprocess, collections
+import re, os, sys, subprocess, collections, tempfile
 from f2c_parse import *
 
 CAT = os.environ.get('F2C_CAT') or os.path.join(ROOT, 'reference/kcap/annotate_case.sh')  # per case: set COVCASE
@@ -1235,13 +1235,14 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
 
 def write_kernel(outdir, byfile, g):
     R = g.R
-    kdir = os.path.join(outdir, '..', 'kernels')
+    kdir = os.environ.get('F2C_KERNEL_DIR') or os.path.join(tempfile.gettempdir(), 'f2c_kernel_draft')  # (not used by this translator)
+    os.makedirs(kdir, exist_ok=True)
     rec = [l.strip().split('|')[1] for l in open(os.path.join(ROOT, 'reference/atm/scm-bomex/kcap/conv_gr.args'))]
     src = open(os.path.join(outdir, 'conv_gr_kernel_mod.cpp')).read()
-    extra = ''.join('#include "physics/um/modules/%s.hpp"\n' % m for m in ('planet_constants_mod', 'cv_run_mod', 'cv_dependent_switch_mod',
+    extra = ''.join('#include "%s"\n' % inc('physics/um/modules/%s.hpp' % m) for m in ('planet_constants_mod', 'cv_run_mod', 'cv_dependent_switch_mod',
                     'jules_control_init_mod', 'jules_surface_mod', 'mixing_config_mod', 'timestepping_config_mod',
                     'microphysics_config_mod', 'timestep_mod', 'nlsizes_namelist_mod', 'tuning_segments_mod', 'cloud_inputs_mod'))
-    src = src.replace('#include "physics/um/conv_gr_kernel_mod.hpp"', '#include "interfaces/physics_schemes_interface/kernel/conv_gr.hpp"\n#include "support/kcap.hpp"\n' + extra)
+    src = src.replace('#include "%s"' % inc('physics/um/conv_gr_kernel_mod.hpp'), '#include "interfaces/physics_schemes_interface/kernel/conv_gr.hpp"\n#include "support/kcap.hpp"\n' + extra)
     src = src.replace('conv_gr_code(', 'conv_gr_code(', 1)
     calls = []
     for a, rn in zip(R.args, rec):
@@ -1320,7 +1321,7 @@ def main():
     for stem, items in byfile.items():
         with open(os.path.join(gendir, stem + '.cpp'), 'w') as f:
             f.write('// %s (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py\n' % stem)
-            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "support/cm_rt.hpp"\n#include "science/physics_schemes/comorph/types.hpp"\n#include "science/physics_schemes/um/qsat_mod.hpp"\n' % (GEN_STEM_HDR % stem))
+            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "support/cm_rt.hpp"\n#include "science/physics_schemes/comorph/types.hpp"\n#include "science/physics_schemes/um/qsat_mod.hpp"\n' % (inc(GEN_STEM_HDR % stem)))
             mods = collections.OrderedDict()
             for n, g, lines in items:
                 for m, nm in g.used_mods.items():
@@ -1342,7 +1343,7 @@ def main():
                 for hn in g.hand_used:
                     callee_hdrs['physics/comorph/hand/%s.hpp' % hn] = 1
             for cs in callee_hdrs:
-                f.write('#include "%s"\n' % cs)
+                f.write('#include "%s"\n' % inc(cs))
             f.write('\nnamespace lfric::physics::cm {\n\n')
             for n, g, lines in items:
                 f.write('\n'.join(lines) + '\n\n')
@@ -1357,7 +1358,7 @@ def main():
     print('\n'.join(report))
     f2c_ext.write_types(sys.modules[__name__], os.path.join(outroot, 'types.hpp'))
     with open(os.path.join(outroot, 'gen_files.txt'), 'w') as f:
-        f.write(' '.join('src/physics/comorph/gen/%s.cpp' % st for st in byfile))
+        f.write(' '.join(repo_rel(os.path.join(gendir, st + '.cpp')) for st in byfile))
     print('translated', ' '.join(done))
 
 
@@ -1414,7 +1415,7 @@ def modgen(need, moddir, apply=False):
                             d3[o3] = s3
                             changed = True
     for defmod, d in byfile.items():
-        path = os.path.join(moddir, defmod + '.hpp')
+        path = find_header('um/modules', defmod + '.hpp') or os.path.join(moddir, defmod + '.hpp')
         existing = open(path).read() if os.path.exists(path) else ''
         missing = []
         mi = parsed(find_module(defmod))[0][defmod]
