@@ -9,7 +9,7 @@ options, values and uses come from `tools/option_audit.py`; the conclusions were
 | used | 1272 | the port reads it. Values it refuses are in the note |
 | refused | 76 | matters only together with something the port already refuses by name |
 | refused now | 15 | was silently ignored, or silently run as another value; `refuse_ignored_options` in `applications/gungho_model/gungho_model.cpp` stops the run (`smag_l_calc`: `smagorinsky.cpp`) |
-| SILENT, set by a suite task | 6 | ignored, and not refused because a task of the suite sets the value: see below |
+| refused now, set by a suite task | 6 | was ignored, and a task of the suite sets the value: see below |
 | no effect | 68 | does not change the model's results (output, logging, tiles, segments, code that is not run) |
 | derived | 23 | the configuration module works it out from other options |
 | not used by the Fortran | 12 | declared, never read |
@@ -21,11 +21,11 @@ arithmetic it goes into was not compared again.
 "The suite" is the 101 `lfric_atm` tasks. Configurations of the suite's `gungho_model` tasks were not made; for those only the reference
 cases of this repository were looked at.
 
-## Ignored, and set by tasks of the suite
+## Was ignored, and set by tasks of the suite
 
-These are not refused. The port is **wrong** for these tasks if they ever get past what stops them today.
+Refused by name until they are ported. The port would have been wrong for these tasks had they got past what stopped them before.
 
-| option | task | what the Fortran does | what the port does | what stops the task today (by reading and the roadmap; not run) |
+| option | task | what the Fortran does | what the port did | what stopped the task before (by reading and the roadmap; not run) |
 |---|---|---|---|---|
 | `specified_surface:surf_temp_forcing='int_flux'`, `internal_flux_method='uniform'`, `internal_flux_value=5.670367` | camembert_case3_gj1214b-C12 | `surf_temp_forcing_alg` (slow physics, with `l_planet_grey_surface`) sets the surface temperature from the internal flux every step | no call; the surface temperature stays as initialised | the missing spectral file |
 | `initialization:ancil_option='idealised'` | camembert_case3_gj1214b-C12 | reads the gas mass mixing ratios (`gas_mmr_ancil_path`) into the radiation's gases | not read; gases with `*_rad_opt='ancil'` keep their initial value | the missing spectral file |
@@ -35,7 +35,7 @@ No reference case sets any of these values.
 
 ## Refused now
 
-No reference case and none of the 101 suite configurations sets a refused value (the conditions were evaluated over all of them).
+No reference case and none of the 101 suite configurations sets these values (the conditions were evaluated over all of them).
 
 - `cloud:mphys_erosion`: `.true.` with the UM microphysics and not CASIM (the PC2 erosion was left out)
 - `convection:llcs_first_outer`: `.true.` with a `cv_scheme` other than `lambert_lewis` (the chosen scheme ran in the first outer iteration too)
@@ -52,7 +52,8 @@ No reference case and none of the 101 suite configurations sets a refused value 
 - `timestepping:spinup_period`: `.true.` with `spinup_period` > 0 (ran with the namelist's alpha)
 - `transport:broken_w2_projection`: `.true.` without `native_w2_wind_transport` (ran as the Galerkin projection)
 - `transport:calculate_detj`: `averaged` with FFSL (ran as `upwind`; the method of lines refused it before)
-- `initialization:ancil_option`, `initialization:init_option`, `specified_surface:internal_flux_method`: the values no task sets (see the table).
+- `initialization:ancil_option` `fixed`, `updating` and `start_dump` with an analytic start, `initialization:init_option` `fe_start_dump`,
+  `specified_surface:internal_flux_method` `non_uniform`.
 
 ## How to repeat it
 
@@ -469,7 +470,7 @@ An option in that list without a row here that explains it is a new silent ignor
 | emiss_so2_high_ancil_path | character | used |  | gungho_model.cpp, ancil.cpp |
 | emiss_so2_low_ancil_path | character | used |  | gungho_model.cpp, ancil.cpp |
 | emiss_so2_nat_ancil_path | character | used |  | gungho_model.cpp, ancil.cpp |
-| gas_mmr_ancil_path | character | SILENT, set by a suite task | the file of `ancil_option` `idealised` |  |
+| gas_mmr_ancil_path | character | refused now, set by a suite task | the file of `ancil_option` `idealised` |  |
 | h2o2_limit_ancil_path | character | used |  | gungho_model.cpp |
 | ho2_ancil_path | character | used |  | gungho_model.cpp |
 | hydtop_ancil_path | character | used |  | gungho_model.cpp, ancil.cpp |
@@ -721,13 +722,13 @@ An option in that list without a row here that explains it is a new silent ignor
 
 | option | type | port | note | read in |
 |---|---|---|---|---|
-| ancil_option | enumeration | SILENT, set by a suite task | `idealised` (1 task) is ignored; `fixed`, `updating` and `start_dump` with `init_option` `analytic` are refused now; `start_dump` with a start dump was refused before (1 task) | gungho_model.cpp, atm_physics.cpp |
+| ancil_option | enumeration | refused now, set by a suite task | any but `none` with `init_option` `analytic` (`idealised` is set by 1 task); `start_dump` with a start dump was refused before (1 task) | gungho_model.cpp, atm_physics.cpp |
 | coarse_aerosol_ancil | logical | used |  | ancil_fill.cpp, ancil.cpp |
 | coarse_orography_ancil | logical | used |  | ancil_fill.cpp, ancil.cpp |
 | coarse_ozone_ancil | logical | used |  | ancil_fill.cpp, ancil.cpp |
 | init_eos_height | integer | used |  | gungho_model.cpp |
 | init_exner_method | enumeration | used | refuses dump | gungho_model.cpp |
-| init_option | enumeration | SILENT, set by a suite task | `checkpoint_dump` (3 tasks) runs as `analytic`; `fe_start_dump` is refused now (the Fortran stops too) | gungho_model.cpp, atm_physics.cpp +1 |
+| init_option | enumeration | refused now, set by a suite task | `checkpoint_dump` (3 tasks; ran as `analytic`), `fe_start_dump` (the Fortran stops too) | gungho_model.cpp, atm_physics.cpp +1 |
 | init_sort_theta | logical | used |  | gungho_model.cpp |
 | lbc_option | enumeration | used |  | gungho_model.cpp, checkpoint.cpp +1 |
 | ls_option | enumeration | no effect | the linearisation state; the nonlinear model only reads it into a file list |  |
@@ -1644,15 +1645,15 @@ An option in that list without a row here that explains it is a new silent ignor
 | function_period_h | real | refused | only with `sinusoidal` / `diurnal` fluxes, refused |  |
 | function_phase_e | real | refused | only with `sinusoidal` / `diurnal` fluxes, refused |  |
 | function_phase_h | real | refused | only with `sinusoidal` / `diurnal` fluxes, refused |  |
-| internal_flux_method | enumeration | SILENT, set by a suite task | `int_flux` with `internal_flux_method` `uniform` (1 task) is ignored; `non_uniform` is refused now | gungho_model.cpp |
-| internal_flux_value | real | SILENT, set by a suite task | goes with `int_flux` |  |
+| internal_flux_method | enumeration | refused now, set by a suite task | `int_flux` with `l_planet_grey_surface` (1 task; was left out) | gungho_model.cpp |
+| internal_flux_value | real | refused now, set by a suite task | goes with `int_flux` |  |
 | length_of_day | real | refused | only with `sinusoidal` / `diurnal` fluxes, refused |  |
 | profile_size | integer | used |  | gungho_model.cpp |
 | profile_size_sst | integer | used |  | atm_physics.cpp |
 | sea_surf_temps | real | used |  | atm_physics.cpp |
 | specified_flux_e | real | used |  | atm_physics.cpp |
 | specified_flux_h | real | used |  | atm_physics.cpp |
-| surf_temp_forcing | enumeration | SILENT, set by a suite task | `int_flux` with `internal_flux_method` `uniform` (1 task) is ignored; `non_uniform` is refused now | gungho_model.cpp, checkpoint.cpp +1 |
+| surf_temp_forcing | enumeration | refused now, set by a suite task | `int_flux` with `l_planet_grey_surface` (1 task; was left out) | gungho_model.cpp, checkpoint.cpp +1 |
 | time_data | real | used |  | atm_physics.cpp |
 | time_data_sst | real | used |  | atm_physics.cpp |
 | time_of_max_flux | real | refused | only with `sinusoidal` / `diurnal` fluxes, refused |  |
