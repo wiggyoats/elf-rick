@@ -569,6 +569,8 @@ class Rules:
 #   input               depends on an input file, a date, the mesh or the XML
 #   size                a fixed size of the port's kernels
 #   internal            a consistency check of the program
+# An empty expression at the end of a file's list is the kind of the rest of its statements. Those are listed one by one in
+# suite_status_sites.txt: a statement that is not there is an error, so that a new one has to be read by someone.
 SITES = [
     ("gungho_model.cpp", [
         (r"aerosol mesh: |coarse_rad_aerosol|aerosol_mesh_name|recovery_order=|reconstruction=|an orography mesh other|coarse_aerosol_transport|\"a limited area\"|"
@@ -705,12 +707,25 @@ def stop_statements():
                 yield os.path.basename(p), i + 1, text
 
 
+LISTED = os.path.join(HERE, "suite_status_sites.txt")
+
+
+def signature(text):
+    """What a stop statement is known by in suite_status_sites.txt: its message's literal parts, or the statement itself without any."""
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', text.split(";")[0])
+    return re.sub(r"\s+", " ", " ... ".join(p.strip() for p in parts if p.strip()) or text).strip()[:200]
+
+
 def check_sites():
     """Every stop statement must be classified; a rule that SITES names must exist. Returns the counts by kind."""
     table, kinds, unknown = dict(SITES), collections.Counter(), []
+    listed = {l.rstrip("\n") for l in open(LISTED) if l.strip() and not l.startswith("#")}
     for f, n, text in stop_statements():
-        kind = next((k for r, k in table.get(f, []) if re.search(r, text)), None)
-        if kind is None:
+        rule, kind = next(((r, k) for r, k in table.get(f, []) if re.search(r, text)), (None, None))
+        if rule == "" and "%s | %s" % (f, signature(text)) not in listed:
+            unknown.append("%s:%d: read it, then give it a rule in SITES or, if it is of the kind '%s', add this line to %s:\n%s | %s" % (
+                f, n, kind, os.path.basename(LISTED), f, signature(text)))
+        elif kind is None:
             unknown.append("%s:%d: %s" % (f, n, text[:150]))
         elif kind not in ("run", "input", "size", "internal", "diagnostics") and not kind.startswith("option:") and not hasattr(Rules, kind):
             sys.exit("SITES names no rule: " + kind)

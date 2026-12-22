@@ -10,7 +10,8 @@ edges, one record per LBC time.
 
 With --start-dump it also writes CASE_DIR/dump/astart_lfric.nc, a start dump for the regional tasks (every field of the read_lfric_fd_dump
 group of the suite's iodef_ral.xml): the atmosphere is the boundary file's first record, on the whole domain, and the surface is synthetic
-(no snow), with the land, sea and orography patterns of make_standin_ancils.py --regional.
+(no snow), with the land, sea and orography patterns of make_standin_ancils.py --regional. The boundary file's wind is then another one too, in both
+directions well away from zero and varying over the domain and with height, so that a wrong sign or a wrong order of the edges shows.
 
 The records are 150 s apart from the model's start (calendar_start of the case's configuration.nml), five of them, so
 that a run of eight 60 s steps interpolates between records, crosses record boundaries (at 150, 300 and 450 s, none on
@@ -239,7 +240,17 @@ def main():
     def exner(r, t, z, k, x, y, i):
         return exner_column(r, x, y, i)[k]
 
+    def hwind_of_dump(r, t, z, k, x, y, e):
+        # (the wind along y is northwards, 1.5 to 4.5 m/s, and LFRic's normals on a cell's S and N sides point southwards: out of it and into it)
+        a, b = (x - cx) / sx, (y - cy) / sy
+        up = 1.0 + 0.3 * z / height
+        if xnormal[e]:
+            return (u0 * (1.0 + 0.4 * math.sin(1.3 * a - 0.9 * b + 0.4)) + 0.5 * ramp(t)) * up
+        return -(3.0 * (1.0 + 0.5 * math.cos(1.1 * a + 1.7 * b - 0.2)) + 0.5 * ramp(t)) * up
+
     def hwind(r, t, z, k, x, y, e):
+        if "--start-dump" in sys.argv:
+            return hwind_of_dump(r, t, z, k, x, y, e)
         # (the case's start wind is u0 along the mesh's x axis; its y-normal part is about zero)
         base = u0 * (1.0 + 0.15 * shape(x, y)) if xnormal[e] else 0.5 * shape(x, y)
         return base + 0.5 * ramp(t) * (0.5 + 0.5 * math.cos(2.0 * z / height))

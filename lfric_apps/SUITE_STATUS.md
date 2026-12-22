@@ -7,6 +7,10 @@ column means that no rule stops the task, not that the task runs or matches the 
 - 101 tasks. 526 statements of the model code can stop a run (diagnostics 1, input 67, internal 107, option 35, rule 289, run 20, size 7)
 - options stop 2, diagnostics 45, missing data 75; nothing found for 26
 - neither options nor missing data stop 26 (they could run here, with write_diag off where a diagnostic is refused)
+  - **All 26 are flat-domain tasks.** 24 are single columns, which already match the Fortran at full length with the diagnostics off. The other two, `rce-BiP64x64` and
+    `comp_tran_ref_3d_l120-BiP64x64`, match for 2 steps only, where the suite runs 120 and 1440.
+  - **None of the 74 global and regional tasks is among them.** Each needs Met Office data, and two of them an ocean model as well.
+  - They are also the 26 with nothing found, and depend on the output code for planar meshes, which has never been built.
 - 29 tasks ask for convection diagnostics that the port makes only with LFRIC_UNVERIFIED=1 (until they have been compared)
 - not covered: the stop statements of the physics kernels (jules 139, casim 79, socrates 261, ukca 1095, lfric_apps/interfaces 197, lfric_apps/science 725)
 - compared: 210 reference cases with results
@@ -30,7 +34,8 @@ In short:
 What makes it evidence:
 
 - Every statement in the model code (`applications/gungho_model`, the configuration reader and the XIOS layer) that can stop a run is listed by the script itself and has to be classified in its table
-  `SITES`; it fails on one it does not know. So a new refusal cannot be missed, though a rule can still be copied wrongly.
+  `SITES`; it fails on one it does not know. Where the table takes the rest of a file's statements together, they are listed one by one in `tools/suite_status_sites.txt`, and one that is
+  not listed is an error too (until 2026-12-22 it was not: 26 of the 33 files took any new statement in silence). So a new refusal cannot be missed, though a rule can still be copied wrongly.
 - `--check` evaluates the same rules for the 350 reference cases that have Fortran results, which are the port's tests: none may be refused, and none is.
 - The diagnostics come from the table the port itself reads.
 
