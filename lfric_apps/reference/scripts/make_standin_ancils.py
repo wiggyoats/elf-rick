@@ -25,6 +25,9 @@ With --albedo, --oxidants, --easy-aerosol, --cdnc and --murk it writes the stand
 (l_albedo_obs: albedo_vis/albedo_nir; the offline oxidants h2o2_limit, ho2, no3, o3, oh; easyaerosol_sw/lw: six band-resolved
 climatologies; easyaerosol_cdnc; murk_prognostic: the murk emission).
 
+With --coarse=MESH_NAME (e.g. --coarse=multigrid_l2) it writes only the ozone and aerosol files, on the faces of that mesh of the mesh file,
+under CASE_DIR/ancil/coarse (files:coarse_ancil_directory of coarse_ozone_ancil and coarse_aerosol_ancil, the suite's coarse_aero opt).
+
 With --ukca-emissions it also writes the twelve StratTrop emission files that the suite's `chemistry` opt reads
 (emiss_c2h6_ancil ... emiss_no_aircrft_ancil, at the opt's paths, which end in .nc.ugrid; XIOS adds .nc).
 
@@ -250,14 +253,15 @@ class NcFile:
 # ----------------------------------------------------------------------------------------------------------------
 # The mesh and the rose-stem file definitions
 
-def read_face_centres(mesh):
-    out = subprocess.run(["ncdump", "-v", "dynamics_face_x,dynamics_face_y", mesh], check=True, capture_output=True,
+def read_face_centres(mesh, mesh_name="dynamics"):
+    names = (mesh_name + "_face_x", mesh_name + "_face_y")
+    out = subprocess.run(["ncdump", "-v", ",".join(names), mesh], check=True, capture_output=True,
                          text=True).stdout
     res = {}
-    for name in ("dynamics_face_x", "dynamics_face_y"):
+    for name in names:
         m = re.search(name + r" =\s*([^;]*);", out[out.index("data:"):])
         res[name] = [float(x) for x in m.group(1).replace("\n", " ").split(",")]
-    return res["dynamics_face_x"], res["dynamics_face_y"]
+    return res[names[0]], res[names[1]]
 
 
 def read_file_defs():
@@ -675,7 +679,8 @@ def main():
     gc3 = "--gc3-emissions" in sys.argv
     case = args[0]
     mesh = args[1] if len(args) > 1 else os.path.join(case, "mesh_C12.nc")
-    lons, lats = read_face_centres(mesh)
+    coarse = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--coarse=")), None)
+    lons, lats = read_face_centres(mesh, coarse or "dynamics")
     F = Fields(lons, lats)
     defs = read_file_defs()
     if "--horizon" in sys.argv:
@@ -686,7 +691,7 @@ def main():
             attrs = dict(re.findall(r'(\w+)="([^"]*)"', e.group(1)))
             if attrs["id"].startswith("horizon_"):
                 defs["orography_subgrid_ancil"].append(attrs)
-    root = os.path.join(case, "ancil")
+    root = os.path.join(case, "ancil", "coarse") if coarse else os.path.join(case, "ancil")
     if "--chem-start" in sys.argv:
         write_chem_start(os.path.join(root, "chem_start", "chem_start.nc"), lons, lats)
 
@@ -705,6 +710,8 @@ def main():
     for flag, extra in EXTRA_PATHS.items():
         if "--" + flag in sys.argv:
             paths.update(extra)
+    if coarse:   # (the files gungho_setup_io takes from coarse_ancil_directory)
+        paths = {k: PATHS[k] for k in ("ozone_ancil", "aerosols_ancil")}
     for fid, rel in paths.items():
         if rel in written:
             continue
