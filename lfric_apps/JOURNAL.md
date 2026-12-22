@@ -6842,8 +6842,8 @@ was compiled for CUDA. The design is in ATM_SUITE_ROADMAP.md, "The aerosol mesh"
 - **`glomap_mode 'climatology'`** (the no_dust opt of the threaded task) was still refused in `Settings::from_file`, although the roadmap called it supported. It is now
   accepted together with `coarse_rad_aerosol` only.
 - **Decisions.** Only the vapour and snow of the mixing ratio bundle are mapped (the chain reads no other). The dust that `glomap_aerosol_alg` reads through the wrong dofmap is reproduced
-  (N48). Everything unported is refused by name.
-- **Doubts.** (1) N48's reproduction needs the port's local cell order to be the Fortran's on both meshes. (2) The moisture maps take a Wtheta column and a shifted W3 column to be numbered alike.
+  (N51). Everything unported is refused by name.
+- **Doubts.** (1) N51's reproduction needs the port's local cell order to be the Fortran's on both meshes. (2) The moisture maps take a Wtheta column and a shifted W3 column to be numbered alike.
   (3) The checkpoint's `_cf` grids for the aerosol mesh have not been tried in XIOS. (4) `lfric_atm` may refuse a two-mesh multigrid chain (`-mg`).
 - **Seen in passing, not changed.** `glomap_aerosol_alg` clips negative dust to zero at every call; the port's prime-mesh path does not, so it could differ from the Fortran in a run where
   the transport leaves negative dust (the present cases match). `nudging.cpp` always prolongs linearly and does not look at `recovery_order`.

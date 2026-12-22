@@ -276,7 +276,7 @@ void CoarseAerosol::slow_aerosol(atm::Store& fine, const Calls& calls) {
     for (const char* n : dust_fields) clip_owned(fine[n]);
     // The Fortran passes the kernel the prime mesh's dust fields themselves beside fields of the aerosol mesh, and its PSy layer takes the
     // dofmap of the first (theta on the aerosol mesh) for them all: coarse cell c reads the dust of the c-th local cell of the
-    // prime mesh, not of the cells under it (UPSTREAM_ISSUES N48). Reproduced: the first values of the prime mesh's array.
+    // prime mesh, not of the cells under it (UPSTREAM_ISSUES N51). Reproduced: the first values of the prime mesh's array.
     for (const char* n : dust_fields) {
       Fld& c = store[n];
       const Fld& f = fine[n];
