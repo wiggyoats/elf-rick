@@ -232,6 +232,7 @@ def generic(t):
     t = re.sub(r"\bstatic const\b", "const", t)
     t = t.replace("L.z0h_z0m[", "tables::z0h_z0m[")
     t = re.sub(r"(?<![&\w)\]])&(\w[\w.]*)\(", r"\1.at(", t)  # the address of an array's element
+    t = re.sub(r"\b(\w+)\.v\.data\(\)", r"\1.data()", t)
     for fn in ("exp", "log", "log10", "sin", "cos", "acos", "asin", "atan", "tan", "pow", "tanh"):
         t = re.sub(r"\bstd::%s\(" % fn, "lfric::dlibm::%s(" % fn, t)
     return t
