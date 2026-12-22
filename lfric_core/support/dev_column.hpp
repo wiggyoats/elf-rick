@@ -104,15 +104,13 @@ inline void col_reset() {}
 #endif
 }  // namespace detail
 
-// n elements of any type in whole words, interleaved like the rest: element i of this thread is p[i * column_lanes].
+// n elements of any type, a word each: element i of this thread is p[i * element_stride<T>].
 template <class T>
 KOKKOS_INLINE_FUNCTION T* col_array(std::size_t n) {
   static_assert(8 % sizeof(T) == 0, "col_array: an element must divide a word");
 #ifdef __CUDA_ARCH__
   std::uint64_t start;
-  const std::uint64_t* o = detail::col_alloc((n * sizeof(T) + 7) / 8, start);
-  const std::size_t lane = (std::size_t(blockIdx.x) * blockDim.x + threadIdx.x) % column_lanes;
-  return reinterpret_cast<T*>(const_cast<std::uint64_t*>(o - lane)) + lane;
+  return reinterpret_cast<T*>(detail::col_alloc(n, start));
 #else
   (void)n;
   Kokkos::abort("dev_column: device code only");

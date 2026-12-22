@@ -41,13 +41,14 @@ inline void fail() { __trap(); }
 }  // namespace lfric::physics::devarena
 
 #include "support/dev_column.hpp"
+#include "support/farray_column.hpp"
 
 using namespace lfric::physics;
 
 namespace {
 
 constexpr int lanes = 64;
-constexpr std::size_t words = 4096;
+constexpr std::size_t words = 8192;  // (60 arrays of at most 120 elements)
 std::atomic<long> errors{0};
 
 // One live allocation of a lane, of any type: element i can be written from a number and compared with one.
@@ -86,8 +87,44 @@ Live make_lvec(const int n) {
   return l;
 }
 
+// The arrays of farray_column.hpp, of any type; released, like a function's, by the scope opened before them. One element lies in the object.
+template <class A, class Get>
+Live make_array(std::shared_ptr<devarena::ColumnScope> scope, std::shared_ptr<A> a, const int n, Get element) {
+  Live l;
+  l.n = n;
+  using T = std::remove_reference_t<decltype(element(*a, 0))>;
+  l.set = [a, element](int i, std::uint64_t x) { element(*a, i) = as<T>(x); };
+  l.holds = [a, element](int i, std::uint64_t x) { return element(*a, i) == as<T>(x); };
+  l.address = [a, element](int i) { return static_cast<const void*>(&element(*a, i)); };
+  // (the scope is destroyed here, while the lane runs: it sets the lane's counter back)
+  auto hold = std::make_shared<std::shared_ptr<devarena::ColumnScope>>(std::move(scope));
+  l.release = [hold] { hold->reset(); };
+  return l;
+}
+
+template <class T>
+Live make_column_array(const unsigned kind, const int n) {
+  auto scope = std::make_shared<devarena::ColumnScope>();
+  if (kind == 0)
+    return make_array(scope, std::make_shared<colarr::A1<T>>(1, n), n, [](colarr::A1<T>& a, int i) -> T& { return a(1 + i); });
+  if (kind == 1) {  // through a view of a (3, n) array
+    return make_array(scope, std::make_shared<colarr::A2<T>>(1, 3, 0, n - 1), 3 * n,
+                      [](colarr::A2<T>& a, int i) -> T& { return a.view()(1 + i % 3, i / 3); });
+  }
+  return make_array(scope, std::make_shared<colarr::Buf<T>>(n), n, [](colarr::Buf<T>& a, int i) -> T& { return a.data()[i]; });
+}
+
 Live make(const unsigned kind, const int n) {
-  return kind % 2 == 0 ? make_lvec<double>(n) : make_lvec<std::uint64_t>(n);
+  switch (kind % 8) {
+    case 0: return make_lvec<double>(n);
+    case 1: return make_lvec<std::uint64_t>(n);
+    case 2: return make_column_array<int>(kind / 8 % 3, n);
+    case 3: return make_column_array<bool>(kind / 8 % 3, n);
+    case 4: return make_column_array<float>(kind / 8 % 3, n);
+    case 5: return make_column_array<char>(kind / 8 % 3, n);
+    case 6: return make_column_array<int>(0, n);
+    default: return make_column_array<double>(kind / 8 % 3, n);
+  }
 }
 
 void write(Live& l, const std::uint64_t key) {

@@ -1,9 +1,10 @@
 // What the host does around a launch of a generated column kernel: the arguments' way to the device and back, and the timing of the
-// parts (CUDA builds only). Used by the kernels over dev_column.hpp's storage (mphys, jules_exp).
+// parts (CUDA builds only). Used by the kernels over dev_column.hpp's storage (mphys, jules_exp, ...).
 #pragma once
 
 #include <Kokkos_Core.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -137,6 +138,38 @@ class DeviceArrays {
   std::vector<devphys::Mirror> mirrors_;
   std::vector<bool> written_;
 };
+
+// The arena of launch_columns: one for all the kernels that use it (one kernel runs at a time).
+inline void* launch_arena(const std::size_t bytes) {
+  static devarena::DeviceBuffer buffer;
+  return buffer.get(bytes);
+}
+
+// Launches the columns [0, ncells) of the functor f over dev_column.hpp's interleaved arena, `words` 8-byte words a column, and copies the
+// written arguments back; after it they are on the host. f.first is the first column of a launch: at most 8192 at a time, and at most
+// 256 MB of arena. LFRIC_MDEV_PEAK=1 prints the most words
+// any column used, to check `words`; it waits for each launch.
+template <class F>
+void launch_columns(const char* kernel, F& f, DeviceArrays& arrays, DeviceTiming& timing, const int ncells, const std::size_t words) {
+  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
+  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
+  void* arena = launch_arena(devarena::interleaved_bytes(std::min(chunk, ncells), words));
+  const bool want_peak = std::getenv("LFRIC_MDEV_PEAK") != nullptr;
+  std::size_t peak = 0;
+  for (int first = 0; first < ncells; first += chunk) {
+    f.first = first;
+    const int columns = std::min(chunk, ncells - first);
+    devarena::column_launch_interleaved(f, columns, arena, words);
+    if (want_peak) peak = std::max(peak, devarena::interleaved_peak(arena, columns, words));
+  }
+  timing.mark(DeviceTiming::launch, false);
+  timing.mark(DeviceTiming::kernel, true);
+  if (want_peak) std::fprintf(stderr, "%s device: arena peak %zu of %zu words, %d columns\n", kernel, peak, words, ncells);
+  arrays.copy_back();
+  devphys::wait();
+  timing.mark(DeviceTiming::copy_back, false);
+  timing.stop();
+}
 
 // An environment switch: true when `variable` starts with `value`.
 inline bool environment_is(const char* variable, const char value) {

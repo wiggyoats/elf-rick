@@ -207,6 +207,10 @@ bool run_device(kcap::Record& r) {
   if (!odev_host::device_options_ok()) return false;
   const int columns = int(r.get("cell_index").count());
   if (columns < 1) return true;
+  // several calls in one record with the stress diagnostics on: the host code refuses
+  if (columns > r.i4s("seg_len"))
+    for (const char* name : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"})
+      if (r.get(name).count() > 1) return false;
   // LFRIC_OROGRAPHIC_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_OROGRAPHIC_STAGE=0: the managed fields in place
   static DeviceTiming timing("orographic_drag", "LFRIC_OROGRAPHIC_TIMING");
   static const bool staged = !devrun::environment_is("LFRIC_OROGRAPHIC_STAGE", '0');
@@ -256,25 +260,7 @@ bool run_device(kcap::Record& r) {
 
   odev::upload(Kokkos::DefaultExecutionSpace().cuda_stream());
   const std::size_t words = odev::column_words(f.nlayers);
-  const std::size_t fit = (std::size_t(256) << 20) / (words * 8) / devarena::column_lanes * devarena::column_lanes;
-  const int chunk = int(std::max<std::size_t>(devarena::column_lanes, std::min<std::size_t>(8192, fit)));
-  static devarena::DeviceBuffer arena_buffer;
-  void* arena = arena_buffer.get(devarena::interleaved_bytes(std::min(chunk, columns), words));
-  int last = 0;
-  for (int first = 0; first < columns; first += chunk) {
-    f.first = first;
-    last = std::min(chunk, columns - first);
-    devarena::column_launch_interleaved(f, last, arena, words);
-  }
-  timing.mark(DeviceTiming::launch, false);
-  timing.mark(DeviceTiming::kernel, true);
-  if (std::getenv("LFRIC_MDEV_PEAK"))
-    std::fprintf(stderr, "orographic_drag device: arena peak %zu of %zu words, %d columns\n",
-                 devarena::interleaved_peak(arena, last, words), words, columns);
-  arrays.copy_back();
-  devphys::wait();
-  timing.mark(DeviceTiming::copy_back, false);
-  timing.stop();
+  devrun::launch_columns("orographic_drag", f, arrays, timing, columns, words);
   return true;
 }
 #endif  // KOKKOS_ENABLE_CUDA
