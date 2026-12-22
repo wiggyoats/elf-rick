@@ -22,6 +22,8 @@
 #include "interfaces/socrates_interface/modules/gas_calc_all_soc.hpp"
 #include "interfaces/socrates_interface/modules/tuning_segments_mod_soc.hpp"
 #include "socrates/socrates_runes.hpp"
+#include "socrates/rad_device.hpp"
+#include "interfaces/socrates_interface/kernel/lw_device_gen.hpp"
 #include "socrates/socrates_def_diag.hpp"
 
 namespace lfric::physics {
@@ -283,6 +285,18 @@ void lw_code(int nlayers, int n_profile, double* lw_heating_rate_rts_p, double* 
     l_aerosol_mode = true;  // lines 587-587
   } else {
     l_aerosol_mode = false;
+  }
+  // the opt-in device path (LFRIC_RAD_DEVICE, socrates/rad_device.hpp): the same columns through the same steps, together
+  if (rad_dev::enabled(i_cloud_representation, i_inhom)) {
+    std::vector<rad_dev::Segment> segments =
+        rad_dev::make_segments(n_cloud_layer.sec<1>(RG(twod_1, twod_last, 1)), nlayers, [](int) { return true; });
+    rad_dev::run(segments, [&](rad_dev::Segment& segment, rad_dev::RunesDev& state) {
+      int& k = segment.n_cloud_layer;
+      const Fal<int, 1>& profile_list = segment.profile_list;
+      const int seg_start = 1, seg_end = profile_list.ext[0], n_profile_list_seg = seg_end;
+      state.begin(LFRIC_LW_RUNES_ARGS);
+    });
+    return;
   }
   // (!$ max_threads = omp_get_max_threads(): the host threads)
   max_threads = Kokkos::DefaultHostExecutionSpace().concurrency();
