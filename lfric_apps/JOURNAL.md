@@ -6950,3 +6950,117 @@ To verify, in lfric_apps:
 - CPU: `cmake --build --preset release -j8 && ctest --preset release -R 'nudge|stph_fe|lint_device_libm'`.
 - GPU (configure line in TESTING.md), through `gpu_run.py`, the 6-rank ones under `tests/gpu_mps_run.sh`:
   `ctest --test-dir build/cuda -R 'regression_atm_glob_gal10_(nudge|stph_fe)'`; then `cuobjdump -res-usage build/cuda/gungho_model` for the largest kernel stack.
+## 2026-12-21 — conv_gr on the device (WIP, paused, NOT verified)
+
+Work paused at Chris's request. State of branch `device-conv`:
+
+- **Done and compiles:** `tools/gen_conv_device.py` generates `science/physics_schemes/um/conv_device_gen.hpp`
+  (44 convection files plus conv_gr, namespace `cdev`, one CUDA thread per column, arena from `dev_arena.hpp`).
+  `conv_gr.cpp` dispatches to it under `KOKKOS_ENABLE_CUDA` when `devphys::enabled()` and `device_ok()`
+  (host fallback for UKCA tracers, deep convection, smagorinsky, optional-output arrays). The CUDA build compiles clean.
+- **Verified:** host path unchanged (`LFRIC_PHYS_DEVICE=0`, kcap bomex passes).
+- **Not verified:** the device kernel has never completed. `kcap_conv_gr_bomex` hangs (GPU 100%, host spinning).
+  The trace trap never fired, so threads hang early in `conv_gr_code`, before the second function entry. No bit-for-bit
+  result, no CPU suite (558), no GPU gate, no timings, no arena/stack calibration.
+- **Debug leftovers:** the generated header carries `LFRIC_CDEV_TRACE` instrumentation (off unless
+  `LFRIC_CDEV_TRACE_ON`). The `cdev_fail` printf has a cosmetic `\\n` escape bug in the generator.
+- **Next step:** find the hang. Write stage markers to managed memory so the host can read them after a timeout,
+  unit-test the arena alloc/release, and check module constants upload. Then bit-for-bit, calibrate, suite, gate, timings.
+
+### 2026-12-21 (later) - conv_gr device: what the hang is (paused again, NOT fixed)
+
+- **The "hang" is a trap, not a loop.** Stage markers (mapped host memory, one int per column thread, debug-only via
+  `CDEV_STAGES=1 tools/gen_conv_device.py`, which defines `LFRIC_CDEV_STAGES` in the header, adds a 30 s watchdog and an
+  upload read-back in `run_device`) showed all threads at `cor_engy_6a`. A second run (markers on every statement) no longer
+  hung: it printed `conv_gr device code: unsupported path at conv_device_gen.hpp line 1765` for every column, then
+  `cudaErrorLaunchFailure`. The old hang came with the broken `\\n` in `cdev_fail`'s printf (fixed in the generator PRELUDE).
+- **Line 1765 is the `else` of `if (l_mr_physics || l_improve_cv_cons)` in `cor_engy_6a`** (host: "lines 433-445 not
+  ported", never reached on the host). The outer condition (`cor_method` mx_rho or rho) was true on the device and the inner
+  false, so on the device `l_mr_physics` and `l_improve_cv_cons` both read false (host: `l_improve_cv_cons` defaults true).
+  Most likely the `__constant__` replicas do not hold the uploaded values (upload ineffective), or `l_mr_physics` is false on
+  the host in a conv-only run while the host path never reaches the branch for another reason.
+- **Next step:** build with `CDEV_STAGES=1` (generator now has `verify_upload()`, reads every replica back and prints
+  `upload mismatch: <module>::<var>`; that build was started but killed unfinished), run kcap_conv_gr_bomex via gpu_run.py,
+  fix the upload (check `cudaMemcpyToSymbolAsync` ordering in `run_device`), then regenerate WITHOUT `CDEV_STAGES` for
+  the final commit. The committed header is currently the stage-instrumented one (WIP). Then bit for bit, CPU suite, timings.
+
+### 2026-12-22 - conv_gr device: the cause of the trap, generator checks, optional outputs (NOT BUILT, NOT TESTED)
+
+- **The upload was never wrong.** `l_mr_physics` and `l_improve_cv_cons` were not read as false; the entry above
+  misread the message. `correct_small_q_conv`, the call after `cor_engy_6a` in `shallow_conv_6a` and `mid_conv_6a`, takes two
+  `std::string` arguments. Their constructor is a host function. nvcc only warns about calling one from a host-device function,
+  and treats the device code from the call on as unreachable.
+  - Read from the `kcap_tests` binary of the failing run (its `conv_gr` cubin, instruction words decoded by hand: no `nvdisasm` here):
+    the shallow path calls `cor_engy_6a` with no test of `l_cv_conserve_check` (no instruction reads that constant), nothing of
+    `shallow_conv_6a` after the call exists, and the next block in memory is the "line 1765" printf and trap of the copy of
+    `cor_engy_6a` inlined into `mid_conv_6a`. So `cor_engy_6a` returned normally and each column fell into that block.
+  - The same binary has all 165 replicas, and `upload()` passes the right host address and size for the two flags.
+  - The first "hang" (before the markers) is probably the same fault falling into some other block; not shown.
+- **Generator** (`tools/gen_conv_device.py`): a character argument becomes `cdev::Str` (a literal's pointer). It now stops with an
+  error for: a call, `std::` name or statement not known to be right on the device; a module name with no replica; a module
+  variable the device code writes; one that `conv_gr.cpp` sets after the upload. I checked that it rejects the old
+  `std::string` code, a write of `l_wtrac_conv`, and a variable missing from the replicas. `-DLFRIC_CDEV_STRICT` turns nvcc's
+  own two warnings into errors (opt-in: it may also hit harmless host-pass calls such as `devarena::detail::alloc`).
+  Two runs give the same file and `--check` passes; markers, watchdog and read-back are only in the `CDEV_STAGES=1` header.
+- **Runner.** Upload errors throw. `upload` is `static`, so the one-copy-per-unit bug of the boundary layer cannot occur if a second
+  file includes the header. The 24 kB stack limit is only set when `LFRIC_CONV_STACK_BYTES` is given, and before the upload: the
+  driver raises the stack itself, and that binary's entry asks for 12.7 kB (more now that the dropped code is back).
+- **Arena.** Counting the arrays declared along the deepest call chain gives about 2.9 kB per level plus 16 kB for one column
+  (218 kB at 70 levels). The slice is now 32 kB + 4 kB per level (was 64 kB + 12 kB), so more columns fit a batch.
+- **Optional outputs, Smagorinsky.** The 40 optional diagnostics that threw in `conv_gr_code`, and `delta_smag`, are now written from
+  `conv_gr_kernel_mod.f90` for host and device; they run only when asked for. `device_ok()` therefore refuses only the
+  UKCA/dust tracers on the last outer iteration, `iconv_deep > 0` (not ported on the host either), and a derived diagnostic asked for
+  without its inputs (the host throws).
+- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp`, and on the generated header with stand-ins for the CUDA names. Nothing by nvcc.
+- **Doubts.** `kmax_term` in `shallow_conv_6a` is a maximum over the segment on the host and the column's own value on the device;
+  the downdraught loops mask by column, so I expect equal results. No reference case covers the new diagnostics or Smagorinsky.
+- **To verify** (from `lfric_apps`; GPU runs through `gpu_run.py`):
+  - `python3 tools/gen_conv_device.py --check`
+  - CUDA build as in TESTING.md; look for warnings 20011 and 20014 in `conv_gr.cpp`, or add `-DLFRIC_CDEV_STRICT`.
+  - `LFRIC_CONV_ARENA_REPORT=1 ctest --test-dir build/cuda -R kcap_conv_gr --output-on-failure`, then with `LFRIC_PHYS_DEVICE=0`.
+  - If it still stops: `CDEV_STAGES=1 python3 tools/gen_conv_device.py`, rebuild, rerun; regenerate without it before committing.
+  - `flock ~/game-opt/.lfric-ctest.lock ctest --test-dir build/release -j4 --timeout 1500`, the GPU gate, then timings.
+
+### 2026-12-22 (later) - conv_gr device: refusals, segment dependence, unverified options (NOT BUILT, NOT TESTED)
+
+- **Unverified options refused again.** The 40 optional diagnostics (on the last outer iteration) and `smagorinsky` throw by name in
+  `run()`, for host and device alike, unless `LFRIC_UNVERIFIED=1`, which prints one warning. This replaces "they run only when asked
+  for" above. The generator checks that `unverified_outputs` in `conv_gr.cpp` holds every optional array but `cv_top` and `cv_base`.
+- **Segment dependence: one real case, in the Fortran too.** `shallow_base_stress` has `omg2_jump=0.0` (and `omg1_jump=0.0`), a
+  whole-array assignment, inside its loop over columns. When a column has `c == 0` and `du == 0` or `dv == 0` (no surface stress and no
+  shear, e.g. `v = 0` everywhere), every column before it in the segment's list loses its jump. So the result of the host and of the
+  Fortran depends on `conv_gr_segment` whenever only some columns of a segment do this. A device thread sees one column, so each
+  column now notes whether it was in the list and took that branch; `segments_agree()` replays the host's segments
+  after the launch, and if a column had a value to lose, the arrays are put back and the host code runs the call.
+- **Every other quantity taken over the segment** (all bodies of the call tree read; none changes a column's result):
+  - `kmax_term` for `dd_all_call_6a`: above its own `kterm` a column has no downdraught (`bddi_c`, `bdd_on_c` false) and `precip` is zero (at
+    `kterm + 1` because `parcel_6a` zeroes `flxkp1` and the condensate at termination). `chg_phse` and `pevp_bcb` then change
+    nothing with the allowed `pr_melt_frz_opt`. `kmin`, the one state carried down, is reset at the column's `kterm`.
+  - `kmax_term` for `evap_bcb_nodd_all_6a`: a column only joins `index2` from `kterm + 1` down.
+  - Counts used as list lengths or to skip a call with nothing in it: `n_shallow`, `n_mid`, `n_congestus`, `ncposs`, `nconv`, `nterm`, `ndet`,
+    `npossdd`, `nnodd`, `nddon`, `nddon_tmp`, `nsofar`, `nmid`, `n_mdcld`, `n_mdcld_mult`, `nconv_all`.
+  - `calc_w_eqn` clears `w2p(:, k+1)` for all columns when any convects at level k: it is still zero for the others.
+  - `flag_correct` is used for water tracers only, the "any" test in `convec2_6a` for UKCA tracers only (neither on the device).
+  - `error_point`: a refusal. `qsat` over `npnts` also computes unused points. `ntpar_max` is `nlev - 3`.
+  - `anv_lev` in `calc_3d_cca` can keep the previous column's value when `anv_opt = anv_limited_pressure_depth`: segment dependent on the
+    host as well, never set by the port (`anv_opt = 0`), and sent to the host.
+- **Refusals.** The generator follows the call tree from `conv_gr_code` with the arguments of each call and works out which module
+  options let each refusal be reached. It writes them as `conv_dev::host_only_option()`, asked by `device_ok()`: 79 tests, none true for the
+  options the port sets. Five refusals depend on a column's values (negative q at level 1; `w2p <= 0` in an ascent, shallow and mid;
+  mid-level convection at the model top, and its `error_point`). There the column notes it and carries on, and
+  `run_device()` puts the arrays back and lets the host refuse by name. The generator and `--check` fail for a refusal with neither, for
+  one that would send every call to the host, for a missing call in `conv_gr.cpp`, and for a new whole-array assignment inside a column loop. I
+  tried these on altered sources.
+- **Also found.** Without `l_mom` the scheme runs on `nlayers` levels and `init_6a_npnts` sets `du_deep` .. `dv_midlev` one level past
+  their end. The port always sets `l_mom`; the device refuses it false. The host overrun is not fixed.
+- **Runner.** Arrays the kernel writes (found from its source) that the record holds by reference are copied on the device before the
+  launch, for putting back: extra device memory and one copy per array. Only written arrays are copied out.
+- **Deep convection: not ported, because nothing reaches it.** `um_physics_init_mod.f90` sets `iconv_deep = 0` for every configuration
+  (`imdi` with CoMorph), no other code assigns it, `Run_Convection` is never read (only `check_run_convection` is called), and no
+  rose-meta item exists. A Fortran reference case would need a changed Fortran source.
+- **Checked:** `g++ -fsyntax-only` as in the previous entry. The `#ifdef KOKKOS_ENABLE_CUDA` parts of `conv_gr.cpp` and the
+  `__CUDA_ARCH__` lines (status word) have not been seen by any compiler.
+- **To verify:** the list of the previous entry, and:
+  - `LFRIC_CONV_ARENA_REPORT=1` says when the host code was used or device results were dropped. If `kcap_conv_gr_bomex` drops them, the
+    test passes without having tested the device.
+  - A run with `conv_gr_segment=1` against 16 shows whether a case meets the `shallow_base_stress` dependence.
