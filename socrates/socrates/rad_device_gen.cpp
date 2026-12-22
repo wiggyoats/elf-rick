@@ -688,6 +688,7 @@ void RadianceCalcDev::band_setup(const int band) {
       { const int _e215 = spectrum.gas.n_band_absorb(i_band);
       for (j = 1; j <= _e215; ++j) {
         i_gas_band = spectrum.gas.index_absorb(j, i_band);
+        if (gas_on_device(i_gas_band)) continue;
         if ((spectrum.gas.i_scale_fnc(i_band, i_gas_band) == ip_scale_lookup)) {
           if (spectrum.gas.l_self_broadening(i_gas_band)) {
             i_gas_band_sb = spectrum.gas.index_sb(i_gas_band);
@@ -847,7 +848,8 @@ void RadianceCalcDev::band_setup(const int band) {
     }
     nd_abs = n_abs;
     nd_k_term = std::max<int>(spectrum.dim.nd_k_term, spectrum.dim.nd_k_term_cont);
-    k_abs_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, nd_k_term, 1, nd_abs);
+    if (gases_on_device()) k_abs_layer.allocate(1, 1, 1, 1, 1, 1, 1, 1);  // (not used)
+    else k_abs_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, nd_k_term, 1, nd_abs);
     k_cont_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, spectrum.dim.nd_k_term_cont);
     w_abs_esft.allocate(1, nd_k_term, 1, nd_abs);
     index_abs.allocate(1, nd_abs);
@@ -877,7 +879,8 @@ void RadianceCalcDev::band_setup(const int band) {
           w_abs_esft(k, j) = spectrum.gas.w(k, i_band, i_gas_band);
         } }
         l_photol_only(j) = control.l_photol_only(spectrum.gas.type_absorb(i_gas_band));
-        if ((((!l_photol_only(j)) && (i_gas_overlap == ip_overlap_single)) && (spectrum.gas.type_absorb(i_gas_band) != control.i_gas))) {
+        if (gas_on_device(i_gas_band)) {
+        } else if ((((!l_photol_only(j)) && (i_gas_overlap == ip_overlap_single)) && (spectrum.gas.type_absorb(i_gas_band) != control.i_gas))) {
           { const int _e261 = n_abs_esft(j);
           for (k = 1; k <= _e261; ++k) {
             { const int _e262 = atm.n_layer;

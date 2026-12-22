@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,23 @@
 #include "socrates/rad_device_kernels.hpp"
 
 namespace lfric::physics::rad_dev {
+
+// The gases GasLayer has: interpolated in pressure and temperature, term by term, and not combined with a continuum.
+bool RadianceCalcDev::gas_on_device(const int gas) const {
+  using namespace rad_pcf;
+  if (!gas_wanted || !control.l_gas) return false;
+  if (i_gas_overlap != ip_overlap_k_eqv_scl && i_gas_overlap != ip_overlap_k_eqv && i_gas_overlap != ip_overlap_k_eqv_mod) return false;
+  if (control.l_cont_gen && spectrum.contgen.n_band_cont(i_band) > 0) return false;
+  if (control.l_photol_only(spectrum.gas.type_absorb(gas))) return false;
+  return spectrum.gas.i_scale_k(i_band, gas) == ip_scale_term && spectrum.gas.i_scale_fnc(i_band, gas) == ip_scale_lookup;
+}
+
+bool RadianceCalcDev::gases_on_device() const {
+  const int n = spectrum.gas.n_band_absorb(i_band);
+  for (int j = 1; j <= n; ++j)
+    if (!gas_on_device(spectrum.gas.index_absorb(j, i_band))) return false;
+  return n > 0;
+}
 
 namespace {
 
@@ -245,12 +263,16 @@ struct Terms {
   std::vector<int> scatter, first_sub, sub_term, sub_index;
   std::vector<double> sub_inv;
   std::vector<int> minor, minor_first, minor_grey;  // minor: the gas's index in k_abs_layer
+  // [term, the major gas's first] as in Gas, and the gas's index in k_abs_layer
+  std::vector<int> gas_species, gas_k, gas_sb, gas_host, gas_index;
+  int n_gas_host = 0;
   std::vector<double> minor_weight;
   std::vector<double> sum_weight;  // [term + n_term * SumWeight]
   std::vector<int> first;          // [SumFirst]
   bool operator==(const Terms& o) const {
     return i_major == o.i_major && scatter == o.scatter && minor == o.minor && minor_first == o.minor_first && minor_grey == o.minor_grey &&
-           minor_weight == o.minor_weight && sum_weight == o.sum_weight && first == o.first;
+           minor_weight == o.minor_weight && sum_weight == o.sum_weight && first == o.first &&
+           gas_species == o.gas_species && gas_sb == o.gas_sb && gas_host == o.gas_host;
   }
   // (the sub-columns: only cloudy segments have them)
   bool same_subcolumns(const Terms& o) const {
@@ -408,6 +430,20 @@ std::string make_terms(const RadianceCalcDev& r, Terms& t) {
     t.minor_first.push_back(int(t.minor_weight.size()));
   }
   make_weights(r, t);
+  const auto add_gas = [&](const int a) {
+    // (without generalised continua the gases are in k_abs_layer in the order of index_absorb: a is the gas's place in it)
+    const int species = a <= r.spectrum.gas.n_band_absorb(r.i_band) ? r.spectrum.gas.index_absorb(a, r.i_band) : 0;
+    const bool device = species > 0 && r.gas_on_device(species);
+    for (int iex = 1; iex <= r.n_abs_esft(a); ++iex) {
+      t.gas_species.push_back(species - 1);
+      t.gas_k.push_back(iex - 1);
+      t.gas_sb.push_back(device && r.spectrum.gas.l_self_broadening(species) ? r.spectrum.gas.index_sb(species) - 1 : -1);
+      t.gas_host.push_back(device ? -1 : t.n_gas_host++);
+      t.gas_index.push_back(a);
+    }
+  };
+  add_gas(t.i_major);
+  for (const int a : t.minor) add_gas(a);
   return "";
 }
 
@@ -444,6 +480,33 @@ void launch(const char* name, const Kernel& k, const long n) {
   if (n > 0) Kokkos::parallel_for(name, Kokkos::RangePolicy<Exec, Kokkos::IndexType<long>>(Exec(), 0, n), k);
 }
 
+// The k-tables of a spectral file on the device. They are compared with the file's at each use: a new configuration may have
+// other tables at the same address.
+template <class Exec>
+class KTables {
+  Buffer<double, Exec> buf_{true};
+  std::size_t n_ = 0, n_sb_ = 0;
+
+ public:
+  const double *table = nullptr, *table_sb = nullptr;
+  void update(const strspecdata& s) {
+    const std::size_t n = std::size_t(s.gas.k_lookup.size()), n_sb = s.gas.k_lookup_sb.allocated() ? std::size_t(s.gas.k_lookup_sb.size()) : 0;
+    if (table && n == n_ && n_sb == n_sb_ && std::memcmp(buf_.host(0), s.gas.k_lookup.p, n * sizeof(double)) == 0 &&
+        (n_sb == 0 || std::memcmp(buf_.host(n), s.gas.k_lookup_sb.p, n_sb * sizeof(double)) == 0))
+      return;
+    n_ = n;
+    n_sb_ = n_sb;
+    buf_.start(n + n_sb);
+    buf_.take(n + n_sb);
+    std::memcpy(buf_.host(0), s.gas.k_lookup.p, n * sizeof(double));
+    if (n_sb) std::memcpy(buf_.host(n), s.gas.k_lookup_sb.p, n_sb * sizeof(double));
+    buf_.upload();
+    Kokkos::fence();
+    table = buf_.dev(0);
+    table_sb = buf_.dev(n);
+  }
+};
+
 template <class Exec>
 class Engine {
   Buffer<double, Exec> fixed_{true}, in_{true}, work_{false}, out_{true}, sums_{true};
@@ -453,6 +516,29 @@ class Engine {
   int nc_ = 0;
   bool any_clear_out_ = false;
   int n_tile_ = -1;
+  Gas gas_;                                          // the batch's part: where its points lie in the tables
+  bool gas_ready_ = false;
+  const strspecdata* spectrum_ = nullptr;            // of the batch
+  std::map<const strspecdata*, KTables<Exec>> tables_;  // of each spectral file
+
+  static bool gas_on_host() {
+    static const bool on = [] {
+      const char* e = std::getenv("LFRIC_RAD_DEVICE_GAS");
+      return e && std::strcmp(e, "host") == 0;
+    }();
+    return on;
+  }
+
+  // Whether radiance_calc has called inter_pt_lookup: the condition is its own.
+  static bool has_lookup(const RadianceCalcDev& r) {
+    const auto& g = r.spectrum.gas;
+    bool lookup = false;
+    for (int band = r.control.first_band; band <= r.control.last_band; ++band) {
+      if (g.i_scale_fnc(band, 1) == rad_pcf::ip_scale_ses2) return false;
+      for (int k = g.i_scale_fnc.lbound(2); k <= g.i_scale_fnc.ubound(2); ++k) lookup = lookup || g.i_scale_fnc(band, k) == rad_pcf::ip_scale_lookup;
+    }
+    return lookup && g.k_lookup.allocated();
+  }
 
   static bool sums_on_host() {
     static const bool on = [] {
@@ -475,10 +561,15 @@ class Engine {
     n_tile_ = -1;
     any_clear_out_ = false;
     bool any_cloud = false;
+    const strspecdata* spectrum = nullptr;
     for (std::size_t q = 0; q < tasks.size(); ++q) {
       Task& t = tasks[q];
       if (!t.refused.empty()) continue;
       const Common& c = mine[q];
+      if (spectrum && spectrum != &t.rc->spectrum) {
+        t.refused = "spectral files differ between segments";
+        continue;
+      }
       if (!common_.set) {
         common_ = c;
       } else if (!common_.same(c)) {
@@ -490,6 +581,7 @@ class Engine {
         t.refused = "cloud options differ between segments";
         continue;
       }
+      spectrum = &t.rc->spectrum;
       any_cloud = any_cloud || t.cloudy;
       t.n = t.rc->atm.n_profile;
       t.col0 = nc_;
@@ -514,6 +606,16 @@ class Engine {
     const bool mix = any_cloud && common_.mode != cloud_mcica;
     Pair mass, sec_0, orog_corr, c_sub, frac_cloud, frac_cloudy, w_cloud, w_free, overlap;
     const long nc = nc_, n_type = base_.n_type;
+    // the gases
+    const RadianceCalcDev* first_task = nullptr;
+    for (const Task& t : tasks)
+      if (t.refused.empty() && !first_task) first_task = t.rc;
+    spectrum_ = spectrum;
+    gas_ready_ = !gas_on_host() && has_lookup(*first_task);
+    for (const Task& t : tasks) t.rc->gas_wanted = gas_ready_ && t.refused.empty();
+    const long n_species = gas_ready_ ? spectrum->gas.n_absorb : 0;
+    const long n_sb = gas_ready_ && spectrum->gas.k_lookup_sb.allocated() ? spectrum->dim.nd_species_sb : 0;
+    Pair fac00, fac01, fac10, fac11, fgf, mix_ratio;
     carve(fixed_, [&](auto& a) {
       mass = a.get(nc, nl, 1);
       sec_0 = a.get(nc, 1, solar ? 1 : 0);
@@ -524,11 +626,25 @@ class Engine {
       w_cloud = a.get(nc, nl, mix ? 1 : 0);
       w_free = a.get(nc, nl, mix ? 1 : 0);
       overlap = a.get(nc, nl + 1, mix ? n_overlap : 0);
+      const long gas = gas_ready_ ? 1 : 0;
+      fac00 = a.get(nc, nl, gas);
+      fac01 = a.get(nc, nl, gas);
+      fac10 = a.get(nc, nl, gas);
+      fac11 = a.get(nc, nl, gas);
+      fgf = a.get(nc, nl, n_sb);
+      mix_ratio = a.get(nc, nl, n_species);
     });
-    icol_.start(std::size_t(2 * nc));
+    // integers: two for each column, then where each point lies in the tables
+    const std::size_t n_point = gas_ready_ ? std::size_t(nc * nl) : 0;
+    icol_.start(std::size_t(2 * nc) + n_point * std::size_t(3 + 2 * n_sb));
     const std::size_t at_top = icol_.take(std::size_t(nc)), at_cloudy = icol_.take(std::size_t(nc));
     int* const top = icol_.host(at_top);
     int* const cloudy = icol_.host(at_cloudy);
+    const std::size_t at_jp = icol_.take(n_point), at_jt = icol_.take(n_point), at_jtt = icol_.take(n_point);
+    const std::size_t at_jgf = icol_.take(n_point * std::size_t(n_sb)), at_jgfp1 = icol_.take(n_point * std::size_t(n_sb));
+    const auto host_int = [&](const std::size_t at) { return Arr<int>{icol_.host(at), nc, nl}; };
+    const auto dev_int = [&](const std::size_t at) { return Arr<int>{icol_.dev(at), nc, nl}; };
+    const Arr<int> jp = host_int(at_jp), jt = host_int(at_jt), jtt = host_int(at_jtt), jgf = host_int(at_jgf), jgfp1 = host_int(at_jgfp1);
     host_for("rad_device_stage_fixed", int(tasks.size()), [&](const int q) {
       const Task& t = tasks[std::size_t(q)];
       if (!t.refused.empty()) return;
@@ -543,6 +659,29 @@ class Engine {
       }
       for (int i = 1; i <= nl; ++i)
         for (int l = 1; l <= t.n; ++l) mass.h(c0 + l, i - 1) = r.atm.mass(l, i);
+      if (gas_ready_) {
+        for (int i = 1; i <= nl; ++i)
+          for (int l = 1; l <= t.n; ++l) {
+            const int c = c0 + l;
+            fac00.h(c, i - 1) = r.fac00(l, i);
+            fac01.h(c, i - 1) = r.fac01(l, i);
+            fac10.h(c, i - 1) = r.fac10(l, i);
+            fac11.h(c, i - 1) = r.fac11(l, i);
+            jp(c, i - 1) = r.jp(l, i) - 1;
+            jt(c, i - 1) = r.jt(l, i) - 1;
+            jtt(c, i - 1) = r.jtt(l, i) - 1;
+          }
+        for (int s = 1; s <= n_sb; ++s)
+          for (int i = 1; i <= nl; ++i)
+            for (int l = 1; l <= t.n; ++l) {
+              fgf.h(c0 + l, i - 1, s - 1) = r.fgf(l, i, s);
+              jgf(c0 + l, i - 1, s - 1) = r.jgf(l, i, s) - 1;
+              jgfp1(c0 + l, i - 1, s - 1) = r.jgfp1(l, i, s) - 1;
+            }
+        for (int s = 1; s <= n_species; ++s)
+          for (int i = 1; i <= nl; ++i)
+            for (int l = 1; l <= t.n; ++l) mix_ratio.h(c0 + l, i - 1, s - 1) = r.atm.gas_mix_ratio(l, i, s);
+      }
       if (!t.cloudy) return;  // (the kernels do not look at the cloud of these columns)
       for (int k = 1; k <= common_.n_type; ++k) {
         for (int i = r.n_cloud_top; i <= nl; ++i)
@@ -576,6 +715,30 @@ class Engine {
     base_.overlap = overlap.d;
     base_.cloud_top = icol_.dev(at_top);
     base_.cloudy = icol_.dev(at_cloudy);
+    gas_ = Gas();
+    if (!gas_ready_) return;
+    const auto& dim = spectrum->dim;
+    gas_.n_tmp = dim.nd_tmp;
+    gas_.n_pre = dim.nd_pre;
+    gas_.n_frac = dim.nd_gas_frac;
+    gas_.n_k = dim.nd_k_term;
+    gas_.n_table = long(dim.nd_tmp) * dim.nd_pre * dim.nd_k_term;
+    gas_.n_table_sb = gas_.n_table * dim.nd_gas_frac;
+    auto [it, is_new] = tables_.try_emplace(spectrum);
+    it->second.update(*spectrum);
+    gas_.table = it->second.table;
+    gas_.table_sb = it->second.table_sb;
+    gas_.fac00 = fac00.d;
+    gas_.fac01 = fac01.d;
+    gas_.fac10 = fac10.d;
+    gas_.fac11 = fac11.d;
+    gas_.fgf = fgf.d;
+    gas_.mix_ratio = mix_ratio.d;
+    gas_.jp = dev_int(at_jp);
+    gas_.jt = dev_int(at_jt);
+    gas_.jtt = dev_int(at_jtt);
+    gas_.jgf = dev_int(at_jgf);
+    gas_.jgfp1 = dev_int(at_jgfp1);
   }
 
   // The k-terms of the band that the tasks have prepared (pending); sets staged and term_fluxes on those it takes.
@@ -626,12 +789,18 @@ class Engine {
         terms.first_sub.assign(terms.scatter.size() + 1, 0);
         terms.sub_inv.assign(terms.scatter.size(), 1.0);
       }
-      kernels(tasks, terms, tm, clock);
+      kernels(tasks, terms, i_band, tm, clock);
     }
     clock.reset();
     host_for("rad_device_host_solve", int(tasks.size()), [&](const int q) {
       RadianceCalcDev& r = *tasks[std::size_t(q)].rc;
-      if (r.pending && !r.staged) r.solve_host();
+      if (!r.pending || r.staged) return;
+      if (r.gas_wanted) {  // band_setup has left gases out: again, with all of them (it sets everything it computes anew)
+        r.gas_wanted = false;
+        r.band_setup(i_band);
+        r.gas_wanted = true;
+      }
+      r.solve_host();
     });
     tm.finish += clock.seconds();
   }
@@ -643,7 +812,7 @@ class Engine {
     return tab.dev(at);
   }
 
-  void kernels(std::vector<Task>& tasks, const Terms& terms, Timing& tm, Kokkos::Timer& clock) {
+  void kernels(std::vector<Task>& tasks, const Terms& terms, const int i_band, Timing& tm, Kokkos::Timer& clock) {
     using namespace rad_pcf;
     Band b = base_;
     const long nc = nc_, nl = common_.n_layer;
@@ -659,7 +828,7 @@ class Engine {
     b.n_sub = int(n_sub);
 
     itab_.start(terms.scatter.size() + terms.first_sub.size() + 2 * terms.sub_term.size() + terms.minor_first.size() + terms.minor_grey.size() +
-                common_.type_comp.size() + 1);
+                common_.type_comp.size() + 4 * terms.gas_k.size() + 1);
     b.term_scatter = put(itab_, terms.scatter);
     b.term_first_sub = put(itab_, terms.first_sub);
     b.sub_term = put(itab_, terms.sub_term);
@@ -668,7 +837,17 @@ class Engine {
     b.minor_grey = put(itab_, terms.minor_grey);
     b.type_comp = put(itab_, common_.type_comp);
 
-    Pair sub_inv, minor_weight, k_major, k_minor, k_grey_tot, k_ext_scat, asym, forward, asym_no_cloud, forward_no_cloud, ext_cmp, scat_cmp,
+    Gas g = gas_;
+    g.term_species = put(itab_, terms.gas_species);
+    g.term_k = put(itab_, terms.gas_k);
+    g.term_sb = put(itab_, terms.gas_sb);
+    g.term_host = put(itab_, terms.gas_host);
+    if (gas_ready_) {  // the tables of this band (lower bounds are 1)
+      g.table = gas_.table + gas_.n_table * spectrum_->dim.nd_species * (i_band - 1);
+      g.table_sb = gas_.table_sb + gas_.n_table_sb * spectrum_->dim.nd_species_sb * (i_band - 1);
+    }
+
+    Pair sub_inv, minor_weight, k_host, k_grey_tot, k_ext_scat, asym, forward, asym_no_cloud, forward_no_cloud, ext_cmp, scat_cmp,
         asym_cmp, forward_cmp, t_grey_tot, t_ext_scat, t_asym, t_forward, diff_planck, diff_planck_2, inc_down, d_planck_surf, alb_diff, alb_dir;
     const long ir = solar ? 0 : 1, sw = solar ? 1 : 0, cl = cloud && !mix ? 1 : 0;
     carve(in_, [&](auto& a) {
@@ -694,8 +873,7 @@ class Engine {
       t_ext_scat = a.get(nc, nl, n_mix_type);
       t_asym = a.get(nc, nl, n_mix_type);
       t_forward = a.get(nc, nl, n_mix_type);
-      k_major = a.get(nc, nl, n_term);
-      k_minor = a.get(nc, nl, n_mt);
+      k_host = a.get(nc, nl, terms.n_gas_host);
     });
     std::copy(terms.sub_inv.begin(), terms.sub_inv.end(), sub_inv.h.p);
     std::copy(terms.minor_weight.begin(), terms.minor_weight.end(), minor_weight.h.p);
@@ -725,8 +903,7 @@ class Engine {
         zero(forward_no_cloud.h, cl);
         for (const D& x : {ext_cmp.h, scat_cmp.h, asym_cmp.h, forward_cmp.h}) zero(x, n_comp);
         for (const D& x : {t_grey_tot.h, t_ext_scat.h, t_asym.h, t_forward.h}) zero(x, n_mix_type);
-        zero(k_major.h, n_term);
-        zero(k_minor.h, n_mt);
+        zero(k_host.h, terms.n_gas_host);
         return;
       }
       const str_ss_prop& ss = r.ss_prop;
@@ -789,22 +966,18 @@ class Engine {
               forward_cmp.h(c0 + l, i - 1, k - 1) = ss.forward_scatter_cloud_comp(l, i, k);
             }
       }
-      const auto gas = [&](const D& to, const int first, const int n, const int a) {
-        for (int iex = 1; iex <= n; ++iex)
-          for (int i = 1; i <= nl; ++i)
-            for (int l = 1; l <= t.n; ++l) to(c0 + l, i - 1, first + iex - 1) = r.k_abs_layer(l, i, iex, a);
-      };
-      gas(k_major.h, 0, int(n_term), terms.i_major);
-      for (std::size_t j = 0; j < terms.minor.size(); ++j)
-        gas(k_minor.h, terms.minor_first[j], terms.minor_first[j + 1] - terms.minor_first[j], terms.minor[j]);
+      for (std::size_t m = 0; m < terms.gas_k.size(); ++m) {
+        if (terms.gas_host[m] < 0) continue;
+        for (int i = 1; i <= nl; ++i)
+          for (int l = 1; l <= t.n; ++l) k_host.h(c0 + l, i - 1, terms.gas_host[m]) = r.k_abs_layer(l, i, terms.gas_k[m] + 1, terms.gas_index[m]);
+      }
     });
     tm.stage += clock.seconds();
     clock.reset();
 
     b.term_sub_inv = sub_inv.d.p;
     b.minor_weight = minor_weight.d.p;
-    b.k_major = k_major.d;
-    b.k_minor = k_minor.d;
+    g.k_host = k_host.d;
     b.k_grey_tot = k_grey_tot.d;
     b.k_ext_scat = k_ext_scat.d;
     b.asym = asym.d;
@@ -829,6 +1002,7 @@ class Engine {
     const long n_solve = std::max(n_term, n_sub);
     const long n_mix = mix ? n_term : 0;
     carve(work_, [&](auto& a) {
+      g.k = a.get(nc, nl, n_term + n_mt).d;
       b.m_trans = a.get(nc, nl, n_mt).d;
       b.m_source = a.get(nc, nl, ir * n_mt).d;
       b.m_sum = a.get(nc, nl, MinorColumn::n_work * n_minor).d;
@@ -878,8 +1052,12 @@ class Engine {
     b.total_clear = total_clear.d;
     b.direct_clear = direct_clear.d;
 
+    b.k_major = g.k;
+    b.k_minor = g.k;
+    b.k_minor.p += nc * nl * n_term;
     in_.upload();
     itab_.upload();
+    launch<Exec>("rad_gas_layer", GasLayer{b, g}, nc * nl * (n_term + n_mt));
     launch<Exec>("rad_minor_layer", MinorLayer{b}, nc * nl * n_mt);
     launch<Exec>("rad_minor_column", MinorColumn{b}, nc * n_minor);
     launch<Exec>("rad_grey_layer", GreyLayer{b}, nc * nl);

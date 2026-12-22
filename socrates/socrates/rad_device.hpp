@@ -11,6 +11,7 @@
 // LFRIC_RAD_DEVICE_REQUIRE=1  stop when something falls back to the host code (for the tests)
 // LFRIC_RAD_DEVICE_SUMS=host  bring the fluxes of every k-term back and add them up in the host's augment_radiance; by default
 //                             the kernels do the sums, and only the running totals come back
+// LFRIC_RAD_DEVICE_GAS=host   the host interpolates the gases' k-tables; by default the kernels do, where the spectral file has them
 // LFRIC_RAD_DEVICE_COLUMNS=n  columns per batch (default 2048): bounds the memory, on the host and on the device
 // LFRIC_RAD_DEVICE_TIMING=1   print where the time of each call goes
 #pragma once

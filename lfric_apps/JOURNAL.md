@@ -6946,3 +6946,47 @@ NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
   path so that a radiation step is computed in one place.
 - Tests: `lw`, `sw`, `lw_inc` and `sw_inc` on scm-ral4_constrain, scm-ral4_moruses and scm-ral4_urban2t, single columns; there is no capture of a ral4 case with many
   columns, so `regression_atm_lam_ral4_seuk` is the test of the batches.
+
+### Preparation of the bands: what is worth moving
+
+- **Count** for one column of 70 layers and one lw call (9 bands), from the source and the spectral file. The times are my estimates of scalar host code, not
+  measurements; `LFRIC_RAD_DEVICE_TIMING=1` will say:
+
+  | part | work | estimate |
+  |---|---|---|
+  | (already on the device) k-term loop | 168 solutions, 86 minor k-terms, 70 layers | 700 us |
+  | gas tables: `k_esft_layer`, `k_abs_layer`, and copying them to the device | 167 k-terms x 70 layers, 4 look-ups each | 100 us |
+  | McICA generator and `set_*` | 64 sub-columns | 40 to 70 us |
+  | continuum: `rescale_continuum` | 2 `pow` x 70 layers x 7 bands | 25 us |
+  | the rest of `grey_opt_prop` (aerosol, cloud properties, zeroing) | a few tens of operations per layer and band | 15 us |
+  | Planck | 141 polynomials of degree 4 per band | 5 us |
+
+- **Moved: the gas tables** (`GasLayer`, column x layer x k-term). They are the largest part left, and the k-terms' absorption was also the largest array sent to the device in
+  each band. `inter_pt_lookup` (where each point lies in the tables) stays on the host and is sent once per call; the tables are kept on the device per spectral
+  file. A gas with another scaling (4 of 51 gas-bands in lw, 6 of 22 in sw, `ip_scale_power_quad` or `ip_scale_wenyi`; all of them in the `*_inc` files) is computed by the host as before and
+  passed through, gas by gas, so this needs no fall-back. `LFRIC_RAD_DEVICE_GAS=host` sends everything that way.
+- **Not moved.** Planck and the rest of `grey_opt_prop`: little work, many options (`grey_opt_prop` with its `opt_prop_*` is about 3000 lines), and the host needs the Planck fluxes for the tiles and
+  `adjust_ir_radiance` anyway. The continuum's `pow` is next in line, but the grey extinction is summed in the order aerosol, continuum, scattering, so moving it means moving the end of
+  `grey_opt_prop` with it. The McICA generator stays: its random numbers are a serial sequence down each column (the columns are independent, so it could run one thread per column).
+- When a segment is refused after its band was prepared without the gases, the band is prepared again with them before the host solves it. By reading, `band_setup` sets everything it
+  computes anew on this path; no suite case takes it.
+- The generated `band_setup` differs from the host's `radiance_calc` in three marked places: the two gas branches and the allocation of `k_abs_layer`, which is left at one element when
+  the kernels have all the gases.
+
+Doubts of this stage, most serious first: (1) none of the kernels has been compiled for CUDA; (2) `MixSolve` is a rewrite of three host solvers with the layers counted differently and is where I
+would look first if ral4 differs; (3) `sum_fields()` and the gas rule are lists made by reading, checked by the generator only as far as the names of the options go; (4) the estimates above.
+
+To verify, after the first stage (branch device-radiation) has passed:
+
+```
+python3 tools/gen_rad_device.py --check
+cmake --preset release && cmake --build --preset release -j8
+ctest -R 'rad_host'                                              # the host code on these captures: first
+ctest -R 'rad_device'                                            # then _hostsum and _hostgas tell which part differs
+ctest -R 'kcap_(lw|sw)'
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_REQUIRE=1 ctest -R 'regression_atm_(glob_aqua|glob_gal10|lam_ral4_seuk)$'
+# CUDA build, through gpu_run.py; look for nvcc warnings 20011, 20014 in rad_device.cpp
+ctest -R 'rad_device_host$'
+ctest -R 'rad_device$|rad_device_hostsum|rad_device_hostgas'
+LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
+```

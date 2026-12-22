@@ -4,6 +4,7 @@
 // Each kernel is a functor over a flat index with the column running fastest (all arrays are [column + nc * (...)], so
 // neighbouring threads read neighbouring memory):
 //
+//   GasLayer        column x layer x k-term         absorption of the gases: interpolation in the k-tables (or the host's values)
 //   MinorLayer      column x layer x minor k-term   the exponentials of the minor gases
 //   MinorColumn     column x minor gas              their fluxes, and the k- and flux-weighted sums over the k-terms
 //   GreyLayer       column x layer                  k_eqv and k_grey, added to the grey extinction (and adjust_solar_ke)
@@ -92,7 +93,7 @@ struct Band {
   int n_subcol = 0;
   D w_cloud, w_free, overlap;             // mix: (c, i), (c, i), (c, 0..nl, coefficient of cloud_overlap)
   // inputs of the band
-  D k_major, k_minor;                     // (c, i, term)
+  D k_major, k_minor;                     // (c, i, term): from GasLayer
   D k_grey_tot;                           // (c, i): in: grey extinction; GreyLayer adds the minor gases
   D k_ext_scat, asym, forward;            // (c, i) without cloud
   D asym_no_cloud, forward_no_cloud;      // (c, i) before division (mcica_sample)
@@ -121,6 +122,57 @@ struct Band {
 KOKKOS_INLINE_FUNCTION bool scatters(const int method) { return method == rad_pcf::ip_scatter_full || method == rad_pcf::ip_scatter_approx; }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Gases
+
+// What GasLayer reads: the k-tables of the spectral file and where each point lies in them (inter_pt_lookup, on the host).
+struct Gas {
+  int n_tmp = 0, n_pre = 0, n_frac = 0, n_k = 0;  // extents of the tables
+  long n_table = 0, n_table_sb = 0;               // entries of a species: n_tmp * n_pre * (n_frac *) n_k
+  const double* table = nullptr;                  // k_lookup of the band: [jt, jp, k, species]
+  const double* table_sb = nullptr;               // k_lookup_sb of the band: [jt, jp, fraction, k, self-broadened species]
+  const int* term_species = nullptr;              // [term] from 0; major gas first, then the minor ones
+  const int* term_k = nullptr;                    // [term] k-term of the species, from 0
+  const int* term_sb = nullptr;                   // [term] self-broadened species, or -1
+  const int* term_host = nullptr;                 // [term] the term of k_host that has the values, or -1: from the tables
+  D k_host;                                       // (c, i, term of the host)
+  D fac00, fac01, fac10, fac11;                   // (c, i)
+  D fgf;                                          // (c, i, self-broadened species)
+  D mix_ratio;                                    // (c, i, species)
+  Arr<int> jp, jt, jtt;                           // (c, i), from 0
+  Arr<int> jgf, jgfp1;                            // (c, i, self-broadened species), from 0
+  D k;                                            // (c, i, term): the result
+};
+
+// radiance_calc: k_esft_layer and k_abs_layer of a gas with i_scale_k = ip_scale_term, i_scale_fnc = ip_scale_lookup.
+struct GasLayer {
+  Band b;
+  Gas g;
+  KOKKOS_INLINE_FUNCTION double interpolate(const double* k, const int c, const int i) const {
+    const long lower = long(g.n_tmp) * g.jp(c, i), upper = long(g.n_tmp) * (g.jp(c, i) + 1);
+    const int jt = g.jt(c, i), jtt = g.jtt(c, i);
+    return (((g.fac00(c, i) * k[jt + lower]) + (g.fac10(c, i) * k[jtt + upper])) + (g.fac01(c, i) * k[jt + 1 + lower])) +
+           (g.fac11(c, i) * k[jtt + 1 + upper]);
+  }
+  KOKKOS_INLINE_FUNCTION void operator()(const long n) const {
+    const int c = int(n % b.nc), i = int((n / b.nc) % b.nl), t = int(n / (long(b.nc) * b.nl));
+    if (g.term_host[t] >= 0) {
+      g.k(c, i, t) = g.k_host(c, i, g.term_host[t]);
+      return;
+    }
+    const int species = g.term_species[t], sb = g.term_sb[t];
+    const long level = long(g.n_tmp) * g.n_pre;
+    double k_esft;
+    if (sb >= 0) {
+      const double* k = g.table_sb + g.n_table_sb * sb + level * g.n_frac * g.term_k[t];
+      const double f = g.fgf(c, i, sb);
+      k_esft = fmax2(0.0, (f * interpolate(k + level * g.jgf(c, i, sb), c, i)) + ((1.0 - f) * interpolate(k + level * g.jgfp1(c, i, sb), c, i)));
+    } else {
+      k_esft = fmax2(0.0, interpolate(g.table + g.n_table * species + level * g.term_k[t], c, i));
+    }
+    g.k(c, i, t) = fmax2(0.0, k_esft * g.mix_ratio(c, i, species));
+  }
+};
+
 // Minor gases (the first part of solve_band_k_eqv_scl)
 
 struct MinorLayer {
