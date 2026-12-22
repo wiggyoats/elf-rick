@@ -61,6 +61,7 @@ struct Bl2DeviceRegistrar {
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -206,10 +207,10 @@ class MirrorSet {
   void finish() {
     wait();
     if (!cached_) {
-      for (const Item& it : items_) {
+      for (const Item& it : items_)
         if (it.written) it.plain.out();
-        else it.plain.done();
-      }
+      for (const Item& it : items_)
+        if (!it.written) it.plain.done();
       return;
     }
     for (const Item& it : items_) {
@@ -294,10 +295,11 @@ inline void* device_arena(const std::size_t bytes) {
 
 // Runs f (with f.first set to the first column of each launch) for columns 0..ncol-1, one thread per column, each with
 // `slice` bytes of arena. The columns run in chunks so that the arena stays a modest buffer; `slot` is a free scratch slot
-// (used without caching only). LFRIC_BDEV_PEAK=1 prints the highest arena use of any column of the last chunk.
+// (used without caching only). LFRIC_BDEV_PEAK=1 prints the highest arena use of any column. Waits for the kernel.
 template <class F>
 void launch_columns(F f, const int ncol, const std::size_t slice, const bool cached, const int slot, const char* label) {
   if (ncol < 1) return;
+  const auto t_launch = std::chrono::steady_clock::now();
   int chunk;
   void* arena;
   if (cached) {
@@ -309,19 +311,24 @@ void launch_columns(F f, const int ncol, const std::size_t slice, const bool cac
     chunk = int(std::max<std::size_t>(64, std::min<std::size_t>(4096, (std::size_t(192) << 20) / slice)));
     arena = scratch(slot, std::size_t(std::min(chunk, ncol)) * slice);
   }
-  int last = 0;
   for (int first = 0; first < ncol; first += chunk) {
     f.first = first;
-    last = std::min(chunk, ncol - first);
-    devarena::column_launch(f, last, arena, slice);
+    devarena::column_launch(f, std::min(chunk, ncol - first), arena, slice);
   }
+  wait();
   if (std::getenv("LFRIC_BDEV_PEAK")) {
-    wait();
-    std::vector<std::size_t> head(std::size_t(last) * 4);  // the slices' headers {top, last block, peak, pad}
-    cuda_require(cudaMemcpy2D(head.data(), 32, arena, slice, 32, std::size_t(last), cudaMemcpyDefault), "read the arena's headers");
+    // (the first launch's columns: a shorter last launch leaves the headers of the others as they were)
+    const int n = std::min(chunk, ncol);
+    std::vector<std::size_t> head(std::size_t(n) * 4);  // the slices' headers {top, last block, peak, pad}
+    if (cached) {
+      cuda_require(cudaMemcpy2D(head.data(), 32, arena, slice, 32, std::size_t(n), cudaMemcpyDeviceToHost), "read the arena's headers");
+    } else {
+      for (int c = 0; c < n; ++c) std::memcpy(&head[std::size_t(c) * 4], static_cast<const char*>(arena) + std::size_t(c) * slice, 32);
+    }
     std::size_t peak = 0;
-    for (int c = 0; c < last; ++c) peak = std::max(peak, head[std::size_t(c) * 4 + 2]);
-    std::fprintf(stderr, "%s device: arena peak %zu of %zu bytes, %d columns\n", label, peak, slice, ncol);
+    for (int c = 0; c < n; ++c) peak = std::max(peak, head[std::size_t(c) * 4 + 2]);
+    std::fprintf(stderr, "%s device: arena peak %zu of %zu bytes, %d columns, launch+kernel %.3f s\n", label, peak, slice, ncol,
+                 std::chrono::duration<double>(std::chrono::steady_clock::now() - t_launch).count());
   }
 }
 
