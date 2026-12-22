@@ -795,6 +795,9 @@ struct polyv_wtheta_koren_kernel {
                                               scalar(GH_LOGICAL, GH_READ),           // reversible
                                               scalar(GH_LOGICAL, GH_READ));          // logspace
   static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 8 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& advective, const psy::in<>& wind,
                                const psy::in<>& tracer, const psy::in<>& theta_height, const bool& reversible,
                                const bool& logspace) const {
@@ -802,9 +805,15 @@ struct polyv_wtheta_koren_kernel {
     if (nlayers + 3 > koren_max_levels) Kokkos::abort("polyv_wtheta_koren: too many layers");
     const r_def eps_r_tran = 2.220446049250313e-16;
     // One-based as in the Fortran; tracer_1d and dz run from 0 to nlayers + 2.
-    r_def wind_1d[koren_max_levels], tracer_edge_t[koren_max_levels], tracer_edge_b[koren_max_levels];
-    r_def dtracerdz[koren_max_levels], tracer_1d[koren_max_levels], dz[koren_max_levels], zl[koren_max_levels],
-        zm[koren_max_levels];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, wind_1d, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tracer_edge_t, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tracer_edge_b, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, dtracerdz, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tracer_1d, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, dz, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, zl, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, zm, column_levels);
     for (int k = 0; k <= nlayers; ++k) {
       wind_1d[k + 1] = wind(0, k);
       tracer_1d[k + 1] = tracer(0, k);
@@ -890,6 +899,9 @@ struct polyv_w3_koren_kernel {
                                               scalar(GH_LOGICAL, GH_READ));                          // logspace
   static constexpr auto operates_on = CELL_COLUMN;
   int first_face = 0;
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 5 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& reconstruction, const psy::in<>& tracer,
                                const psy::in<>& theta_height, const bool& reversible, const bool& logspace) const {
     const int nlayers = col.nlayers;
@@ -897,10 +909,14 @@ struct polyv_w3_koren_kernel {
     if (nlayers + 2 * ext + 1 > koren_max_levels) Kokkos::abort("polyv_w3_koren: too many layers");
     const r_def eps_r_tran = 2.220446049250313e-16;
     // tracer_1d and dz run from 1 - ext to nlayers + ext: offset by ext.
-    r_def tracer_1d_s[koren_max_levels], dz_s[koren_max_levels];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, tracer_1d_s, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, dz_s, column_levels);
     r_def* const tracer_1d = tracer_1d_s + ext;
     r_def* const dz = dz_s + ext;
-    r_def tracer_edge_t[koren_max_levels], tracer_edge_b[koren_max_levels], zl[koren_max_levels];
+    LFRIC_COLUMN_ARRAY(r_def, tracer_edge_t, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tracer_edge_b, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, zl, column_levels);
     for (int k = 0; k <= nlayers; ++k) zl[k + 1] = theta_height(0, k);
     for (int k = 0; k <= nlayers - 1; ++k) tracer_1d[k + 1] = tracer(0, k);
     for (int k = 1; k <= nlayers; ++k) dz[k] = zl[k + 1] - zl[k];

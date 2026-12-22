@@ -80,6 +80,7 @@
 #include "infrastructure/operator.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
+#include "infrastructure/column_pool.hpp"
 
 namespace lfric::psy {
 
@@ -1724,6 +1725,12 @@ void check_arguments(const int given_depth, std::index_sequence<I...>, const A&.
   }
 }
 
+// True for a kernel with column arrays (column_scratch.hpp), which declares how much memory they take.
+template <class K>
+constexpr bool uses_column_scratch() {
+  return requires { K::column_scratch_bytes(1); };
+}
+
 // The loop bodies are named functors rather than lambdas: nvcc's extended device lambdas need the enclosing function
 // template to have at most one trailing parameter pack, which invoke_cells / invoke_dofs (index pack + argument pack)
 // do not.
@@ -1736,10 +1743,26 @@ struct CellBody<K, P, B, X, std::index_sequence<I...>> {
   B basis;
   X extras;
   int nlayers;
+#ifdef LFRIC_DYNAMIC_COLUMN_SCRATCH
+  // On the device a kernel with column scratch is called with its slice (column_pool.hpp); here, on the host, it gets the
+  // calling thread's buffer.
+  KOKKOS_FUNCTION void operator()(const int cell) const {
+    ColumnScratch scratch;
+    if constexpr (uses_column_scratch<K>()) {
+      KOKKOS_IF_ON_HOST((scratch = host_column_scratch(K::column_scratch_bytes(column_levels_of(nlayers)));))
+    }
+    (*this)(cell, scratch);
+  }
+  KOKKOS_FUNCTION void operator()(const int cell, const ColumnScratch& scratch) const {
+    call_column(k, Column{cell, nlayers, scratch}, pack, basis, extras, std::index_sequence<I...>{},
+                std::make_index_sequence<n_basis_args<K>()>{}, std::make_index_sequence<n_extras<K>()>{});
+  }
+#else
   KOKKOS_FUNCTION void operator()(const int cell) const {
     call_column(k, Column{cell, nlayers}, pack, basis, extras, std::index_sequence<I...>{},
                 std::make_index_sequence<n_basis_args<K>()>{}, std::make_index_sequence<n_extras<K>()>{});
   }
+#endif
 };
 
 template <class K, class P, class Seq>
@@ -1832,7 +1855,17 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
     require_host("A sequential kernel");
     psy::prof::Timer timer(kernel_name<K>());
     for (int cell = first_cell; cell < ncells; ++cell) body(cell);
-  } else if constexpr (loop_coloured<K>())
+  }
+#if defined(LFRIC_DYNAMIC_COLUMN_SCRATCH) && defined(KOKKOS_ENABLE_CUDA)
+  else if constexpr (uses_column_scratch<K>() && !std::is_same_v<KernelSpace<K>, Kokkos::DefaultHostExecutionSpace>) {
+    const std::size_t slice = K::column_scratch_bytes(column_levels_of(nlayers));
+    if constexpr (loop_coloured<K>())
+      for_each_cell_coloured_scratch<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, slice, body);
+    else
+      for_each_cell_scratch<KernelSpace<K>>(kernel_name<K>(), first_cell, ncells, slice, body);
+  }
+#endif
+  else if constexpr (loop_coloured<K>())
     for_each_cell_coloured<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, body);
   else if (first_cell == 0)
     for_each_cell<KernelSpace<K>>(kernel_name<K>(), ncells, body);

@@ -70,10 +70,18 @@ struct operator_tri_solve_kernel {
                                psy::ANY_DISCONTINUOUS_SPACE(1)));  // mass_matrix
   static constexpr auto operates_on = psy::CELL_COLUMN;
 
+  static constexpr std::size_t column_scratch_bytes(const int levels) {
+    return 5 * lfric::column_array_bytes<r_def>(levels);
+  }
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& y, const psy::in<>& x,
                                const psy::in_operator<>& matrix) const {
     const int nlayers = col.nlayers;
-    r_def tri_p[max_tri], tri_0[max_tri], tri_m[max_tri], x_new[max_tri], tri_p_new[max_tri];
+    LFRIC_COLUMN_SCRATCH(col);
+    LFRIC_COLUMN_ARRAY(r_def, tri_p, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tri_0, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tri_m, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, x_new, column_levels);
+    LFRIC_COLUMN_ARRAY(r_def, tri_p_new, column_levels);
     tri_0[0] = 0.0;
     tri_m[0] = 0.0;
     for (int k = 0; k < nlayers; ++k) {
