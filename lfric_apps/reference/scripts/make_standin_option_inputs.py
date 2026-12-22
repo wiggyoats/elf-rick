@@ -14,7 +14,8 @@ file_def_ancil_reynolds.xml).
         ancil/dump_fields/dump_fields.nc: the fields that the regional tasks read from their start dump and the global dump DUMP.nc does not
         have: the wind normal to the cell faces (from the dump's zonal and meridional winds), the Exner pressure (from its density and
         temperature at the level of init_eos_height, and in hydrostatic balance from there over the surface altitude written here), the surface altitude (a tenth of
-        the stand-in ancillary's) and the sea surface temperature (half a degree below the stand-in ancillary's of January)
+        the stand-in ancillary's), the sea surface temperature (half a degree below the stand-in ancillary's of January), and, for ancil_option
+        'start_dump', the ozone (nine tenths of the stand-in ancillary's)
 """
 import array
 import datetime
@@ -213,6 +214,8 @@ def dump_fields(case, lons, lats, mesh, dump):
            [("long_name", "horizontal_wind"), ("units", "m s-1"), ("mesh", "Mesh2d"), ("location", "edge")])
     var(nc, "exner", ("half_levels", "nMesh2d_face"), exner, "1")
     var(nc, "surface_altitude", ("nMesh2d_face",), altitude, "m")
+    nc.dim("full_levels", nl + 1)
+    var(nc, "ozone", ("full_levels", "nMesh2d_face"), [0.9 * sa.ozone_profile(k, 0, la) for k in range(nl + 1) for la in F.lat], "kg kg-1")
     var(nc, "tstar", ("nMesh2d_face",), [t - 0.5 for t in F.sst(0)], "K")
     save(nc, case, "ancil", "dump_fields", "dump_fields.nc")
 

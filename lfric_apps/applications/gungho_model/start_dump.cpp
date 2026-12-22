@@ -16,6 +16,7 @@
 #include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "applications/gungho_model/start_dump_kernels.hpp"
 #include "infrastructure/log.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
 #include "components/lfric-xios/output.hpp"
 #include "infrastructure/psy.hpp"
 #include "components/science/builtins.hpp"
@@ -207,6 +208,21 @@ void start_dump_physics_fields(const Model& model, atm::Store& store) {
     atm::Fld& f = store[e.field];
     if (f.empty || !f.fs) continue;
     atm::import_field(f, read_start_dump_field(model, std::string("read_") + e.field, e.variable, f.fs), store.ncells);
+  }
+  if (model.settings.ancil.from_start_dump) {
+    // ancil_option 'start_dump': the ozone, and the surface temperature on the sea tiles (update_tstar_alg)
+    atm::Fld& ozone = store["ozone"];
+    if (ozone.empty || !ozone.fs) throw std::runtime_error("start dump: the field ozone is not allocated");
+    atm::import_field(ozone, read_start_dump_field(model, "read_ozone", "ozone", ozone.fs), store.ncells);
+    const atm::Fld& zh = store["zh"];  // (a field of one value a column)
+    const Field tstar = read_start_dump_field(model, "read_tstar", "tstar", zh.fs);
+    const auto t = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), tstar.data());
+    atm::Fld& tile_temperature = store["tile_temperature"];
+    namespace jc = lfric::physics::jules_control_init_mod;
+    for (int c = 0; c < store.nowned; ++c)
+      for (int i = 0; i < jc::n_sea_tile; ++i)
+        tile_temperature.r[static_cast<std::size_t>(tile_temperature.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(tile_temperature.ndata) +
+                           static_cast<std::size_t>(jc::first_sea_tile - 1 + i)] = t(zh.fs->dofmap_host(c, 0));
   }
   if (store.config->get_string("chemistry", "chem_scheme", "none") == "strattrop")
     start_dump_chemistry_fields(model, store, store.config->path());

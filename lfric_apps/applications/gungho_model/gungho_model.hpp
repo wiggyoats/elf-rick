@@ -178,6 +178,7 @@ struct Settings {
   // paths of the &files namelist (relative to it, without the .nc)
   struct Ancil {
     bool on = false;
+    bool from_start_dump = false;  // ancil_option 'start_dump' (`on` is off): the ozone and the sea surface temperature are fields of the dump
     bool updating = false;  // ancil_option 'updating': the time-varying ancillaries follow the clock (ancil.hpp Updater)
     std::string directory;
     std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory
