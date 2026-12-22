@@ -4,10 +4,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+
+#include "infrastructure/log.hpp"
 
 namespace gungho_model {
 
@@ -243,22 +246,44 @@ bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, co
   return ported;
 }
 
+bool diagnostic_unverified(const std::string& id, const lfric::NamelistFile& nml) {
+  static const struct { const char *id, *cv_scheme; } table[] = {
+#include "applications/gungho_model/unverified_diagnostics.inc"
+  };
+  for (const auto& u : table)
+    if (id == u.id && (!*u.cv_scheme || nml.get_string("convection", "cv_scheme", "gregory_rowntree") == u.cv_scheme)) return true;
+  return false;
+}
+
 void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, const double dt, const bool um_physics) {
   const lfric::Config::Io& io = config.io;
   if (!io.write_diag || !io.use_xios_io) return;
   const lfric::NamelistFile nml(config_path);
   const double run = (config.time.timestep_end - config.time.timestep_start + 1) * dt;
-  std::set<std::string> missing;
+  std::set<std::string> missing, unverified;
   for (const DiagnosticFile& f : read_diagnostic_files(config_path, io, dt)) {
     const bool active = std::find(io.diag_active_files.begin(), io.diag_active_files.end(), f.id) != io.diag_active_files.end();
     if (!active && f.period > run) continue;
     for (const RequestedDiagnostic& d : f.fields)
       for (const std::string& sent : d.sent) {
         if (sent.rfind("init_", 0) == 0 && !io.write_initial) continue;  // (sent at the initialisation step only)
-        if (!diagnostic_ported(sent, nml, um_physics)) missing.insert(d.id + (sent == d.id ? "" : " (needs " + sent + ")") + " in " + f.id);
+        const std::string name = d.id + (sent == d.id ? "" : " (needs " + sent + ")") + " in " + f.id;
+        if (!diagnostic_ported(sent, nml, um_physics)) missing.insert(name);
+        else if (diagnostic_unverified(sent, nml)) unverified.insert(name);
       }
   }
-  if (missing.empty()) return;
+  if (missing.empty()) {
+    if (unverified.empty()) return;
+    std::string names;
+    for (const std::string& u : unverified) names += "\n  " + u;
+    const char* const allowed = std::getenv("LFRIC_UNVERIFIED");
+    if (!allowed || std::string(allowed) != "1")
+      throw std::runtime_error("the output files ask for " + std::to_string(unverified.size()) +
+                               " diagnostics whose code has not been compared with the Fortran (LFRIC_UNVERIFIED=1 writes them all the same; or take them "
+                               "out of the files or set write_diag=.false.):" + names);
+    lfric::log_event("LFRIC_UNVERIFIED=1: diagnostics not compared with the Fortran:" + names, lfric::LogLevel::Warning);
+    return;
+  }
   std::string message = "the output files ask for " + std::to_string(missing.size()) +
                         " diagnostics that the port does not write (DIAGNOSTIC_AUDIT.md); take them out of the files or set write_diag=.false.:";
   for (const std::string& m : missing) message += "\n  " + m;

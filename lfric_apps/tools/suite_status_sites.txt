@@ -46,6 +46,7 @@ config.cpp | geometry
 config.cpp | topology
 conservation.cpp | gungho_model port: conservation diagnostics are ported for native coordinates only
 diagnostic_requests.cpp | throw std::runtime_error(message);
+diagnostic_requests.cpp | the output files ask for
 energy_correction.cpp | gungho_model port: Energy correction valid for spherical geometry only.
 energy_correction.cpp | gungho_model port: the energy correction is ported for moist models only
 ffsl.cpp | FluxPrecomputations: prime reference flux for step ... not set

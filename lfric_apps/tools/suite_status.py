@@ -791,15 +791,10 @@ def missing_diagnostics(c, iodef, have):
 
 
 def unverified_diagnostics(c, iodef, have):
-    """Those asked for that the Gregory-Rowntree kernel makes only with LFRIC_UNVERIFIED=1 (unverified_outputs in conv_gr.cpp)."""
-    if c.s("section_choice", "convection", "none") != "um" or c.s("convection", "cv_scheme", "gregory_rowntree") != "gregory_rowntree":
-        return []
-    text = open(os.path.join(HERE, "..", "interfaces", "physics_schemes_interface", "kernel", "conv_gr.cpp")).read()
-    behind = set(re.findall(r'"(\w+)_data"', re.search(r"unverified_outputs\[\] = \{(.*?)\};", text, re.S)[1]))
-    behind |= {"conv_cloud_base_icao_height", "conv_cloud_top_icao_height", "lowest_conv_cloud_base_icao_height", "lowest_conv_cloud_top_icao_height"}
-    without = {i: s for i, s in have.items() if not (i.startswith("convection__") and i[12:] in behind)}
+    """Those asked for that the port writes only with LFRIC_UNVERIFIED=1 (unverified_diagnostics.inc)."""
+    behind = da.unverified(c.s("convection", "cv_scheme", "gregory_rowntree"))
     refused = set(missing_diagnostics(c, iodef, have))
-    return [i for i in missing_diagnostics(c, iodef, without) if i not in refused]
+    return [i for i in missing_diagnostics(c, iodef, {i: s for i, s in have.items() if i not in behind}) if i not in refused]
 
 
 # ---------------------------------------------------------------- data
@@ -900,7 +895,7 @@ def main():
              "options stop %d, diagnostics %d, missing data %d; nothing found for %d" % (
                  count(lambda r: r[1]), count(lambda r: r[2]), count(lambda r: r[3]), count(lambda r: not (r[1] or r[2] or r[3]))),
              "neither options nor missing data stop %d (they could run here, with write_diag off where a diagnostic is refused)" % count(lambda r: not r[1] and not r[3])]
-    lines.append("%d tasks ask for convection diagnostics that the port makes only with LFRIC_UNVERIFIED=1 (until they have been compared)" % count(lambda r: r[5]))
+    lines.append("%d tasks ask for diagnostics that the port writes only with LFRIC_UNVERIFIED=1 (until they have been compared)" % count(lambda r: r[5]))
     lines.append("not covered: the stop statements of the physics kernels (%s)" % ", ".join("%s %d" % k for k in kernel_stops().items()))
     if a.cases:
         lines.append("compared: %d reference cases with results" % nref)

@@ -762,7 +762,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DGNU_TIME=${LFRIC_GNU_TIME}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
     set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
-    if(case_name MATCHES "ancil_opt_out")  # (the convection's optional outputs, refused until they have been compared: conv_gr.cpp)
+    if(case_name MATCHES "_(opt|fields|aero|bomex)_out")  # (diagnostics refused until they have been compared: unverified_diagnostics.inc, conv_gr.cpp)
       set_tests_properties(regression_${case_name} PROPERTIES ENVIRONMENT "LFRIC_UNVERIFIED=1")
     endif()
     if(EXISTS "${case_reference}/restart_in.txt")
