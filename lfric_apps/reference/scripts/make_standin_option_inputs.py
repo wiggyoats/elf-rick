@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes stand-in input files for three options whose own files are Met Office data: synthetic values, the layout and names of the
+"""Writes stand-in input files for some options whose own files are Met Office data: synthetic values, the layout and names of the
 suite's file definitions (file_def_ancil_idealised.xml, file_def_ancil_surf.xml with the snow analysis of file_def_ancil_main.xml, and
 file_def_ancil_reynolds.xml).
 
@@ -10,6 +10,11 @@ file_def_ancil_reynolds.xml).
         24 hours before the start)
     make_standin_option_inputs.py reynolds CASE_DIR MESH.nc YYYY-MM-DD DAYS
         ancil/reynolds/{sst,sea_ice}.nc: daily records at midnight from the date
+    make_standin_option_inputs.py dump_fields CASE_DIR MESH.nc DUMP.nc
+        ancil/dump_fields/dump_fields.nc: the fields that the regional tasks read from their start dump and the global dump DUMP.nc does not
+        have: the wind normal to the cell faces (from the dump's zonal and meridional winds), the Exner pressure (from its density and
+        temperature at the level of init_eos_height, and in hydrostatic balance from there over the surface altitude written here), the surface altitude (a tenth of
+        the stand-in ancillary's) and the sea surface temperature (half a degree below the stand-in ancillary's of January)
 """
 import array
 import datetime
@@ -124,6 +129,94 @@ def reynolds(case, lons, lats, first, days):
     save(nc, case, "ancil", "reynolds", "sea_ice.nc")
 
 
+def dump_fields(case, lons, lats, mesh, dump):
+    lbc_spec = importlib.util.spec_from_file_location("make_standin_lbcs", os.path.join(HERE, "make_standin_lbcs.py"))
+    sys.path.insert(0, HERE)
+    lb = importlib.util.module_from_spec(lbc_spec)
+    lbc_spec.loader.exec_module(lb)
+    F = sa.Fields(lons, lats)
+    n = len(lons)
+    nml = os.path.join(case, "configuration.nml")
+    eta = lb.eta_levels(lb.read_nml_list(nml, "extrusion", "method").strip("'"))
+    top = float(lb.read_nml_list(nml, "extrusion", "domain_height"))
+    eta_c = min(1.0, float(lb.read_nml_list(nml, "extrusion", "stretching_height")) / top)
+    nl = len(eta) - 1
+    ew, ns, rho = (lb.ncdump_var(dump, v) for v in ("ew_wind", "ns_wind", "rho"))
+    theta, mv = (lb.ncdump_var(dump, v) for v in ("theta", "m_v"))
+    assert len(rho) == nl * n and len(theta) == (nl + 1) * n
+
+    # --- the wind on the edges: the mean of the two cells' wind vectors along the edge's normal, which in LFRic points into the cell on its W
+    # and N sides and out of it on its S and E sides (W S E N is the order of face_edges): the same way for both cells, across panels too
+    nx, ny = lb.ncdump_var(mesh, "dynamics_node_x"), lb.ncdump_var(mesh, "dynamics_node_y")
+    en = [int(v) - 1 for v in lb.ncdump_var(mesh, "dynamics_edge_nodes")]
+    fe = [int(v) - 1 for v in lb.ncdump_var(mesh, "dynamics_face_edges")]
+    nedge = len(en) // 2
+
+    def xyz(lon_deg, lat_deg):
+        lo, la = math.radians(lon_deg), math.radians(lat_deg)
+        return (math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la))
+
+    def dot(a, b):
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+    def cross(a, b):
+        return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+    nodes = [xyz(a, b) for a, b in zip(nx, ny)]
+    normal, cells = [None] * nedge, [[] for _ in range(nedge)]
+    for f in range(n):
+        centre = xyz(lons[f], lats[f])
+        for side in range(4):   # W S E N
+            e = fe[4 * f + side]
+            v = cross(nodes[en[2 * e]], nodes[en[2 * e + 1]])   # (normal to the edge's great circle: a tangent to the sphere on the edge)
+            size = math.sqrt(dot(v, v))
+            outward = -dot(v, centre)                           # (positive when v points out of the cell)
+            s = (1.0 if outward > 0.0 else -1.0) * (1.0 if side in (1, 2) else -1.0) / size
+            v = (s * v[0], s * v[1], s * v[2])
+            if normal[e] is not None and dot(v, normal[e]) < 0.0:
+                sys.exit("edge %d: its two cells give opposite normals" % (e + 1))
+            normal[e] = v
+            cells[e].append(f)
+    east = [(-math.sin(lo), math.cos(lo), 0.0) for lo in F.lon]
+    north = [(-math.sin(la) * math.cos(lo), -math.sin(la) * math.sin(lo), math.cos(la)) for lo, la in zip(F.lon, F.lat)]
+    along = [[(f, dot(east[f], normal[e]) / len(cells[e]), dot(north[f], normal[e]) / len(cells[e])) for f in cells[e]] for e in range(nedge)]
+    h_wind = array.array("d")
+    for k in range(nl):
+        for e in range(nedge):
+            h_wind.append(sum(ew[k * n + f] * a + ns[k * n + f] * b for f, a, b in along[e]))
+
+    # --- the Exner pressure
+    altitude = [0.1 * h for h in F.orog]
+    kappa, cp, g = lb.KAPPA, lb.CP, lb.G
+
+    def height(e, h):   # eta2z_smooth
+        return e * top + ((1.0 - e / eta_c) ** 2 * h if e < eta_c else 0.0)
+
+    # (the level nearest init_eos_height, a percentage of the levels' eta, as get_nearest_level has it)
+    eos = 0.01 * float(lb.read_nml_list(nml, "initialization", "init_eos_height"))
+    start = min(nl - 1, min(range(len(eta)), key=lambda k: abs(eta[k] - eos)))
+    exner = array.array("d", bytes(8 * nl * n))
+    for f in range(n):
+        tv = [theta[k * n + f] * (1.0 + mv[k * n + f] * lb.RECIP_EPSILON) for k in range(nl + 1)]
+        load = [1.0 + mv[k * n + f] for k in range(nl + 1)]
+        z = [height(e, altitude[f]) for e in eta]
+        exner[start * n + f] = (lb.RD / lb.P_ZERO * rho[start * n + f] * 0.5 * (tv[start] + tv[start + 1])) ** (kappa / (1.0 - kappa))
+        for k in range(start + 1, nl):
+            exner[k * n + f] = exner[(k - 1) * n + f] - g * load[k] / (cp * tv[k]) * 0.5 * (z[k + 1] - z[k - 1])
+        for k in range(start - 1, -1, -1):
+            exner[k * n + f] = exner[(k + 1) * n + f] + g * load[k + 1] / (cp * tv[k + 1]) * 0.5 * (z[k + 2] - z[k])
+
+    nc = sa.base_file(lons, lats)
+    nc.dim("half_levels", nl)
+    nc.dim("nMesh2d_edge", nedge)
+    nc.var("h_wind", ("half_levels", "nMesh2d_edge"), "d", h_wind,
+           [("long_name", "horizontal_wind"), ("units", "m s-1"), ("mesh", "Mesh2d"), ("location", "edge")])
+    var(nc, "exner", ("half_levels", "nMesh2d_face"), exner, "1")
+    var(nc, "surface_altitude", ("nMesh2d_face",), altitude, "m")
+    var(nc, "tstar", ("nMesh2d_face",), [t - 0.5 for t in F.sst(0)], "K")
+    save(nc, case, "ancil", "dump_fields", "dump_fields.nc")
+
+
 def main():
     if len(sys.argv) < 5:
         sys.exit(__doc__)
@@ -135,6 +228,8 @@ def main():
         surf(case, lons, lats, datetime.datetime.strptime(sys.argv[4], "%Y-%m-%d %H:%M"))
     elif what == "reynolds":
         reynolds(case, lons, lats, datetime.datetime.strptime(sys.argv[4], "%Y-%m-%d"), int(sys.argv[5]))
+    elif what == "dump_fields":
+        dump_fields(case, lons, lats, mesh, sys.argv[4])
     else:
         sys.exit(__doc__)
 
