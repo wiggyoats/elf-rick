@@ -6828,3 +6828,44 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
+
+## 2026-12-22 - The rest of the translator scripts follow the six-repository layout (branch f2c-paths-2)
+
+Closes the "Not done" of the 2026-12-21 entry on the translators. Python and shell scripts and docs only: no C++ changed, nothing built, no
+test or model run. The translators themselves were run, into a scratch directory.
+
+- **Where the scripts live.** `f2c_soc.py`, `gen_config.py` and `gen_gascalc.py` existed in five identical copies. Their output is SOCRATES and
+  `interfaces/socrates_interface` code, and the Fortran and coverage they read are under `lfric_apps/reference`, so the one copy kept is in
+  `lfric_apps/science/physics_schemes/f2c`; those in `comorph/f2c`, `hoc/f2c`, `ukca/f2c` and `casim/f2c` are removed. `fdbg.py` reads the
+  Fortran with the `f2c_parse.py` beside it, so it stays with each translator in use (UM, CoMorph, HoC, UKCA), now the same file in all four:
+  the UM and CoMorph copies were an older version without the `use f2c_dbg_mod` line that `build_lfric_atm_dbg.sh` needs. CASIM's copy is
+  removed (its parser is the UM one: use `F2C_DIR=.../science/physics_schemes/f2c`). `gen_wrap.py` (HoC only) names no paths and is unchanged.
+  `comorph/f2c/conv_gr_files.txt` was an old list that nothing reads (`comorph/gen_files.txt` is the current one): removed.
+- **Paths.** Headers through `inc()` / `find_header()`; the lw/sw kernels go to `F2C_KERNEL_DIR` (default `<outdir>/kernel`); `F2C_OUT` for the two `gen_*`.
+  `SOC_ANNOTATE` defaults to `reference/kcap/annotate_case.sh`; `COVCASES` must be set, and a case without a coverage tree now stops
+  the run (it was skipped silently, which left every file without coverage).
+- **Bugs found.** (1) The kcap runner template had one argument too many, so any run that reached
+  `lw_code` or `sw_code` stopped with a TypeError. (2) `RESHAPE(..., ORDER=...)` lost its ORDER: a regeneration would have written `gk4` of
+  `scale_wenyi` in the wrong order without a word. The committed table is right; the translator now gives the same values. (3) Since the
+  2026-12-21 change `f2c.modgen` looked for committed UM mirrors first, so `f2c_soc.py` could have appended to them; it now passes `search=False`.
+- **Compared with the committed code.** Existing coverage trees were used (`COVCASES=glob-gal10-dump,lam-ral4-seuk,glob-gal10-clim-cosp`, roots
+  `lw_code sw_code lw_inc_code sw_inc_code lw_mts_code sw_mts_code socrates_init`; the original roots are not recorded and the `rad_gas`
+  coverage is gone, so this is a guess). `f2c_soc.py` writes 184 files. Before the restructure (old tree, with only bug 1 fixed) and now: same
+  files, same bodies apart from `scale_wenyi` (bug 2). Against the committed files: 98 identical, 80 differ, 6 have no committed file of that name
+  (`lw_inc_kernel_mod`, `sw_inc_kernel_mod`, `socrates_bones`: committed as `kernel/lw_inc`, `kernel/sw_inc`, `bones`; the includes of these three
+  headers are the only ones that do not resolve). Of the 80, 60 have stubs for lines these three cases do not run; the other 20 are mostly module
+  mirrors and headers with additions from other runs or by hand. I did not go through the 80 one by one.
+  `gen_config.py` (both mirrors) and `gen_gascalc.py` regenerate byte for byte, the latter after `any_time_varying()`, written by hand in the header, was added to it.
+- **Cloned separately.** The same runs from scratch copies laid out as `elf-rick-{core,apps,jules,socrates,ukca,casim}` gave the same files (before the fix of bug 2).
+- **Other scripts that still had the old layout:** `tools/gen_atm_sites.py` and `comorph/hand/annotate_union.py` (wrong root), `ukca/hand/reapply.py` (8 of its files are
+  now in lfric_apps; a run on the committed code changes nothing), `reference/scripts/setup_cloud.sh` (`cd port`), `make_scm_survey_cases.sh` (RADAER links).
+  The two shell scripts were edited, not run.
+- **Docs.** The roadmap's GPU section as of 2026-12-21 (four device physics kernels, the timings, what is left). It said that no kernel keeps `host_libm`; three do
+  (`nudging_kernels.hpp`, two in `skeb_kernels.hpp`). Old `port/` paths replaced in `ATM_PLAN.md`, `HPC_BENCHMARK_PROMPT.md`, `PSY_REMAINING.md` and `reference/kcap/*.md`.
+- **Left.** `casim/f2c/f2c.py` and its `f2c_parse.py` still generate nothing that is committed. `TESTING.md` and `README.md` still say that loops calling
+  `exp`, `sin` and the like run on the host in the GPU build, which has not been so for most of them since 2026-12-18.
+
+To verify (NOT BUILT, NOT TESTED; no compiled file changed): `cmake --preset release && cmake --build --preset release -j8` in lfric_apps; and the
+translator, from `science/physics_schemes/f2c`:
+`COVCASES=glob-gal10-dump,lam-ral4-seuk,glob-gal10-clim-cosp python3 f2c_soc.py <scratch dir> lw_code sw_code lw_inc_code sw_inc_code lw_mts_code sw_mts_code socrates_init`,
+`F2C_OUT=<scratch dir> python3 gen_config.py radiation_config_mod:radiation_config_mod_all radiative_gases_config_mod`, `F2C_OUT=<scratch dir> python3 gen_gascalc.py`.
