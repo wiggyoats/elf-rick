@@ -6886,3 +6886,43 @@ To verify (from `lfric_apps`, CUDA environment and configure line as in TESTING.
   "host fallback" line should appear for gal10 except where a diagnostic is due
 - the same two with `LFRIC_MPHYS_TIMING=1`, with and without `LFRIC_MPHYS_STAGE=0`, against `LFRIC_PHYS_TIMING=1` without the device path
 - the GPU gate with `LFRIC_MPHYS_DEVICE=1`, and the CPU suite (`mphys.cpp` changed only inside `KOKKOS_ENABLE_CUDA`, and in its includes)
+
+## 2026-12-22 - Surface and gravity-wave kernels for the device (branch device-surface). NOT BUILT, NOT TESTED
+
+Coding only, as the entry before: g++ `-fsyntax-only` on the host builds, and on the device branches with stand-ins for the CUDA names and the
+launches removed. nvcc has not seen any of it, nothing has run, there is no timing. Host code unchanged; every path is opt-in.
+
+- **Which kernels.** By the quiet-machine table (glob-gal10, 24 steps, 1 thread / 4 threads) and the note on the drag, the dearest kernels nobody
+  is moving are `jules_exp` (0.48 / 0.14 s), `orographic_drag` (0.26 / 0.08 s) and `spectral_gwd` (0.21 / 0.06 s). All three are here. They
+  are small beside radiation and convection, so the possible gain at C12 is a few tenths of a second per run at most.
+- **`jules_exp`: are the columns independent?** Yes, once the whole-domain fields are given. The sea, ice and land lists are within one column's
+  points, and the Monin-Obukhov iterations have a fixed count per point. The one coupling is `buddy_sea`: a coastal column reads its
+  neighbours' land fraction, winds and currents. The host builds those five fields for the domain, with the same lines as `jules_exp_code`
+  (`surface_host::whole_domain`), and the device reads them.
+- **Generators.** `tools/gen_surface_device.py` (jules_exp), `tools/gen_orographic_drag_device.py`, `tools/gen_spectral_gwd_device.py`, each with
+  its own header next to the kernel. A refused option goes to the host (`device_options_ok`, from each script's `REFUSALS`).
+- **Generator checks** (`tools/device_checks.py`, also in `gen_mphys_device.py`). nvcc only warns about a host function called from device
+  code and drops what follows it. The generators stop on a call not known to run on the device, a `std::` name or character literal,
+  a module variable or namespace without a device copy, and a write to a module variable. The new headers also make warnings 20011
+  and 20014 errors.
+- **Arrays.** `lfric_core/support/farray_column.hpp`: the `A1`..`A4`, `V1`..`V4` of `farray.hpp` over `dev_column.hpp`'s interleaved arena. An array
+  of one element is in the object, on the thread's stack. The signalling-NaN fill is kept here, because `jules_exp` writes unset tile
+  values to its output fields. `support/device_run.hpp` holds the transfers and timing that were in `mphys.cpp`.
+- **Switches.** `LFRIC_SURFACE_DEVICE=1`, `LFRIC_OROGRAPHIC_DEVICE=1`, `LFRIC_SPECTRAL_DEVICE=1`; `..._TIMING=1` (2: each call) prints the split
+  between upload, launch, kernel and copy-back; `..._STAGE=0` uses managed fields in place; `LFRIC_MDEV_PEAK=1` prints the arena use and fallbacks.
+  The three kernels are not registered with `LFRIC_KCAP_DEVICE_KERNEL`, so the integration still hands them copies.
+- **Doubts.** (1) Arithmetic on a NaN gives another payload on the GPU than on x86, so an output that holds a computed NaN would differ.
+  (2) `jules_exp`'s stack per thread may be large (some 150 array headers and long argument lists), and CUDA reserves it for every thread
+  the device can hold. (3) `jules_exp_words()` is an estimate: check it with `LFRIC_MDEV_PEAK`. (4) Whether the module replicas (65 tables of 32
+  values and the real64 saturation tables) fit the 64 kB of constant memory with the rest is an estimate too, about 45 kB. (5) The
+  host's `sin(x) * cos(x)` in `gw_wave` may be compiled to `sincos`, assumed to give the same bits.
+- **Not done.** `jules_imp` (0.07 / 0.03 s) would be next. `jules_extra` branches on whether the domain has any land or soil points, so
+  one column at a time needs those flags passed in (see 2026-12-08).
+
+To verify (from `lfric_apps`, after the libm and mphys steps of the entry before):
+
+- `for g in mphys surface orographic_drag spectral_gwd; do python3 tools/gen_${g}_device.py --check; done`
+- the CUDA build, then with `LFRIC_SURFACE_DEVICE=1 LFRIC_OROGRAPHIC_DEVICE=1 LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time:
+  the `kcap_jules_exp*` tests if the build has them, `regression_atm_glob_aqua`, `regression_atm_glob_gal10`
+- the same with the `_TIMING=1` switches, against `LFRIC_PHYS_TIMING=1` on the host
+- the GPU gate with the switches on, and the CPU suite (host builds change only in includes)

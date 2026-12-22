@@ -277,6 +277,9 @@ def parse_namespace(body, ns, include, modules):
                 f = re.search(r"(\w+)\s*\(", pre)
                 if f:
                     mod.functions.add(f.group(1))
+                s = re.match(r"\s*struct (\w+)\s*$", pre)
+                if s:
+                    mod.names[s.group(1)] = "constant"  # (a using-declaration gives the type)
                 k = re.match(r"\s*;", body[j:])
                 j += k.end() if k else 0
                 cur = j
@@ -520,7 +523,7 @@ class Replicas:
     """The device copies of the module variables the generated functions `parts` name."""
 
 
-def replicate_modules(apps, parts, namespace, skip=()):
+def replicate_modules(apps, parts, namespace, skip=(), capacity=TABLE):
     modules = {}
     for d in MODULE_DIRS:
         for f in sorted(os.listdir(os.path.join(apps, d))):
@@ -547,7 +550,7 @@ def replicate_modules(apps, parts, namespace, skip=()):
                 lines.append("using lfric::physics::%s::%s;" % (m, nm))
                 constants.add((last, nm))
             elif kind == "vector":
-                lines.append("__constant__ colarr::Table<%s, %d> %s;" % (mod.types[nm], TABLE, nm))
+                lines.append("__constant__ colarr::Table<%s, %d> %s;" % (mod.types[nm], capacity, nm))
                 tables.append((m, nm, mod.types[nm]))
                 runtime.add((last, nm))
             elif kind == "variable":
@@ -558,7 +561,7 @@ def replicate_modules(apps, parts, namespace, skip=()):
     r = Replicas()
     r.used, r.includes, r.replica, r.uploads, r.tables, r.runtime, r.constants = used, includes, replica, uploads, tables, runtime, constants
     r.updates = ["  cache.update(%s::%s::%s, lfric::physics::%s::%s);" % (namespace, m, nm, m, nm) for m, nm in uploads]
-    r.updates += ["  cache.update(%s::%s::%s, colarr::table_of<%s, %d>(lfric::physics::%s::%s));" % (namespace, m, nm, ty, TABLE, m, nm)
+    r.updates += ["  cache.update(%s::%s::%s, colarr::table_of<%s, %d>(lfric::physics::%s::%s));" % (namespace, m, nm, ty, capacity, m, nm)
                   for m, nm, ty in tables]
     return r
 
