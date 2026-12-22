@@ -775,6 +775,18 @@ def missing_diagnostics(c, iodef, have):
     return sorted(missing)
 
 
+def unverified_diagnostics(c, iodef, have):
+    """Those asked for that the Gregory-Rowntree kernel makes only with LFRIC_UNVERIFIED=1 (unverified_outputs in conv_gr.cpp)."""
+    if c.s("section_choice", "convection", "none") != "um" or c.s("convection", "cv_scheme", "gregory_rowntree") != "gregory_rowntree":
+        return []
+    text = open(os.path.join(HERE, "..", "interfaces", "physics_schemes_interface", "kernel", "conv_gr.cpp")).read()
+    behind = set(re.findall(r'"(\w+)_data"', re.search(r"unverified_outputs\[\] = \{(.*?)\};", text, re.S)[1]))
+    behind |= {"conv_cloud_base_icao_height", "conv_cloud_top_icao_height", "lowest_conv_cloud_base_icao_height", "lowest_conv_cloud_top_icao_height"}
+    without = {i: s for i, s in have.items() if not (i.startswith("convection__") and i[12:] in behind)}
+    refused = set(missing_diagnostics(c, iodef, have))
+    return [i for i in missing_diagnostics(c, iodef, without) if i not in refused]
+
+
 # ---------------------------------------------------------------- data
 
 HAVE = {  # what is in the public source, what we were given, and what our scripts make
@@ -860,19 +872,20 @@ def main():
         xml = re.search(r"^needs: file:iodef.xml \$ROSE_SUITE_DIR/(\S+)", out, re.M)
         iodef = {"path": os.path.join(a.source, "rose-stem", xml[1]), "source": a.source}
         options = ["%s" % x for rule in RULES for x in getattr(r, rule)()]
-        rows.append((t, list(dict.fromkeys(options)), missing_diagnostics(c, iodef, have), missing_data(c, out, r), risks.get(t, [])))
+        rows.append((t, list(dict.fromkeys(options)), missing_diagnostics(c, iodef, have), missing_data(c, out, r), risks.get(t, []), unverified_diagnostics(c, iodef, have)))
     if a.task:
         rows = [r for r in rows if r[0] == a.task]
     if a.task or not a.markdown:
-        for t, o, d, f, u in rows:
-            print("%s\n  options:      %s\n  diagnostics:  %d%s\n  data:         %s\n  not compared: %s" % (
-                t, "; ".join(o) or "-", len(d), " (" + ", ".join(d) + ")" if d and a.task else "", "; ".join(f) or "-", ", ".join(u) or "-"))
+        for t, o, d, f, u, v in rows:
+            print("%s\n  options:      %s\n  diagnostics:  %d%s%s\n  data:         %s\n  not compared: %s" % (
+                t, "; ".join(o) or "-", len(d), " (" + ", ".join(d) + ")" if d and a.task else "", "; %d need LFRIC_UNVERIFIED=1" % len(v) if v else "", "; ".join(f) or "-", ", ".join(u) or "-"))
     n = len(rows)
     count = lambda f: sum(1 for r in rows if f(r))  # noqa: E731
     lines = ["%d tasks. %d statements of the model code can stop a run (%s)" % (n, sum(kinds.values()), ", ".join("%s %d" % k for k in sorted(kinds.items()))),
              "options stop %d, diagnostics %d, missing data %d; nothing found for %d" % (
                  count(lambda r: r[1]), count(lambda r: r[2]), count(lambda r: r[3]), count(lambda r: not (r[1] or r[2] or r[3]))),
              "neither options nor missing data stop %d (they could run here, with write_diag off where a diagnostic is refused)" % count(lambda r: not r[1] and not r[3])]
+    lines.append("%d tasks ask for convection diagnostics that the port makes only with LFRIC_UNVERIFIED=1 (until they have been compared)" % count(lambda r: r[5]))
     lines.append("not covered: the stop statements of the physics kernels (%s)" % ", ".join("%s %d" % k for k in kernel_stops().items()))
     if a.cases:
         lines.append("compared: %d reference cases with results" % nref)
@@ -885,8 +898,8 @@ def main():
         if r[2]:
             sets.setdefault(tuple(r[2]), "D%d" % (len(sets) + 1))
     print("\n| task | option not ported | diagnostics not written | Met Office data missing | option values not compared yet |\n|---|---|---|---|---|")
-    for t, o, d, f, u in rows:
-        print("| %s | %s | %s | %s | %s |" % (t, "; ".join(o) or "-", "%d (%s)" % (len(d), sets[tuple(d)]) if d else "-", "; ".join(f) or "-", ", ".join(u) or "-"))
+    for t, o, d, f, u, v in rows:
+        print("| %s | %s | %s | %s | %s |" % (t, "; ".join(o) or "-", ("%d (%s)" % (len(d), sets[tuple(d)]) if d else "-") + (" U" if v else ""), "; ".join(f) or "-", ", ".join(u) or "-"))
     print("\n### The sets of diagnostics\n")
     for k, name in sets.items():
         print("- **%s** (%d): %s" % (name, len(k), ", ".join(k)))
