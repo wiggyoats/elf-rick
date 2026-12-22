@@ -14,6 +14,7 @@
 #include "applications/gungho_model/ancil.hpp"
 #include "applications/gungho_model/atm_physics.hpp"
 #include "applications/gungho_model/checkpoint.hpp"
+#include "applications/gungho_model/diagnostic_requests.hpp"
 #include "applications/gungho_model/ffsl.hpp"
 #include "applications/gungho_model/ffsl_kernels.hpp"
 #include "applications/gungho_model/gungho_model.hpp"
@@ -90,6 +91,7 @@ r_def l2_norm(Model& model, const Field& f) {
 void initialise_io(Model& model) {
   const Config::Io& io = model.config.io;
   if (!io.use_xios_io) return;
+  refuse_unported_diagnostics(model.config_path, model.config, model.settings.dt);
   io::XiosSetup s;
   s.client_id = "gungho_model";
   s.context_id = "gungho_atm";

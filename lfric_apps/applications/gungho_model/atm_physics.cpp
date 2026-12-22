@@ -2,6 +2,7 @@
 #include "applications/gungho_model/chemistry_fields.hpp"
 #include "interfaces/physics_schemes_interface/kernel/flexchem_bs1999.hpp"
 #include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/diagnostic_requests.hpp"
 #include "applications/gungho_model/nudging.hpp"
 #include "applications/gungho_model/ancil.hpp"
 #include "applications/gungho_model/energy_correction.hpp"
@@ -19,10 +20,7 @@
 #include <cstdio>
 #include <cmath>
 #include "science/physics_schemes/um/modules/conversions_mod.hpp"
-#include <fstream>
 #include <limits>
-#include <regex>
-#include <sstream>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -186,76 +184,20 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
 
 }  // namespace
 
-// Which diagnostics XIOS has active at a time step: those of the enabled files of iodef.xml (next to the
-// configuration) whose output time it is (diagnostic_to_be_sampled / field_is_active).
-struct DiagFile {
-  double period;
-  std::vector<std::string> fields;
-  std::vector<double> field_period;  // how often each field is sampled: the file's output period, or a time-averaging group's freq_op
-};
-static const std::regex& freq_re_op() {
-  static const std::regex r(R"re(freq_op="(\d+)(h|ts|s|d)")re");
-  return r;
-}
-static std::vector<DiagFile> read_iodef(const std::string& config_path, double dt) {
-  std::vector<DiagFile> files;
-  const auto slash = config_path.find_last_of('/');
-  const std::string dir = slash == std::string::npos ? "" : config_path.substr(0, slash + 1);
-  std::ifstream in(dir + "iodef.xml");
-  if (!in) return files;
-  std::stringstream ss;
-  ss << in.rdbuf();
-  const std::string text = ss.str();
-  const std::regex file_re(R"re(<file\b([^>]*)>([\s\S]*?)</file>)re");
-  for (std::sregex_iterator it(text.begin(), text.end(), file_re), end; it != end; ++it) {
-    const std::string attrs = (*it)[1], body = (*it)[2];
-    if (attrs.find("enabled=\".TRUE.\"") == std::string::npos || attrs.find("mode=\"read\"") != std::string::npos) continue;
-    std::smatch m;
-    const std::regex freq_re(R"re(output_freq="(\d+)(h|ts|s|d)")re");
-    if (!std::regex_search(attrs, m, freq_re)) continue;
-    DiagFile f;
-    const double n = std::stod(m[1]);
-    f.period = m[2] == "h" ? n * 3600.0 : m[2] == "d" ? n * 86400.0 : m[2] == "ts" ? n * dt : n;
-    // (a field group that averages, takes the maximum etc. over output_freq samples every freq_op; "once" and "instant"
-    // sample at the output times)
-    const std::regex tok_re(R"re(<field_group\b([^>]*)>|</field_group>|field_ref="([^"]+)")re");
-    std::vector<double> group_period;
-    for (std::sregex_iterator fi(body.begin(), body.end(), tok_re), fe; fi != fe; ++fi) {
-      const std::string whole = (*fi)[0];
-      if (whole.rfind("<field_group", 0) == 0) {
-        if (!(*fi)[1].str().empty() && (*fi)[1].str().back() == '/') continue;  // (an empty group)
-        double gp = group_period.empty() ? f.period : group_period.back();
-        const std::string ga = (*fi)[1];
-        std::smatch gm;
-        static const std::regex op_re(R"re(operation="(average|maximum|minimum|accumulate)")re");
-        if (std::regex_search(ga, op_re) && std::regex_search(ga, gm, freq_re_op())) {
-          const double n = std::stod(gm[1]);
-          gp = gm[2] == "h" ? n * 3600.0 : gm[2] == "d" ? n * 86400.0 : gm[2] == "ts" ? n * dt : n;
-        }
-        group_period.push_back(gp);
-      } else if (whole == "</field_group>") {
-        if (!group_period.empty()) group_period.pop_back();
-      } else {
-        f.fields.push_back((*fi)[2]);
-        f.field_period.push_back(group_period.empty() ? f.period : group_period.back());
-      }
-    }
-    files.push_back(std::move(f));
-  }
-  return files;
-}
-static std::vector<DiagFile> diag_files;
+// Which diagnostics XIOS has active at a time step: those of the enabled output files whose sampling time it is (diagnostic_to_be_sampled /
+// field_is_active).
+static std::vector<DiagnosticFile> diag_files;
 
 bool AtmPhysics::sampled(const std::string& id) const {
   const double t = double(model_.timestep) * model_.settings.dt;
   for (const auto& f : diag_files)
-    for (std::size_t i = 0; i < f.fields.size(); ++i)
-      if (f.fields[i] == id && std::fmod(t, f.field_period[i]) == 0.0) return true;
+    for (const auto& d : f.fields)
+      if (d.needs(id) && d.at(t, model_.settings.dt)) return true;
   return false;
 }
 
 AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(model), nml_(config_path) {
-  diag_files = read_iodef(config_path, model.settings.dt);
+  diag_files = read_diagnostic_files(config_path, model.config.io, model.settings.dt);
   const auto w3 = model.fs(lfric::FsKind::W3);
   store.ncells = w3->ncell();
   store.nowned = w3->mesh().last_edge_cell();
@@ -304,7 +246,7 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
             for (const auto& f : diag_files)
               for (const auto& fid : f.fields)
                 for (const auto& id : ids)
-                  if (fid == id) return 1;
+                  if (fid.needs(id)) return 1;
             return 0;
           }
     }
@@ -1169,7 +1111,6 @@ void AtmPhysics::easyaerosol_alg() {
   if (sw)
     store.call("easyaerosol_sw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_radaer_step", n_radaer_step}, {"n_sw_band", soc::n_sw_band}});
   if (lw) store.call("easyaerosol_lw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_lw_band", soc::n_lw_band}});
-  easyaerosol_diags(sw, lw);
 }
 
 // illuminate_alg: the kernel is not run the first time, and sees the date saved by the call before
