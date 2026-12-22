@@ -46,9 +46,9 @@ What it does not see:
       python3 reference/scripts/make_rose_stem_atm_case.py $t <configurations>/$t > <configurations>/$t.out
     done
     python3 tools/suite_status.py <configurations> <lfric_apps> --cases reference/atm [--markdown | --task NAME]
-    python3 tools/suite_status.py <configurations> <lfric_apps> --cases reference --check
+    python3 tools/suite_status.py <configurations> <lfric_apps> --cases "$(ls -d reference/atm reference/gm-* | paste -sd,)" --check
 
-(`<lfric_apps>`: the Met Office tree. The table below is `--markdown`. The checkpoint rules are applied to the tasks that the suite runs in pieces, `crun`.)
+(`--check` takes the `lfric_atm` and `gungho_model` cases only: the gravity wave and diffusion cases, `gw-*` and `run*`, are other programs, and the rules wrongly refuse all 48 of them. `<lfric_apps>`: the Met Office tree. The table below is `--markdown`. The checkpoint rules are applied to the tasks that the suite runs in pieces, `crun`.)
 
 ## The tasks
 
