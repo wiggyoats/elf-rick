@@ -6908,3 +6908,63 @@ To verify, in lfric_apps:
 - CPU: `cmake --build --preset release -j8 && ctest --preset release -R 'nudge|stph_fe|lint_device_libm'`.
 - GPU (configure line in TESTING.md), through `gpu_run.py`, the 6-rank ones under `tests/gpu_mps_run.sh`:
   `ctest --test-dir build/cuda -R 'regression_atm_glob_gal10_(nudge|stph_fe)'`; then `cuobjdump -res-usage build/cuda/gungho_model` for the largest kernel stack.
+
+## 2026-12-22 - Column arrays sized at run time (branch column-scratch): one CUDA build for 80 to 300 layers
+
+NOT BUILT, NOT TESTED; syntax-checked with g++ only. Off by default (`LFRIC_DYNAMIC_COLUMN_SCRATCH`); without it every array is
+declared as before (`T name[max_column_layers]`), on the CPU and on CUDA.
+
+- **Who uses `max_column_layers`.** 20 kernels. Bytes per layer from the declarations; the stack is the compiled one, read with
+  `cuobjdump -res-usage` from the 128-layer CUDA build of 2026-12-21 (so with everything else the kernel holds):
+
+  | kernel | arrays | bytes per layer | at 128 layers | stack |
+  |---|---|---|---|---|
+  | `apply_variable_hx` (float) | 24 float | 96 | 12288 | 12336 |
+  | `ffsl_flux_xy_special_edge` | 8 double, 4 int | 80 | 10240 | 11648 |
+  | `compute_vertical_linear_coef`, `compute_vertical_cubic_coef` | 7 double, 3 int | 68 | 8704 | 8720 |
+  | `polyv_wtheta_koren` | 8 double | 64 | 8192 | 8208 |
+  | `polyv_w3_koren` | 5 double | 40 | 5120 | 5136 |
+  | `operator_tri_solve` | 5 double | 40 | 5120 | 5120 |
+  | `vertical_cubic_sl` | 5 double | 40 | 5120 | 5120 |
+  | `leonard_term_u` | 4 double | 32 | 4128 | 5288 |
+  | `hori_dep_dist_ffsl_sphere` | 2 double, 4 int | 32 | 4096 | 4800 |
+  | `ffsl_flux_z_nirvana` | 3 double | 24 | 3072 | 3072 |
+  | `leonard_term_th`, `ffsl_flux_z_ppm`, `consistent_wind` | 2 double | 16 | 2048 to 2064 | 2048 to 2064 |
+  | `nudging_ecmwf_vert_interp` | 2 double, and 4 x 137 double whatever the column | 16 | 2048 + 4384 | on the host in that build |
+  | `tri_solve` (float), `restrict_scalar_unweighted`, `_masked` (double) | 2 float; 1 double | 8 | 1024 | 1024 |
+  | `apply_mixed_wp_operator`, `apply_mixed_lu_operator` (float) | 1 float | 4 | 512 | below 1024 |
+
+- **Design.** One device buffer per process. `invoke` launches the cell loop of a kernel that has column arrays in batches, and cell i of a batch
+  uses slice i, so the memory is (cells in the batch) x (the kernel's bytes for this column), with no thread index. Rejected: Kokkos team scratch
+  (every cell loop would become a team loop, and one cell per team leaves the card's threads idle), and a pool per active thread
+  (`UniqueToken`, or a thread index): it must cover every thread the card can hold resident, which is the cost we want to be rid of.
+- **What a kernel changes.** Its declarations (`LFRIC_COLUMN_SCRATCH(col)`, `LFRIC_COLUMN_ARRAY(T, name, n)`) and one function,
+  `column_scratch_bytes(levels)`. Two helpers (`hori_dep_dist_1d`, `sl_departure_column`) take the `Column` instead of its number of layers, and
+  `ffsl_flux_xy_1d` takes it as well. No loop or arithmetic is touched. `Column` carries the slice (with the option only).
+- **Errors, not overruns.** A kernel that takes more than it declared, or declares nothing, aborts with a message; so does a column that needs
+  more than the whole pool, or a pool that cannot be allocated. `LFRIC_COLUMN_SCRATCH_CHECK` checks every index. Arrays are 8 longer than the
+  column has layers; the most any kernel needs is 5.
+- **Host loops** (sequential and coloured reference-order loops, `LFRIC_SERIAL_KERNELS`) take a buffer per host thread. That is also what a CPU build with
+  the option uses, so the kernels' side can be tested bit for bit without the GPU.
+- **Memory: estimates, not measurements.** The entry of 2026-12-17 gives about 2.4 GB per process for 49 kB of stack, so about 49 kB of card memory per
+  byte of the largest stack launched. Now 12336 bytes, 0.60 GB. With the option the largest left are `compute_energetics` (7840) and the
+  `poly1d` coefficient, curl and `gp_vector_rhs` kernels (6100 to 6340): 0.31 to 0.38 GB, whatever the number of layers. The rest of a process was about
+  0.3 GB in glob_aqua_mpi6 (874 MiB in all).
+  - *The two eight-rank LAM cases* (70 layers, 64 x 64 cells, 512 per rank): 0.22 to 0.29 GB less per rank, 1.8 to 2.3 GB over the eight, for pools of about
+    4 MB per rank (7488 bytes x 512 cells). That puts them at or below what the 80-layer build needs, in which they pass.
+  - *The ten "too many layers" cases*: the limit is gone. At 300 layers `apply_variable_hx` takes 29.6 kB per column, about 5 MB for 160 cells, where the
+    320-layer build reserves about 1.5 GB per process.
+  - *The three ten-rank cases at 100 layers, and the 300-level one*: about ten times 0.6 to 0.7 GB, against roughly 7 GB free. Too close to call.
+- **Doubts.** (1) Speed: a slice is contiguous, while the card interleaves local memory between threads, so neighbouring threads no longer
+  read neighbouring addresses. If this costs time, interleave the slices behind `ColumnArray::operator[]` (code that takes a plain pointer to an
+  array, as `polyv_w3_koren` and `ffsl_flux_xy_1d` do, would then need it too). (2) `CellBody` and the batches have not been seen by nvcc. I did
+  compile the batch loops' code with g++, with a copy of the pool in host memory. (3) A new kernel with column arrays must declare
+  `column_scratch_bytes`; if it does not, only a run on the device says so.
+
+To verify, in lfric_apps:
+- Default CPU build unchanged: `cmake --preset release && cmake --build --preset release -j8 && ctest --preset release`.
+- The option on the CPU: `cmake --preset release -B build/scratch -DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON -DLFRIC_COLUMN_SCRATCH_CHECK=ON && cmake --build build/scratch -j8`,
+  then `ctest --test-dir build/scratch -j4 --timeout 1500`.
+- CUDA: the configure line in TESTING.md with `-B build/cudascratch -DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON`; `cuobjdump -res-usage build/cudascratch/gungho_model` (the
+  largest stack should be 7840); then, through `gpu_run.py`, the 15 known failures (TESTING.md) and the whole GPU gate, and the times of glob_aqua and
+  glob_gal10 against the default build.

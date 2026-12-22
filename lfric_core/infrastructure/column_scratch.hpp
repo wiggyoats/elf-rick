@@ -49,7 +49,7 @@ constexpr std::size_t column_array_bytes(const int n) {
 
 #ifndef LFRIC_DYNAMIC_COLUMN_SCRATCH
 
-#define LFRIC_COLUMN_SCRATCH(col) constexpr int column_levels = lfric::max_column_layers
+#define LFRIC_COLUMN_SCRATCH(col) [[maybe_unused]] constexpr int column_levels = lfric::max_column_layers
 #define LFRIC_COLUMN_ARRAY(T, name, n) T name[n]
 #define LFRIC_COLUMN_ARRAY2(T, name, n1, n2) T name[n1][n2]
 // An object holding column arrays: Type(ColumnStack&, int levels) with the option, default-constructed without.
@@ -141,7 +141,7 @@ class ColumnStack {
 };
 
 #define LFRIC_COLUMN_SCRATCH(col)                                       \
-  const int column_levels = lfric::column_levels_of((col).nlayers);     \
+  [[maybe_unused]] const int column_levels = lfric::column_levels_of((col).nlayers); \
   const lfric::ColumnStack column_stack((col).scratch, column_levels)
 #define LFRIC_COLUMN_ARRAY(T, name, n) const auto name = column_stack.template take<T>(n)
 #define LFRIC_COLUMN_ARRAY2(T, name, n1, n2) const auto name = column_stack.template take2<T>(n1, n2)
