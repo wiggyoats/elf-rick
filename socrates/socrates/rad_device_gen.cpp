@@ -627,6 +627,7 @@ void RadianceCalcDev::band_setup(const int band) {
   i_band = band;
   pending = false;
   staged = false;
+  summed = false;
     l_clear_band = (control.l_clear || control.l_clear_band(i_band));
     if ((control.i_gas_overlap_band(i_band) == ip_overlap_hybrid)) {
       i_gas_overlap = spectrum.gas.i_overlap(i_band);
@@ -687,6 +688,7 @@ void RadianceCalcDev::band_setup(const int band) {
       { const int _e215 = spectrum.gas.n_band_absorb(i_band);
       for (j = 1; j <= _e215; ++j) {
         i_gas_band = spectrum.gas.index_absorb(j, i_band);
+        if (gas_on_device(i_gas_band)) continue;
         if ((spectrum.gas.i_scale_fnc(i_band, i_gas_band) == ip_scale_lookup)) {
           if (spectrum.gas.l_self_broadening(i_gas_band)) {
             i_gas_band_sb = spectrum.gas.index_sb(i_gas_band);
@@ -846,7 +848,8 @@ void RadianceCalcDev::band_setup(const int band) {
     }
     nd_abs = n_abs;
     nd_k_term = std::max<int>(spectrum.dim.nd_k_term, spectrum.dim.nd_k_term_cont);
-    k_abs_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, nd_k_term, 1, nd_abs);
+    if (gases_on_device()) k_abs_layer.allocate(1, 1, 1, 1, 1, 1, 1, 1);  // (not used)
+    else k_abs_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, nd_k_term, 1, nd_abs);
     k_cont_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, spectrum.dim.nd_k_term_cont);
     w_abs_esft.allocate(1, nd_k_term, 1, nd_abs);
     index_abs.allocate(1, nd_abs);
@@ -876,7 +879,8 @@ void RadianceCalcDev::band_setup(const int band) {
           w_abs_esft(k, j) = spectrum.gas.w(k, i_band, i_gas_band);
         } }
         l_photol_only(j) = control.l_photol_only(spectrum.gas.type_absorb(i_gas_band));
-        if ((((!l_photol_only(j)) && (i_gas_overlap == ip_overlap_single)) && (spectrum.gas.type_absorb(i_gas_band) != control.i_gas))) {
+        if (gas_on_device(i_gas_band)) {
+        } else if ((((!l_photol_only(j)) && (i_gas_overlap == ip_overlap_single)) && (spectrum.gas.type_absorb(i_gas_band) != control.i_gas))) {
           { const int _e261 = n_abs_esft(j);
           for (k = 1; k <= _e261; ++k) {
             { const int _e262 = atm.n_layer;
@@ -1110,7 +1114,7 @@ void RadianceCalcDev::band_finish() {
   [[maybe_unused]] int i = uninit_value<int>();
   [[maybe_unused]] int l = uninit_value<int>();
   [[maybe_unused]] int ll = uninit_value<int>();
-  if (staged) solve_band_k_eqv_scl_dev_finish(term_fluxes, ierr, control, dimen, spectrum, atm, cld, bound, radout, atm.n_profile, atm.n_layer, atm.mass.p, control.i_angular_integration, control.i_2stream, n_order_phase, control.l_rescale, control.n_order_gauss, control.ms_min, control.ms_max, control.i_truncation, ls_local_trunc.p, control.accuracy_adaptive, control.euler_factor, control.i_sph_algorithm, control.i_sph_mode, ia_sph_mm.p, cg_coeff.p, uplm_zero.p, uplm_sol.p, control.i_scatter_method_band(i_band), i_scatter_method_term.p, control.i_solver, i_band, n_abs, index_abs.p, n_abs_esft.p, k_abs_layer.p, w_abs_esft.p, control.isolir, bound.zen_0.p, solar_irrad_band.p, sph, planck, control.ls_brdf_trunc, bound.n_brdf_basis_fnc, &bound.rho_alb(1, 1, i_band), bound.f_brdf.p, brdf_sol.p, brdf_hemi.p, diffuse_alb_basis.p, control.l_tile, bound.n_point_tile, bound.n_tile, bound.list_tile.p, &bound.rho_alb_tile(1, 1, 1, i_band), ss_prop, photol.p, l_photol_only.p, control.l_cloud, control.i_cloud, n_cloud_top, n_region, k_clr, i_region_cloud.p, frac_region.p, w_free.p, cloud_overlap.p, n_column_slv.p, list_column_slv.p, i_clm_lyr_chn.p, i_clm_cld_typ.p, area_column.p, l_cloud_cmp.p, n_cloud_profile.p, i_cloud_profile.p, i_cloud_type.p, dimen.nd_cloud_component, control.i_cloud_representation, atm.n_viewing_level, i_rad_layer.p, frac_rad_layer.p, atm.n_direction, atm.direction.p, i_direct.p, l_initial, l_initial_band.p, l_initial_channel.p, l_initial_channel_tile.p, l_actinic, l_clear_band, control.i_solver_clear, dimen.nd_profile, dimen.nd_layer, dimen.nd_layer_clr, dimen.id_cloud_top, dimen.nd_column, dimen.nd_flux_profile, dimen.nd_radiance_profile, dimen.nd_j_profile, nd_abs, nd_k_term, dimen.nd_cloud_type, dimen.nd_region, dimen.nd_overlap_coeff, dimen.nd_max_order, dimen.nd_sph_coeff, dimen.nd_brdf_basis_fnc, dimen.nd_brdf_trunc, dimen.nd_viewing_level, dimen.nd_direction, dimen.nd_source_coeff, dimen.nd_point_tile, dimen.nd_tile);
+  if (staged && !summed) solve_band_k_eqv_scl_dev_finish(term_fluxes, ierr, control, dimen, spectrum, atm, cld, bound, radout, atm.n_profile, atm.n_layer, atm.mass.p, control.i_angular_integration, control.i_2stream, n_order_phase, control.l_rescale, control.n_order_gauss, control.ms_min, control.ms_max, control.i_truncation, ls_local_trunc.p, control.accuracy_adaptive, control.euler_factor, control.i_sph_algorithm, control.i_sph_mode, ia_sph_mm.p, cg_coeff.p, uplm_zero.p, uplm_sol.p, control.i_scatter_method_band(i_band), i_scatter_method_term.p, control.i_solver, i_band, n_abs, index_abs.p, n_abs_esft.p, k_abs_layer.p, w_abs_esft.p, control.isolir, bound.zen_0.p, solar_irrad_band.p, sph, planck, control.ls_brdf_trunc, bound.n_brdf_basis_fnc, &bound.rho_alb(1, 1, i_band), bound.f_brdf.p, brdf_sol.p, brdf_hemi.p, diffuse_alb_basis.p, control.l_tile, bound.n_point_tile, bound.n_tile, bound.list_tile.p, &bound.rho_alb_tile(1, 1, 1, i_band), ss_prop, photol.p, l_photol_only.p, control.l_cloud, control.i_cloud, n_cloud_top, n_region, k_clr, i_region_cloud.p, frac_region.p, w_free.p, cloud_overlap.p, n_column_slv.p, list_column_slv.p, i_clm_lyr_chn.p, i_clm_cld_typ.p, area_column.p, l_cloud_cmp.p, n_cloud_profile.p, i_cloud_profile.p, i_cloud_type.p, dimen.nd_cloud_component, control.i_cloud_representation, atm.n_viewing_level, i_rad_layer.p, frac_rad_layer.p, atm.n_direction, atm.direction.p, i_direct.p, l_initial, l_initial_band.p, l_initial_channel.p, l_initial_channel_tile.p, l_actinic, l_clear_band, control.i_solver_clear, dimen.nd_profile, dimen.nd_layer, dimen.nd_layer_clr, dimen.id_cloud_top, dimen.nd_column, dimen.nd_flux_profile, dimen.nd_radiance_profile, dimen.nd_j_profile, nd_abs, nd_k_term, dimen.nd_cloud_type, dimen.nd_region, dimen.nd_overlap_coeff, dimen.nd_max_order, dimen.nd_sph_coeff, dimen.nd_brdf_basis_fnc, dimen.nd_brdf_trunc, dimen.nd_viewing_level, dimen.nd_direction, dimen.nd_source_coeff, dimen.nd_point_tile, dimen.nd_tile);
     if (control.l_cloud_extinction) {
       if (control.l_spherical_solar) {
         { const int _e316 = atm.n_layer;

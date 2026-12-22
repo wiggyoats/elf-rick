@@ -171,6 +171,8 @@ struct RadianceCalcDev {
   std::string cmessage = std::string(errormessagelength_mod::errormessagelength, ' ');
   bool pending = false;  // band_setup stopped at the call of solve_band_k_eqv_scl
   bool staged = false;   // the device path computes that call's k-terms: band_finish adds them up
+  bool summed = false;   // it has added them up as well: nothing is left of the call
+  bool gas_wanted = false;  // set before band_setup: leave out the gases that gas_on_device() accepts
   TermFluxes term_fluxes;
 
   RadianceCalcDev(strctrl& control_a, strdim& dimen_a, strspecdata& spectrum_a, stratm& atm_a, strcld& cld_a, straer& aer_a, strbound& bound_a, strout& radout_a)
@@ -182,6 +184,9 @@ struct RadianceCalcDev {
   void solve_host();            // the call of solve_band_k_eqv_scl, as the host makes it
   void band_finish();           // the rest of the band
   void end();                   // after the bands
+  // whether the kernels compute the absorption of a gas in this band, and of all its gases (rad_device.cpp)
+  bool gas_on_device(int i_gas_band) const;
+  bool gases_on_device() const;
 };
 
 // runes cut at its calls of radiance_calc, which become tasks (the main call last). Does not move: the tasks and spec /
