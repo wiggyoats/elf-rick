@@ -6948,4 +6948,5 @@ cd ../.. && cmake --preset release
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'fields_out|nodust'
 ```
 
-The partition change shows only on 12 or more ranks a chain: `gm-baroclinic` on C48_MG with 24 ranks against the Fortran, log and checksums, is the cheapest check.
+No existing test shows the partition change. The cheapest check is a C24_MG case with the four-mesh chain (`gm-baroclinic-c24`'s configuration) on 18 ranks against the Fortran: the port used to share the third mesh 3 x 1 and
+the others 1 x 3; the Fortran shares them all 1 x 3.
