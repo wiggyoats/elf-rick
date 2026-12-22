@@ -30,6 +30,8 @@ void check(const int status, const std::string& what) {
 std::string file_path(const Settings& s, const std::string& key) {
   const auto it = s.ancil.path.find(key);
   if (it == s.ancil.path.end() || it->second.empty()) throw std::runtime_error("ancillary: no path for " + key);
+  // (coarse_ozone_ancil and coarse_aerosol_ancil: both or neither, read_aerosol_mesh)
+  if (s.aerosol_mesh.ancil && (key == "ozone_ancil_path" || key == "aerosols_ancil_path")) return s.aerosol_mesh.directory + "/" + it->second + ".nc";
   return ((key.rfind("easy_", 0) == 0 || key == "cloud_drop_no_conc_ancil_path") ? s.ancil.easy_directory : s.ancil.directory) + "/" + it->second + ".nc";
 }
 
@@ -72,12 +74,9 @@ void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vect
         add("albedo_vis_ancil", "albedo_vis_ancil_path");
         add("albedo_nir_ancil", "albedo_nir_ancil_path");
       }
-      if (nml.get_logical("initialization", "coarse_ozone_ancil", false)) throw std::runtime_error("ancillaries: coarse_ozone_ancil is not ported");
       add("ozone_ancil", "ozone_ancil_path");
       if (nml.get_logical("aerosol", "murk_prognostic", false)) add("emiss_murk_ancil", "emiss_murk_ancil_path");
       if (glomap == "dust_and_clim" || glomap == "climatology") {
-        if (nml.get_logical("initialization", "coarse_aerosol_ancil", false))
-          throw std::runtime_error("ancillaries: coarse_aerosol_ancil is not ported");
         add("aerosols_ancil", "aerosols_ancil_path");
       }
     }
@@ -253,8 +252,6 @@ void surface_altitude_w0(Model& model, const std::shared_ptr<const FunctionSpace
 SurfaceAltitude read_surface_altitude(Model& model) {
   if (model.config.finite_element.coord_order != 2 || model.settings.orography_order != 2)
     throw std::runtime_error("gungho_model port: orography from the ancillary is ported for coord_order 2 and orography_order 2");
-  if (!model.coarse_levels.empty())
-    throw std::runtime_error("gungho_model port: orography from the ancillary is not ported with a multigrid chain");
   const auto fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   log_event("Initialise surface altitude: Read surface altitude from ancil.");
   SurfaceAltitude sa;
@@ -286,13 +283,61 @@ SurfaceAltitude read_surface_altitude(Model& model) {
 }
 
 SurfaceAltitude map_surface_altitude(Model& model, const SurfaceAltitude& fine, const MeshLevel& level) {
+  return map_surface_altitude(model, fine, level.meshes, level.map_to_finer);
+}
+
+std::vector<SurfaceAltitude> map_surface_altitude_to_chain(Model& model, const SurfaceAltitude& prime) {
+  const std::size_t n = model.coarse_levels.size();
+  std::vector<SurfaceAltitude> out(n);
+  if (n == 0) return out;
+  const NamelistFile nml(model.config_path);
+  if (nml.get_logical("orography", "w0_multigrid_mapping", false))
+    throw std::runtime_error("gungho_model port: w0_multigrid_mapping is not ported with orography from the ancillary");
+  if (nml.get_logical("formulation", "use_multires_coupling", false) &&
+      nml.get_string("multires_coupling", "orography_mesh_name", model.config.base_mesh.prime_mesh_name) != model.config.base_mesh.prime_mesh_name)
+    throw std::runtime_error("gungho_model port: an orography mesh other than the prime mesh is not ported");
+  if (model.config.base_mesh.prepartitioned)
+    throw std::runtime_error("gungho_model port: orography from the ancillary with a multigrid chain is not ported for partitioned mesh files");
+  int ncid = 0;
+  const std::string mesh_file = model.config.base_mesh.file_prefix + ".nc";
+  if (nc_open(mesh_file.c_str(), NC_NOWRITE, &ncid) != NC_NOERR) throw std::runtime_error("cannot open " + mesh_file);
+  const auto mesh = [&](const std::size_t i) -> const Mesh& { return i == 0 ? *model.meshes.prime : *model.coarse_levels[i - 1]->meshes.prime; };
+  const auto has_map = [&](const std::string& from, const std::string& to) {  // query_mesh_map
+    int varid = 0;
+    return nc_inq_varid(ncid, (from + "_" + to + "_map").c_str(), &varid) == NC_NOERR;
+  };
+  // create_map_list: mesh 0 is the prime mesh; from each mesh reached, in the order reached, to every mesh not yet reached
+  std::vector<bool> reached(n + 1, false);
+  reached[0] = true;
+  std::vector<std::size_t> order = {0};
+  for (std::size_t next = 0; next < order.size(); ++next) {
+    const std::size_t i = order[next];
+    for (std::size_t j = 1; j <= n; ++j) {
+      if (reached[j] || !has_map(mesh(j).local_mesh().name, mesh(i).local_mesh().name)) continue;
+      // (map_scalar_intermesh would prolong to a finer mesh: a chain runs from fine to coarse, so its maps do not need it)
+      if (mesh(i).local_mesh().ncells_global <= mesh(j).local_mesh().ncells_global)
+        throw std::runtime_error("gungho_model port: the surface altitude of the multigrid mesh " + mesh(j).local_mesh().name +
+                                 " would come from a coarser mesh: not ported");
+      const MeshMap map = init_mesh_map(model.config, mesh(j), mesh(i));
+      out[j - 1] = map_surface_altitude(model, i == 0 ? prime : out[i - 1], model.coarse_levels[j - 1]->meshes, map);
+      reached[j] = true;
+      order.push_back(j);
+    }
+  }
+  nc_close(ncid);
+  for (std::size_t j = 1; j <= n; ++j)
+    if (!reached[j]) throw std::runtime_error("Mesh " + mesh(j).local_mesh().name + " will not have orography assigned to it. Check that mesh maps are correct");
+  return out;
+}
+
+SurfaceAltitude map_surface_altitude(Model& model, const SurfaceAltitude& fine, const Meshes& to, const MeshMap& map) {
   // setup_orography_alg: the surface altitude of the prime mesh mapped to another mesh (map_scalar_intermesh: a restriction to a mesh with
   // fewer cells), then surface_altitude_alg there
-  const auto fs = model.spaces.get_fs(level.meshes.twod, 0, 0, FsKind::W3);
+  const auto fs = model.spaces.get_fs(to.twod, 0, 0, FsKind::W3);
   SurfaceAltitude sa;
   sa.w3 = Field(fs, "surface_altitude");
-  ops::restrict_scalar_unweighted(sa.w3, fine.w3, level.map_to_finer);
-  surface_altitude_w0(model, fs, level.meshes.twod, sa);
+  ops::restrict_scalar_unweighted(sa.w3, fine.w3, map);
+  surface_altitude_w0(model, fs, to.twod, sa);
   return sa;
 }
 

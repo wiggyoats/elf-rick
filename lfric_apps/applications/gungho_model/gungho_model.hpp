@@ -173,6 +173,17 @@ struct Settings {
     std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory
     std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
   } ancil;
+  // The aerosol mesh of &multires_coupling (coarse_aerosol.cpp): the GLOMAP climatology, RADAER and stratospheric aerosol chain on a
+  // coarser mesh (coarse_rad_aerosol), and the ozone and aerosol ancillaries read on it (&initialization coarse_*_ancil)
+  struct AerosolMesh {
+    bool rad = false;            // coarse_rad_aerosol (with section_choice aerosol 'um')
+    bool ancil = false;          // coarse_ozone_ancil, and coarse_aerosol_ancil when the aerosol file is read
+    std::string mesh_name;       // aerosol_mesh_name
+    std::string recovery_order;  // 'constant' or 'linear' (reconstruction 'simple')
+    bool lowest_order = false;   // lowest_order_aero_flag
+    std::string directory;       // &files coarse_ancil_directory
+    bool on() const { return rad || ancil; }
+  } aerosol_mesh;
   struct Dcmip200 {
     r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;
   } dcmip200;
@@ -448,6 +459,8 @@ struct Model {
   std::shared_ptr<IauState> iau;                           // the analysis increments, when section_choice iau
   std::shared_ptr<ancil::SurfaceAltitude> surface_altitude;  // the surface altitude read from the ancillary (orog_init_option 'ancil'): the nudging mesh's orography is mapped from it
   std::unique_ptr<MeshLevel> nudging_level;                // coarse nudging: the nudging mesh, made before the I/O context closes (its domains) and taken by the nudging state
+  std::unique_ptr<MeshLevel> aerosol_level;                // the aerosol mesh (settings.aerosol_mesh.on()), with its map to the prime mesh
+  std::unique_ptr<MeshLevel> aerosol_shifted;              // its shifted mesh, when the prime mesh has one
   std::shared_ptr<NudgingState> nudging;                   // the nudging reference fields, when theta_forcing is 'nudging'
   std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file

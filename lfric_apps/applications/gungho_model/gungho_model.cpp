@@ -87,8 +87,12 @@ void refuse_ignored_options(const NamelistFile& nml) {
     const std::string prime = str("base_mesh", "prime_mesh_name", "dynamics");
     const std::string orog_mesh = str("multires_coupling", "orography_mesh_name", prime.c_str());
     if (orog != "none" && orog_mesh != prime) refuse("orography_mesh_name='" + orog_mesh + "' (not the prime mesh)");
-    if (orog == "ancil" && on("multires_coupling", "coarse_nudging") && on("orography", "w0_multigrid_mapping"))
-      refuse("w0_multigrid_mapping of the ancillary orography to the nudging mesh");
+    // (a multigrid chain: ancil::map_surface_altitude_to_chain refuses it)
+    const bool nudging_mesh = on("multires_coupling", "coarse_nudging");
+    const bool aerosol_mesh = on("multires_coupling", "coarse_rad_aerosol") || on("initialization", "coarse_ozone_ancil") ||
+                              on("initialization", "coarse_aerosol_ancil");
+    if (orog == "ancil" && (nudging_mesh || aerosol_mesh) && on("orography", "w0_multigrid_mapping"))
+      refuse("w0_multigrid_mapping of the ancillary orography to the nudging or the aerosol mesh");
   }
 
   if (!use_physics) return;
@@ -107,6 +111,55 @@ void refuse_ignored_options(const NamelistFile& nml) {
   // surf_temp_forcing_alg (slow physics; the Fortran calls it with l_planet_grey_surface only)
   if (on("radiation", "l_planet_grey_surface") && str("specified_surface", "surf_temp_forcing", "none") == "int_flux")
     refuse("surf_temp_forcing='int_flux'");
+}
+
+// The aerosol mesh: coarse_rad_aerosol (with aerosol 'um') and the coarse ozone and aerosol ancillaries, with what the port has of
+// their options. The rest is refused, through Physics::unported.
+void read_aerosol_mesh(const NamelistFile& nml, Settings& s) {
+  Settings::AerosolMesh& a = s.aerosol_mesh;
+  const char* mr = "multires_coupling";
+  const std::string glomap = nml.get_string("aerosol", "glomap_mode", "climatology");
+  const bool um = nml.get_string("section_choice", "aerosol", "none") == "um";
+  a.rad = um && nml.get_logical(mr, "coarse_rad_aerosol", false);
+  const bool coarse_ozone = s.ancil.on && nml.get_logical("initialization", "coarse_ozone_ancil", false);
+  const bool coarse_aerosol = s.ancil.on && nml.get_logical("initialization", "coarse_aerosol_ancil", false);
+  a.ancil = coarse_ozone || coarse_aerosol;
+  if (!a.on()) return;
+  const auto refuse = [&](const std::string& what) {
+    if (s.physics.unported.empty()) s.physics.unported = "aerosol mesh: " + what;
+  };
+  if (!nml.get_logical("formulation", "use_multires_coupling", false)) {
+    // (the Fortran then takes the files of coarse_ancil_directory but reads them on the prime mesh)
+    refuse("coarse_rad_aerosol or coarse ancillaries without use_multires_coupling");
+    a.rad = a.ancil = false;
+    return;
+  }
+  a.mesh_name = nml.get_string(mr, "aerosol_mesh_name", "");
+  a.recovery_order = nml.get_string(mr, "recovery_order", "");
+  a.lowest_order = nml.get_logical(mr, "lowest_order_aero_flag", false);
+  const std::string prime = nml.get_string("base_mesh", "prime_mesh_name", "dynamics");
+  if (a.mesh_name.empty() || a.mesh_name == prime) {
+    refuse("aerosol_mesh_name '" + a.mesh_name + "': a coarser mesh than the prime mesh is needed");
+    a.rad = a.ancil = false;
+    return;
+  }
+  if (a.recovery_order != "linear" && a.recovery_order != "constant") refuse("recovery_order='" + a.recovery_order + "'");
+  if (nml.get_string(mr, "reconstruction", "") != "simple") refuse("reconstruction='" + nml.get_string(mr, "reconstruction", "") + "'");
+  if (nml.get_string(mr, "orography_mesh_name", prime) != prime) refuse("an orography mesh other than the prime mesh");
+  if (nml.get_logical(mr, "coarse_aerosol_transport", false)) refuse("coarse_aerosol_transport");
+  if (nml.get_logical("boundaries", "limited_area", false)) refuse("a limited area");
+  if (a.ancil) {
+    a.directory = nml.get_string("files", "coarse_ancil_directory");
+    // (init_ancils gives both time axes the aerosol mesh when either file is coarse, but gungho_setup_io chooses each file's directory alone)
+    const bool reads_aerosol = um && (glomap == "climatology" || glomap == "dust_and_clim");
+    if (!coarse_ozone || (reads_aerosol && !coarse_aerosol)) refuse("one of coarse_ozone_ancil and coarse_aerosol_ancil without the other");
+  }
+  if (a.rad) {
+    if (glomap != "climatology" && glomap != "dust_and_clim") refuse("coarse_rad_aerosol with glomap_mode='" + glomap + "'");
+    if (nml.get_logical("microphysics", "microphysics_casim", false)) refuse("coarse_rad_aerosol with CASIM");
+    if (nml.get_string("convection", "cv_scheme", "gregory_rowntree") == "comorph") refuse("coarse_rad_aerosol with CoMorph");
+    if (!s.physics.sample_physics_scalars) refuse("coarse_rad_aerosol with sample_physics_scalars=.false.");
+  }
 }
 
 }  // namespace
@@ -243,7 +296,10 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;  // (the UM blocking and wave drag kernel, run in the columns with sub-grid orography)
       } else if (k == "aerosol" && v == "um" &&
                  (nml.get_string("aerosol", "glomap_mode", "climatology") == "dust_and_clim" ||
-                  nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca")) {
+                  nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca" ||
+                  (nml.get_string("aerosol", "glomap_mode", "climatology") == "climatology" &&
+                   nml.get_logical("multires_coupling", "coarse_rad_aerosol", false)))) {
+        // (the GLOMAP climatology without dust only with the aerosol mesh, nwp_gal10_coarse_aero_threaded: it has no case on the prime mesh)
         // (GLOMAP-mode dust and the GLOMAP climatology, or full UKCA: atm_physics.cpp aerosol_ukca and slow_physics)
       } else if (k == "chemistry" && v == "um" &&
                  (nml.get_string("chemistry", "chem_scheme", "none") == "offline_ox" ||
@@ -702,6 +758,7 @@ Settings Settings::from_file(const std::string& path) {
     d.sort_theta = nml.get_logical("initialization", "init_sort_theta", false);
     s.smp_init_wind = false;  // (the analytic start's wind is not used)
   }
+  if (s.use_physics) read_aerosol_mesh(nml, s);
   if (s.smp_init_wind) {
     if (nml.get_string("base_mesh", "geometry", "spherical") != "planar")
       throw std::runtime_error("Sampling initial wind only implemented for planar geometry");
@@ -1703,6 +1760,15 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     model.nudging_level->coordinates = init_fem(model.config, model.nudging_level->meshes, model.spaces, false);
   }
 
+  // The aerosol mesh (coarse_rad_aerosol, coarse_*_ancil), likewise: depth 2, as get_required_stencil_depth gives every mesh that is
+  // not transported on. In the Fortran it is the multigrid chain's mesh object when the chain holds it; here it is one of its own.
+  if (s.aerosol_mesh.on()) {
+    model.aerosol_level = std::make_unique<MeshLevel>();
+    model.aerosol_level->meshes = init_mesh(model.config, 2, s.aerosol_mesh.mesh_name);
+    model.aerosol_level->coordinates = init_fem(model.config, model.aerosol_level->meshes, model.spaces, false);
+    model.aerosol_level->map_to_finer = init_mesh_map(model.config, *model.aerosol_level->meshes.prime, *model.meshes.prime);
+  }
+
   // init_io: the I/O context, closed before any input is read.
   initialise_io(model);
 
@@ -1743,12 +1809,30 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       model.shifted->meshes.prime = make_shifted_mesh(model.config, *model.meshes.prime);
       model.shifted->meshes.twod = model.meshes.twod;
       model.shifted->coordinates = init_fem(model.config, model.shifted->meshes, model.spaces, false);
+      if (model.aerosol_level) {  // (meshes_to_shift: the prime mesh and those of multires_coupling_mesh_tags)
+        model.aerosol_shifted = std::make_unique<MeshLevel>();
+        model.aerosol_shifted->meshes.prime = make_shifted_mesh(model.config, *model.aerosol_level->meshes.prime);
+        model.aerosol_shifted->meshes.twod = model.aerosol_level->meshes.twod;
+        model.aerosol_shifted->coordinates = init_fem(model.config, model.aerosol_shifted->meshes, model.spaces, false);
+      }
     }
   }
-  // Every mesh: prime, shifted, then the multigrid chain.
+  // Every mesh: prime, shifted, then the multigrid chain and the aerosol mesh. An ancillary surface altitude is mapped to the other meshes
+  // (setup_orography_alg), which then have their own.
   std::vector<const Coordinates*> all_coordinates = {&model.coordinates};
-  if (model.shifted) all_coordinates.push_back(&model.shifted->coordinates);
-  for (auto& level : model.coarse_levels) all_coordinates.push_back(&level->coordinates);
+  std::vector<const ancil::SurfaceAltitude*> altitude_of = {&surface_altitude};
+  const auto add_mesh = [&](const Coordinates& c, const ancil::SurfaceAltitude& sa) {
+    all_coordinates.push_back(&c);
+    altitude_of.push_back(&sa);
+  };
+  std::vector<ancil::SurfaceAltitude> chain_altitude(model.coarse_levels.size());
+  if (ancil_orography) chain_altitude = ancil::map_surface_altitude_to_chain(model, surface_altitude);
+  ancil::SurfaceAltitude aerosol_altitude;
+  if (ancil_orography && model.aerosol_level) aerosol_altitude = ancil::map_surface_altitude(model, surface_altitude, *model.aerosol_level);
+  if (model.shifted) add_mesh(model.shifted->coordinates, surface_altitude);
+  for (std::size_t i = 0; i < model.coarse_levels.size(); ++i) add_mesh(model.coarse_levels[i]->coordinates, chain_altitude[i]);
+  if (model.aerosol_level) add_mesh(model.aerosol_level->coordinates, aerosol_altitude);
+  if (model.aerosol_shifted) add_mesh(model.aerosol_shifted->coordinates, aerosol_altitude);
   if (ancil_orography || orography) {
     model.coordinates_before_orography = std::make_unique<Coordinates>(model.coordinates);
     Coordinates& flat = *model.coordinates_before_orography;
@@ -1757,11 +1841,11 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       Kokkos::deep_copy(flat.chi[d].data(), model.coordinates.chi[d].data());
     }
   }
-  for (const Coordinates* cp : all_coordinates) {
-    const Coordinates& c = *cp;
+  for (std::size_t mesh_index = 0; mesh_index < all_coordinates.size(); ++mesh_index) {
+    const Coordinates& c = *all_coordinates[mesh_index];
     if (ancil_orography) {
       log_event("assign_orography_field: Assigning orography from surface_altitude field.");
-      ancil::assign_orography(s, model.config, c, surface_altitude);
+      ancil::assign_orography(s, model.config, c, *altitude_of[mesh_index]);
     } else if (orography) {
       log_event("assign_orography_field: Assigning analytic orography.");
       assign_analytic_orography(s, model.config, c);
@@ -1776,6 +1860,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (model.shifted)
     model.shifted->constants =
         std::make_unique<FemConstants>(model.shifted->meshes, model.shifted->coordinates, model.spaces);
+  for (MeshLevel* level : {model.aerosol_level.get(), model.aerosol_shifted.get()})
+    if (level) level->constants = std::make_unique<FemConstants>(level->meshes, level->coordinates, model.spaces);
 
   log_event("GungHo: Creating prognostics...");
   model.u = Field(model.fs(FsKind::W2), "u");
