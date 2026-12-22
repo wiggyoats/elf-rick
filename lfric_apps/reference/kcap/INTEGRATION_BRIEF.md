@@ -8,22 +8,24 @@ all 72 steps, and the same for `reference/atm/scm-bomex-rand` (theta perturbed,
 columns differ). Then add both as regression tests beside
 `regression_atm_scm_bomex_nophys`.
 
+Paths below are relative to the repository's `lfric_apps/` folder.
+
 ## Where things stand
 
 - Read `README.md`, `ATM_PLAN.md`, and the latest `JOURNAL.md` entries first.
 - Stage 1 is done: with every scheme off, the port already runs this
   configuration bit for bit (`regression_atm_scm_bomex_nophys`; run with
   `--program-name=lfric_atm`). The physics-only step is `step_physics_only` in
-  `port/src/apps/gungho_model/semi_implicit.cpp`, and `slow_physics`,
+  `applications/gungho_model/semi_implicit.cpp`, and `slow_physics`,
   `fast_physics`, `map_physics_fields` etc. are in `physics.cpp` and
   `column_physics.cpp`.
 - **Every physics kernel BOMEX calls is ported and bit for bit** on captured
-  Fortran calls: `port/src/physics/kernels/<kernel>.cpp`, the UM, JULES and
-  convection routines under `port/src/physics/um` and `port/src/physics/jules`,
+  Fortran calls: `interfaces/*_interface/kernel/<kernel>.cpp`, the UM, JULES and
+  convection routines under `science/physics_schemes/um` and `../jules/jules`,
   module state under `.../modules`. They are tested by `ctest -R kcap`. Each
   kernel file has a *runner* registered with `LFRIC_KCAP_KERNEL`. It takes the
   kernel's arguments, by the names the Fortran capture recorded, from a
-  `kcap::Record`, and calls the kernel (see `port/src/physics/kcap.hpp`).
+  `kcap::Record`, and calls the kernel (see `../lfric_core/support/kcap.hpp`).
 
 ## How to call a kernel from the port
 
@@ -53,7 +55,7 @@ the Fortran does on one process, with 1-based maps (`map = (cell-1)*ndata*nlev
 + 1`). Check a captured map (`<key>_1_in.bin`, read it with
 `reference/kcap/compare_captures.py`'s `read`) to confirm `ndf` and the
 layout. Physics fields go in a new structure, e.g.
-`port/src/apps/gungho_model/atm_fields.{hpp,cpp}`, with the algorithm ports
+`applications/gungho_model/atm_fields.{hpp,cpp}`, with the algorithm ports
 in e.g. `atm_physics.{hpp,cpp}`. Keep the Fortran's names: derived_fields,
 turbulence_fields, convection_fields, cloud_fields, microphysics_fields,
 surface_fields, soil_fields, snow_fields, ...
@@ -108,7 +110,7 @@ the final checksums.
 - Keep the Fortran's order of operations exactly (README "Why bit-for-bit
   worked"), including the builtins in the PSy layer.
 - Do not break anything: before finishing, run the regression suite
-  (`ctest --test-dir port/build/release -j 8`, a few minutes, in the
+  (`ctest --test-dir build/release -j 8`, a few minutes, in the
   background) and keep it at 100%. The kcap tests must keep passing too.
 - Do not edit anything under `reference/` (you may create run directories
   under `run-port/`). Do not commit.
