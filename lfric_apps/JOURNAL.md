@@ -7948,3 +7948,55 @@ To measure (glob-gal10 for the baseline; on a quiet machine):
 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10(_ukca_long|_dump_strattrop|)$'
 perf record -g -o /tmp/ukca.perf ctest -R 'regression_atm_glob_gal10_dump_strattrop$' && perf report -i /tmp/ukca.perf --no-children
 ```
+
+## 2026-12-22 - The options the audit left: internal flux, idealised ancillaries, checkpoint dump (branch suite-options-3)
+
+NOT BUILT, NOT TESTED (each changed file syntax-checked only). Based on review-fixes, where the three are refused by name.
+
+- **`surf_temp_forcing='int_flux'`**: `AtmPhysics::surf_temp_forcing_alg` (internal_flux_kernel) before `jules_exp`; the flux uniform or from the file
+  `int_flux_ancil`. The field is checkpointed.
+- **`ancil_option='idealised'`**: `ancil::read_idealised_fields`, the gases whose `*_rad_opt` is 'ancil' from `gas_mmr_ancil`.
+- **`init_option='checkpoint_dump'`**: `starts_from_checkpoint` is true for it and for a restart. A checkpoint dump is a new run otherwise: the random seed
+  and the energy correction start afresh, `zero_w2v_wind` applies, the time-varying ancillaries are populated, `process_inputs_alg` does the sea ice, the sea
+  surface temperature and the snow analysis. With it the ancillary orography and the sources 'surf' (one record, no interpolation).
+- **`amip_ice_thick`** and daily series of the sea surface temperature and sea ice, which the climate tasks use.
+- **Port errors fixed on the way:** the two sea axes were always yearly climatologies; a restart with an IAU added the analysis increments again;
+  `fail_on_non_converged` and `adv_turb_field` were true when left out of the namelist (the Fortran: false; not all of the port's logicals followed it
+  then, see the next entry); a record in the year before the calendar origin stopped
+  the run; `iau_sst` stopped every checkpoint for a field that exists only with the ocean coupling.
+- **Audit:** `OPTION_AUDIT.md` has a column for what was compared; `tools/option_coverage.py` lists the values of the suite that no reference case has.
+- **Cases** (`make_glob_cases.sh`, stand-in inputs of `make_standin_option_inputs.py`; tests left out until the checksums exist): camembert, camembert-nonuni,
+  gal10-ckptdump, gal10-ckptdump-anc, gal10-dump-ancil-upd-reynolds. Nothing was made or run except the stand-in files, in a scratch directory.
+- **Doubts:** whether the Fortran runs camembert with the ga9 spectra (they lack hydrogen's bands; hd209458b runs with them); the yearly test of the sea axes asks XIOS
+  for the field's axis after the context is closed, a call the port did not make before; the snow analysis' values are ours and may meet limits in JULES;
+  no case has the internal flux in a checkpoint or a restart with an IAU.
+
+To verify, in this order: build; the whole host suite (the changes to the time axes, the solvers' defaults and the IAU touch cases that ran); then in the reference tree
+`bash lfric_apps/reference/scripts/make_glob_cases.sh camembert camembert-nonuni gal10-ckptdump gal10-ckptdump-anc gal10-dump-ancil-upd-reynolds`,
+`bash lfric_apps/reference/scripts/run_atm.sh glob-<case>` for each, configure again, and
+`ctest -R "atm_glob_(camembert|gal10_ckptdump|gal10_dump_ancil_upd_reynolds)"`. The two ckptdump cases need the checkpoint of
+`glob-gal10-dump-ancil-ckpt-w2` (run it first if its restart file is not there).
+
+## 2026-12-22 - Options left out of the namelist
+
+NOT BUILT, NOT TESTED (each changed file syntax-checked only). The entry above corrected two logicals; seventeen places still took a left-out logical as true
+(`monitor_convergence` of three solvers in both applications among them: a solver would have stopped at its tolerance where the Fortran runs all its iterations).
+
+- **All logicals** left out are now false, as in the Fortran's configuration modules.
+- **Enumerations, integers and reals** left out hold a missing-data value there. The port stops with the option's name when it is used and left out: the table
+  `required_options` in `gungho_model.cpp` gives each with the conditions under which the Fortran uses it. gravity_wave has no table: of the options it
+  reads with a fallback of another value, its namelists leave none out.
+- **`tools/option_defaults.py`** compares every fallback with the Fortran's module and fails on one that is neither the same, nor required, nor listed with a
+  reason. With `--against <revision>` it lists each changed fallback and the namelists that leave the option out.
+- **No existing case changes**, by the script over the 401 reference namelists, the 101 configurations of the suite and the examples of gungho_model and lfric_atm. The
+  affected options they do leave out: `sample_physics_scalars` and `_winds` (all without physics), `normal_only` (none with limited_area), `adv_turb_field` (none
+  with the HoC scheme), `fail_on_non_converged` (looked at only by a solver that misses its tolerance, which stopped the run before).
+- **`gungho_model/lam_example`** (the driver and the limited-area namelists of baroclinic and straka, not cases of ours) leaves out `monitor_convergence` and
+  `share_stencil_extent`, now false. It also leaves out options that the Fortran has no value for (`theta_variable`, `min_val_method`, `horizontal_method`,
+  `encorr_usage`, `partitioner` and others), so the port stops and names the first.
+- **The gases' options** were read from `&radiation` instead of `&radiative_gases` in tracer_transport.cpp and atm_physics.cpp, which gave the fallback always.
+- **Doubts:** the conditions of `required_options` were taken from the Fortran's uses by reading; one that is too wide stops a run that the Fortran makes. The
+  script finds fallbacks by their form (`get_logical`, `get_string`, `raw(...) ? :`, `if (raw(...))`), and does not see one written otherwise.
+
+To verify: build, then the whole host suite (every gungho_model case goes through the new check).
+`python3 lfric_apps/tools/option_defaults.py --against origin/review-fixes <lfric_atm working dir>,<gungho_model working dir> lfric_apps/reference <suite>`
