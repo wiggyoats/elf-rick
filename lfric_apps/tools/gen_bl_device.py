@@ -10,8 +10,8 @@ method as the microphysics' generator):
   * every function is KOKKOS_INLINE_FUNCTION (host + device, no separate objects);
   * A1/A2/A3 and V1/V2/V3 (support/farray_dev.hpp: the Fortran-style arrays over the per-thread arena of
     support/dev_arena.hpp) replace the host's, svec / std::vector become dvec;
-  * `throw std::runtime_error(...)` becomes BDEV_FAIL() (traps; bl_exp.cpp checks every unsupported option before it
-    launches, so none is reachable);
+  * `throw std::runtime_error(...)` becomes BDEV_FAIL() (traps; device_options_ok() in bl_exp.cpp tests every one of these
+    options before a launch, so none is reachable: a new refusal in the files below needs its condition there);
   * std::exp / log / cos / tanh become lfric::dlibm (glibc's algorithms ported to the device, bit for bit);
   * module variables resolve to a replica namespace lfric::physics::bdev::<module>: constants are the host's constexprs,
     run-time variables are __constant__ copies that bdev::upload() fills from the host's before a launch.
