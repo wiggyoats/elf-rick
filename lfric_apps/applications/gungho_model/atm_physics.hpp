@@ -154,7 +154,14 @@ class AtmPhysics {
   void column_totals();
   void cloud_amounts();
   void column_diagnostics();
+  atm::Fld relative_humidity(bool water_only);
   void mean_sea_level_pressure();  // pmsl.cpp
+  // plev_diags.cpp
+  void pressure_level_diagnostics();
+  void vorticity_and_divergence_diagnostics();
+  atm::Fld blank_levels(std::size_t n) const;
+  atm::Fld on_pressure_levels(const atm::Fld& data, const atm::Fld& exner, const std::vector<double>& levels) const;
+  std::shared_ptr<lfric::Operator> im3_div_h_;  // the inverse W3 mass matrix times the horizontal divergence
   // SKEB's copy of dx_at_w2, once a diagnostic has exchanged the model's
   void stph_dx_exchanged(const lfric::Field& dx_at_w2);
   // init_diagnostic_field of an optional output of a kernel: the store's field `name`, zero and on `like` ("2d", "w3", "wtheta", or a field of the store) when a file takes the

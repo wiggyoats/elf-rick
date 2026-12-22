@@ -638,6 +638,8 @@ SITES = [
     ]),
     ("conservation.cpp", [(r"", "option:coord_system 'xyz', in no suite task")]),
     ("diagnostic_requests.cpp", [(r"include one another", "input"), (r"", "diagnostics")]),
+    ("plev_diags.cpp", [(r"need the pressure level", "input"), (r"lowest order", "option:higher order")]),
+    ("vorticity_diags.cpp", [(r"lowest order", "option:higher order")]),
     ("diagnostics.cpp", [(r"native coordinates|lowest-order W2|diagnostic is not", "option:coord_system 'xyz' or higher order"), (r"timestep calendar", "model")]),
     ("energy_correction.cpp", [(r"", "sections")]),
     ("ffsl.cpp", [

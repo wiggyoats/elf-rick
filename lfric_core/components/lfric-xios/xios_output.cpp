@@ -522,6 +522,19 @@ class XiosOutput final : public Output {
     return n;
   }
 
+  std::vector<double> axis_values(const std::string& id) override {
+    bool valid = false;
+    cxios_axis_valid_id(&valid, id.c_str(), len(id));
+    if (!valid) throw std::runtime_error("XIOS: the XML has no axis " + id);
+    Ptr axis;
+    cxios_axis_handle_create(&axis, id.c_str(), len(id));
+    if (!cxios_is_defined_axis_value(axis)) throw std::runtime_error("XIOS: the axis " + id + " has no values");
+    int n = axis_n_glo(id);
+    std::vector<double> values(static_cast<std::size_t>(n));
+    cxios_get_axis_value(axis, values.data(), &n);
+    return values;
+  }
+
   std::string field_axis_ref(const std::string& id) override {
     Ptr field;
     cxios_field_handle_create(&field, id.c_str(), len(id));
