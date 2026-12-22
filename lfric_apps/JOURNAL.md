@@ -8056,3 +8056,49 @@ column-scratch lints, the boundary-layer traps, and that every line of every bra
 Syntax-checked (g++, one file at a time): the files named in each merge commit. No CUDA code was seen by a compiler.
 
 To verify: `verify/PLAN.md`, beside the worktrees.
+
+## 2026-12-22 - Fields that stay on the device between the physics kernels (branch device-residency). NOT BUILT, NOT TESTED
+
+Coding only: g++ `-fsyntax-only` on the host builds of every file that uses the store's fields, and on the changed device support with stand-ins for the CUDA
+names. The CUDA side of `atm_fields.cpp` (the store's device loops) could not be checked that far. Opt-in by `LFRIC_RESIDENT=1`; without it the store
+and the kernels take today's steps. This builds the lists of "Which fields go back and forth in a physics step" above.
+
+- **Who has the current values** (`lfric_core/support/resident.hpp`, which states the rules). `Fld::r` is now a `ResidentArray`. Its values can only be reached through accessors
+  and each accessor is the announcement: const access is a host read, non-const a host write, and a kernel or device loop asks for a device pointer. So the halo exchange, XIOS,
+  the checkpoint, the IAU, the start dump, stochastic physics, the coarse aerosol store and the host loops of the driver are covered without a line in any of them. Nudging works
+  on the model's own fields.
+- **One copy, not two.** With `LFRIC_RESIDENT=1` the values stay in managed memory, which the driver keeps coherent, and the bookkeeping only decides where the pages are sent and
+  what is not sent home. A missed announcement, or a kernel that falls back to the host in the middle of a step, then costs time and cannot give an old value. With
+  a buffer on each side the same slip would be a silent wrong answer.
+- **What the type cannot see** is a pointer kept from one access and used after a kernel. By reading there is none: I went through every use of `.r` in the application.
+- **The check** (`LFRIC_RESIDENT=check`, any build) makes a second copy after all. In a CPU build the 15 kernels with a device version and the store's loops work on it, on the host's
+  processor. Copies that are both current are compared before each read; the copy that is not current is filled with a pattern, which must still be there when it is refreshed. A
+  difference stops the run with the field, what runs and what ran before. `tests/resident_check.cpp` provokes each kind of mistake.
+- **Read or written?** From the metadata of the Fortran kernels (`tools/gen_atm_access.py`, `atm_access.inc`; 89 of 90 call sites, `cosp` counts as writing everything). A C++ kernel that
+  changes an argument declared GH_READ is found by the check; on the host path the record is compared with the field, and a change is taken as before.
+- **The store's loops** (`setval`, `setval_X`, the sums, products and quotients, `import_field`, `export_field`) run on the device when a kernel there uses the field they write, or when an
+  operand is current only there. Same operations in the same order per element. An unset value is a NaN, and a GPU makes other NaNs than x86, so `support/device_nan.hpp` gives
+  the host's. A field made again each step (`create_like`) keeps its memory and its place.
+- **The count** (`LFRIC_RESIDENT_BYTES=1`, `=2` for each step; any build). It prints MB per step each way, by field and by cause, and what launches that send every argument would move.
+  Expected for `glob-gal10` at 864 columns on a step without a full radiation call, from the same simulation on paper as before: 362 to and 155 from the device for every argument,
+  and with this branch about 8 each way. That is more than the 11 MB estimated above, which left out the host loops of `map_physics_fields`. What remains is `bl_exp_du`'s inputs from
+  `interp_bl`, `map_physics_fields`, `pc2_homogeneous`, `fsd_condensate`, and the radiation's heating rates. The model's own fields, whose pages move by themselves, are not counted.
+
+**Doubts, most serious first.**
+
+1. With one managed copy the time depends on the driver: the read-mostly advice, prefetches of 0.5 MB fields, and page faults where the host reads single elements. If
+   `LFRIC_RESIDENT_BYTES` shows little traffic and the run is still slow, this is where to look. Nothing here has been measured.
+2. A host loop over `f.r[k]` now tests a flag for each element, also with the switch off. The store's own loops take the pointer once instead. The others (ancillaries,
+   stochastic physics, a few in `atm_physics.cpp`) may run a little slower; the values are the same.
+3. If both operands are NaNs with different bits, the host's result depends on the order the compiler gave them, and the device's need not agree.
+4. The check cannot find a mistake that both copies share, for example a kernel whose device code is wrong. That is what the regressions are for.
+
+To verify (from `lfric_apps`), in this order:
+
+- `python3 tools/gen_atm_access.py --check`; `for g in mphys surface surface_imp surface_extra orographic_drag spectral_gwd; do python3 tools/gen_${g}_device.py --check; done`
+- CPU build: `ctest -R "resident_"`, then the whole suite with the switch unset (every value must be as before; compare the times too)
+- CPU build: `LFRIC_RESIDENT=check LFRIC_RESIDENT_BYTES=1 ctest -V -R "regression_atm_(glob_(aqua|gal10|gal10_dump_ancil_murk|gal10_stph|coma9)|scm_bomex|lam_ral4_seuk)$"`, and those with the
+  IAU, a checkpoint, XIOS output, `coarse_rad_aerosol` and several ranks. They must give the reference's results, with no "LFRIC_RESIDENT=check:" line
+- CUDA build: `ctest -R "resident_"` (it also tests the NaNs of `device_nan.hpp` on the GPU); then with all the device switches on, `LFRIC_RESIDENT` unset, `=check` and `=1`:
+  `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`
+- the same with `LFRIC_PHYS_TIMING=1 LFRIC_RESIDENT_BYTES=1`, unset against `=1`
