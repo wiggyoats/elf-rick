@@ -207,7 +207,9 @@ aerosols are copied, the ozone is prolonged. The start-up call does not pass `lo
 The coarse ancillaries also work without `coarse_rad_aerosol` (the C768_MG and C896_MG options).
 
 **Checkpoints and diagnostics.** The 17 climatology fields are written and read on the aerosol mesh's domain; the case's iodef must include
-`grid_def_aero_coarse.xml` and `grid_def_radaer_coarse.xml`. The port writes none of the GLOMAP and RADAER diagnostics, on either mesh.
+`grid_def_aero_coarse.xml` and `grid_def_radaer_coarse.xml`. The GLOMAP and RADAER diagnostics
+(`aerosol_diags.cpp`, NOT BUILT, NOT TESTED) are written on the prime mesh. On the aerosol mesh only the optical depths, the tropopause level, the dust and the droplet
+number are; the other fields' XIOS ids have the prime mesh's grid, so a file that requests them is refused.
 
 **Refused** (`read_aerosol_mesh` in `gungho_model.cpp`): no `use_multires_coupling`; the prime mesh as the aerosol mesh; `reconstruction` other than
 `'simple'`; an orography mesh other than the prime mesh; `coarse_aerosol_transport`; a limited area; one of the two coarse ancillary flags without the
