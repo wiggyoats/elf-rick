@@ -3,9 +3,11 @@
 // specified_scalars_tstar). Land points, sea ice and the optional diagnostics throw.
 #include "interfaces/jules_interface/kernel/jules_exp.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <vector>
 
 #include "support/fortran.hpp"
 #include "jules/host/stochastic_physics_run_mod.hpp"
@@ -41,6 +43,9 @@
 #include "science/physics_schemes/um/modules/radiation_config_mod.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
 #include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "interfaces/jules_interface/kernel/jules_exp_device_gen.hpp"
+#endif
 
 // The land-only arguments (soil, snow, vegetation, urban fields) are not used on the sea path.
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -1164,6 +1169,65 @@ double* opt(kcap::Record& r, const char* name) {
   return a.count() <= 1 ? nullptr : a.r8();
 }
 
+#ifdef KOKKOS_ENABLE_CUDA
+// 8-byte words per column of the interleaved arena: the arrays over the tiles, plant types, soil and snow layers and canopy layers that
+// one column has at a time, counted generously (LFRIC_MDEV_PEAK prints the use; an arena that runs out stops the kernel).
+std::size_t jules_exp_words() {
+  const std::size_t tiles = jules_surface_types_mod::ntype + 4, pft = jules_surface_types_mod::npft, soil = jules_soil_mod::sm_levels,
+                    snow = jules_snow_mod::nsmax, layers = std::max(jules_vegetation_mod::ilayers, 0) + 1,
+                    ice = jules_sea_seaice_mod::nice_use;
+  return 160 * tiles + 64 * pft + 64 * soil + 24 * tiles * snow + 8 * tiles * soil + 12 * pft * layers + 12 * layers + 80 * ice + 1024;
+}
+
+// Runs the columns on the device; false when this call needs the host code: optional diagnostics, or an option the host code refuses
+// (surface_host::device_options_ok, generated with the device copy from the refusals' conditions: tools/gen_surface_device.py stops
+// when a refusal has none).
+bool run_device(kcap::Record& r) {
+  using devrun::DeviceTiming;
+  if (opt(r, "z0h_eff") || opt(r, "chr10m")) return false;
+  const int32_t ncells = r.i4s("ncells");
+  if (ncells < 1) return true;
+  bool land = false;
+  {
+    namespace jc = jules_control_init_mod;
+    const double* tile_fraction = r.r8("tile_fraction");
+    const int32_t* map = r.i4("map_adspc2_tile_fraction");
+    const int32_t ndf = r.i4s("ndf_adspc2_tile_fraction");
+    for (int i = 0; i < ncells && !land; ++i)
+      for (int nn = 0; nn < jc::n_land_tile; ++nn) land = land || tile_fraction[map[std::size_t(i) * ndf] + nn - 1] > 0.0;
+  }
+  const std::vector<double> z0h_z0m = z0h_z0m_tiles();
+  if (!surface_host::device_options_ok(land) || !surface_host::tables_fit(z0h_z0m)) return false;
+
+  // LFRIC_SURFACE_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_SURFACE_STAGE=0: the managed fields in place
+  static DeviceTiming timing("jules_exp", "LFRIC_SURFACE_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_SURFACE_STAGE", '0');
+  timing.start(ncells);
+  sdev::JulesExpDevice f;
+  devrun::DeviceArrays arrays(r, staged);
+  sdev::bind_arguments(r, arrays, f);
+  // the fields the coastal stencil reads from neighbouring cells, built by the host for the whole domain
+  const surface_host::WholeDomainHost whole = surface_host::whole_domain(r);
+  f.whole = whole.w;
+  std::vector<double> wide[5];
+  if (jules_sea_seaice_mod::buddy_sea_on) {
+    const A2<double>* from[5] = {&whole.flandg_all, &whole.u_1_all, &whole.v_1_all, &whole.u_0_all, &whole.v_0_all};
+    const double** to[5] = {&f.whole.flandg_all, &f.whole.u_1_all, &f.whole.v_1_all, &f.whole.u_0_all, &f.whole.v_0_all};
+    for (int k = 0; k < 5; ++k) {
+      wide[k].assign(from[k]->v.begin(), from[k]->v.end());
+      arrays.in(wide[k], *to[k]);
+    }
+  }
+  arrays.upload();
+  timing.mark(DeviceTiming::upload, true);
+
+  sdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream(), z0h_z0m, radiation_config_mod::topography == "horizon");
+  const std::size_t words = jules_exp_words();
+  devrun::launch_columns("jules_exp", f, arrays, timing, ncells, words);
+  return true;
+}
+#endif  // KOKKOS_ENABLE_CUDA
+
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   if (nml.get_string("section_choice", "surface") != "jules")
@@ -1199,6 +1263,13 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   }
   c_kappai_mod::init(nml);
 
+#ifdef KOKKOS_ENABLE_CUDA
+  // Opt-in (LFRIC_SURFACE_DEVICE=1): not built, tested or timed yet (JOURNAL 2026-12-22), so the host is the default.
+  static const bool want_device = devrun::environment_is("LFRIC_SURFACE_DEVICE", '1');
+  if (want_device && devphys::enabled() && run_device(r)) return;
+  if (want_device && std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "jules_exp device: host fallback (enabled=%d)\n", int(devphys::enabled()));
+#endif
   jules_exp_code(
         r.i4s("nlayers"),
         r.i4s("ncells"),

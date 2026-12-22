@@ -35,7 +35,7 @@ import os
 import re
 import sys
 
-from device_checks import check_bodies, stop_on, undefined_modules
+from device_checks import check_bodies, stop_on, undefined_modules, unknown_namespaces
 from device_traps import SAME, RunDevice, Traps, Unreachable
 
 UM = "science/physics_schemes/um"
@@ -714,7 +714,8 @@ def main():
             replica.append("// not variables of %s: %s" % (mod, ", ".join(sorted(missing))))
 
     stop_on(check_bodies(parts, set(uploads), HELPERS, {"assign", "data"}, ARRAY_TYPES) +
-            undefined_modules(parts, set(uploads), constants), "gen_mphys_device.py")
+            undefined_modules(parts, set(uploads), constants) +
+            unknown_namespaces(parts, set(mods) | {"std", "numeric_limits", "lfric", "dlibm"}), "gen_mphys_device.py")
 
     out = [PRELUDE]
     out.append("// ---- replica of the module variables the device code reads\n")

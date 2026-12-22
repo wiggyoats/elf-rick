@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -17,6 +19,10 @@
 #include "science/physics_schemes/um/modules/orographic_drag_config_mod.hpp"
 #include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#ifdef KOKKOS_ENABLE_CUDA
+#include "support/device_run.hpp"
+#include "interfaces/physics_schemes_interface/kernel/orographic_drag_device_gen.hpp"
+#endif
 
 namespace lfric::physics {
 
@@ -170,7 +176,94 @@ void orographic_drag_code(int32_t max_pos_cells, int32_t nlayers, double* du_oro
   }
 }
 
+#ifdef KOKKOS_ENABLE_CUDA
+namespace odev {
+
+// One thread per column of cell_index: the device copy of orographic_drag_code with seg_len = 1.
+struct OrographicDragDevice {
+  int32_t max_pos_cells, nlayers, ndf_w3, undf_w3, ndf_wth, undf_wth, ndf_2d, undf_2d, first;
+  double *du_blk, *dv_blk, *du_gwd, *dv_gwd, *dt_blk, *dt_gwd;
+  const double *u, *v, *wetrho, *theta, *exner, *sd, *gxx, *gxy, *gyy, *mv, *mcl, *mci, *hw3, *hwth;
+  double *txb, *tyb, *txg, *tyg;
+  const int32_t *map_w3, *map_wth, *map_2d, *cells;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {
+    orographic_drag_code(max_pos_cells, nlayers, du_blk, dv_blk, du_gwd, dv_gwd, dt_blk, dt_gwd, u, v, wetrho, theta, exner, sd,
+                         gxx, gxy, gyy, mv, mcl, mci, hw3, hwth, txb, tyb, txg, tyg, ndf_w3, undf_w3, map_w3, ndf_wth, undf_wth,
+                         map_wth, ndf_2d, undf_2d, map_2d, 1, cells + first + c);
+  }
+};
+
+}  // namespace odev
+#endif  // KOKKOS_ENABLE_CUDA
+
 namespace {
+
+#ifdef KOKKOS_ENABLE_CUDA
+// Runs the columns of cell_index on the device; false when this call needs the host code: an option the host code refuses
+// (odev_host::device_options_ok, generated with the device copy: tools/gen_orographic_drag_device.py stops when a refusal has no
+// condition there).
+bool run_device(kcap::Record& r) {
+  using devrun::DeviceTiming;
+  if (!odev_host::device_options_ok()) return false;
+  const int columns = int(r.get("cell_index").count());
+  if (columns < 1) return true;
+  // several calls in one record with the stress diagnostics on: the host code refuses
+  if (columns > r.i4s("seg_len"))
+    for (const char* name : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"})
+      if (r.get(name).count() > 1) return false;
+  // LFRIC_OROGRAPHIC_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_OROGRAPHIC_STAGE=0: the managed fields in place
+  static DeviceTiming timing("orographic_drag", "LFRIC_OROGRAPHIC_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_OROGRAPHIC_STAGE", '0');
+  timing.start(columns);
+  odev::OrographicDragDevice f;
+  f.max_pos_cells = r.i4s("loop_upper_bound");
+  f.nlayers = r.i4s("nlayers");
+  f.ndf_w3 = r.i4s("ndf_w3");
+  f.undf_w3 = r.i4s("undf_w3");
+  f.ndf_wth = r.i4s("ndf_wtheta");
+  f.undf_wth = r.i4s("undf_wtheta");
+  f.ndf_2d = r.i4s("ndf_adspc1_sd_orog");
+  f.undf_2d = r.i4s("undf_adspc1_sd_orog");
+  devrun::DeviceArrays arrays(r, staged);
+  arrays.inout("du_blk", f.du_blk);
+  arrays.inout("dv_blk", f.dv_blk);
+  arrays.inout("du_orog_gwd", f.du_gwd);
+  arrays.inout("dv_orog_gwd", f.dv_gwd);
+  arrays.inout("dtemp_blk", f.dt_blk);
+  arrays.inout("dtemp_orog_gwd", f.dt_gwd);
+  arrays.in("u_in_w3", f.u);
+  arrays.in("v_in_w3", f.v);
+  arrays.in("wetrho_in_w3", f.wetrho);
+  arrays.in("theta_in_wth", f.theta);
+  arrays.in("exner_in_w3", f.exner);
+  arrays.in("sd_orog", f.sd);
+  arrays.in("grad_xx_orog", f.gxx);
+  arrays.in("grad_xy_orog", f.gxy);
+  arrays.in("grad_yy_orog", f.gyy);
+  arrays.in("mr_v", f.mv);
+  arrays.in("mr_cl", f.mcl);
+  arrays.in("mr_ci", f.mci);
+  arrays.in("height_w3", f.hw3);
+  arrays.in("height_wth", f.hwth);
+  arrays.in("map_w3", f.map_w3);
+  arrays.in("map_wtheta", f.map_wth);
+  arrays.in("map_adspc1_sd_orog", f.map_2d);
+  arrays.in("cell_index", f.cells);
+  // the stress diagnostics (one element unless wanted)
+  f.txb = f.tyb = f.txg = f.tyg = nullptr;
+  if (r.get("taux_blk").count() > 1) arrays.inout("taux_blk", f.txb);
+  if (r.get("tauy_blk").count() > 1) arrays.inout("tauy_blk", f.tyb);
+  if (r.get("taux_gwd").count() > 1) arrays.inout("taux_gwd", f.txg);
+  if (r.get("tauy_gwd").count() > 1) arrays.inout("tauy_gwd", f.tyg);
+  arrays.upload();
+  timing.mark(DeviceTiming::upload, true);
+
+  odev::upload(Kokkos::DefaultExecutionSpace().cuda_stream());
+  const std::size_t words = odev::column_words(f.nlayers);
+  devrun::launch_columns("orographic_drag", f, arrays, timing, columns, words);
+  return true;
+}
+#endif  // KOKKOS_ENABLE_CUDA
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
@@ -178,6 +271,13 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   timestep_mod::init(nml);
   g_wave_input_mod::init_orographic(nml);
   orographic_drag_config_mod::init(nml);
+#ifdef KOKKOS_ENABLE_CUDA
+  // Opt-in (LFRIC_OROGRAPHIC_DEVICE=1): not built, tested or timed yet (JOURNAL 2026-12-22), so the host is the default.
+  static const bool want_device = devrun::environment_is("LFRIC_OROGRAPHIC_DEVICE", '1');
+  if (want_device && devphys::enabled() && run_device(r)) return;
+  if (want_device && std::getenv("LFRIC_MDEV_PEAK"))
+    std::fprintf(stderr, "orographic_drag device: host fallback (enabled=%d)\n", int(devphys::enabled()));
+#endif
   auto tau = [&](const char* name) -> double* { return r.get(name).count() == 1 ? nullptr : r.r8(name); };
   // A call is seg_len columns, cell_index(1:seg_len). The model's orographic_drag_alg calls the kernel on segments
   // of gw_segment columns with orography (the last one shorter); Store::orographic_drag passes all those columns in

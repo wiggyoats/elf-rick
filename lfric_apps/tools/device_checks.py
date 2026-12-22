@@ -133,6 +133,21 @@ def undefined_modules(parts, replicated, constants, functions=()):
     return sorted(set(errors))
 
 
+def unknown_namespaces(parts, known):
+    """Qualifiers (x in x::name) that are not in `known`: a module the generator has not replicated would resolve to the host's."""
+    errors = []
+    for rel, sig, body in parts:
+        if sig is None:
+            continue
+        b = strip_comments(sig + "\n" + body)
+        aliases = set(re.findall(r"namespace (\w+) =", b))
+        for q in sorted(set(re.findall(r"\b(\w+)(?:<[\w:]+>)?::", b)) - set(known) - aliases):
+            errors.append("%s (%s): %s:: is not a namespace the generator knows" % (func_name(sig), rel, q))
+        for q in sorted(set(re.findall(r"using namespace (?:\w+::)*(\w+);", b)) - set(known)):
+            errors.append("%s (%s): using namespace %s, which the generator does not know" % (func_name(sig), rel, q))
+    return errors
+
+
 def stop_on(errors, script):
     if errors:
         raise SystemExit("%s: the device code would be wrong:\n  %s" % (script, "\n  ".join(errors)))
