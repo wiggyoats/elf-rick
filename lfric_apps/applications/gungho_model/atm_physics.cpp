@@ -2165,6 +2165,11 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     for (const char* n : {"cca", "ccw"}) Store::setval(store[n], 0.0);
   }
   if (nml_.get_string("physics", "blayer_placement", "fast") == "b4conv") throw std::runtime_error("atm physics: blayer_placement b4conv is not ported");
+  // (with 'slow' the Fortran calls these from slow_physics_alg and not from here)
+  if (sc.bl && nml_.get_string("physics", "blayer_placement", "fast") != "fast")
+    throw std::runtime_error("atm physics: blayer_placement other than fast is not ported");
+  if (sc.conv_um && nml_.get_string("physics", "convection_placement", "fast") != "fast")
+    throw std::runtime_error("atm physics: convection_placement other than fast is not ported");
   // Balance the cloud before the rest of the fast physics
   if (nml_.get_logical("cloud", "cloud_call_b4_conv", false) && sc.cloud_um) {
     if (!sc.pc2) throw std::runtime_error("atm physics: cloud_call_b4_conv other than with pc2 is not ported");
