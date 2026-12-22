@@ -31,6 +31,7 @@
 #include "applications/gungho_model/physics.hpp"
 #include "applications/gungho_model/physics_kernels.hpp"
 #include "applications/gungho_model/skeb_kernels.hpp"
+#include "applications/gungho_model/time_axis.hpp"
 #include "support/gfortran_random.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/parallel.hpp"
@@ -457,7 +458,17 @@ void AtmPhysics::stochastic_physics_init() {
   const bool use_spt = n.get_logical("stochastic_physics", "use_spt", false);
   const bool use_skeb = n.get_logical("stochastic_physics", "use_skeb", false);
   const int32_t ens = (use_spt || use_skeb || use_rp) ? n.get_int("stochastic_physics", "ens_memb") : 0;
-  const std::array<int32_t, 8> ranseed = random_seed_gen(n.get_string("time", "calendar_start", ""), ens);
+  // (xios_get_current_date: a restart's clock starts at its first step; it makes the random parameters again from there, then
+  // read_checkpoint_physics puts the checkpoint's seed)
+  std::string start = n.get_string("time", "calendar_start", "");
+  if (m.config.io.checkpoint_read) {
+    const ancil::Date d = ancil::date_from_seconds(ancil::parse_date(start).seconds() + static_cast<double>(m.timestep) * dt);
+    char date[64];
+    const int sod = static_cast<int>(d.sod);
+    std::snprintf(date, sizeof date, "%04d-%02d-%02d %02d:%02d:%02d", d.year, d.month, d.day, sod / 3600, sod / 60 % 60, sod % 60);
+    start = date;
+  }
+  const std::array<int32_t, 8> ranseed = random_seed_gen(start, ens);
   if (use_rp) {
     // stph_rp_init_alg, from the seed just put: rp_ran_max numbers, the first fourteen made into [-1, 1)
     lfric::GfortranRandom g(ranseed);

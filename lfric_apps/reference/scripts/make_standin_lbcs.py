@@ -6,7 +6,11 @@ The file has the layout, variable names, dimensions and time axis that lfric_atm
 file_def_lbcs.xml (file id "lbc"): theta, exner, h_wind, upward_wind, q, qcl, qcf, qrain on the prime mesh's faces or
 edges, one record per LBC time.
 
-    make_standin_lbcs.py CASE_DIR [MESH.nc]      writes CASE_DIR/lbc/alabc_lfric.nc
+    make_standin_lbcs.py CASE_DIR [MESH.nc] [--start-dump]      writes CASE_DIR/lbc/alabc_lfric.nc
+
+With --start-dump it also writes CASE_DIR/dump/astart_lfric.nc, a start dump for the regional tasks (every field of the read_lfric_fd_dump
+group of the suite's iodef_ral.xml): the atmosphere is the boundary file's first record, on the whole domain, and the surface is synthetic
+(no snow), with the land, sea and orography patterns of make_standin_ancils.py --regional.
 
 The records are 150 s apart from the model's start (calendar_start of the case's configuration.nml), five of them, so
 that a run of eight 60 s steps interpolates between records, crosses record boundaries (at 150, 300 and 450 s, none on
@@ -22,10 +26,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import make_standin_ancils as sa  # noqa: E402
 from make_standin_ancils import NcFile  # noqa: E402
 
-UM_LEVELS = os.path.join(HERE, "..", "..", "port", "src", "infrastructure", "um_levels.hpp")
+UM_LEVELS = os.path.join(HERE, "..", "..", "..", "lfric_core", "infrastructure", "um_levels.hpp")
 G, CP, KAPPA = 9.80665, 1005.0, 287.05 / 1005.0
+RD, P_ZERO, RECIP_EPSILON = 287.05, 1.0e5, 461.51 / 287.05
 RECORD_SECONDS = 150
 NRECORDS = 5
 
@@ -64,9 +70,82 @@ def interp(xs, ys, x):
     return ys[-1]
 
 
+def write_start_dump(case, fx, fy, nedge, z_full, z_half, fpos, epos, theta, exner, hwind, q, water):
+    """The start dump of the regional tasks: the fields of iodef_ral.xml's read_lfric_fd_dump group, all of them."""
+    F = sa.Fields(*sa.regional_position(fx, fy))
+    nl, n = len(z_half), len(fx)
+    nc = NcFile()
+    nc.atts = [("Conventions", "UGRID-1.0"), ("title", "Stand-in start dump: synthetic data, not from any real source")]
+    n_land, n_layers, n_soil = 9, 27, 4
+    for name, length in (("nMesh2d_face", n), ("nMesh2d_edge", nedge), ("full_levels", nl + 1), ("half_levels", nl), ("land_tiles", n_land),
+                         ("snow_layers_and_tiles", n_layers), ("soil_levels", n_soil)):
+        nc.dim(name, length)
+    # the atmosphere at the start: the boundary file's functions at time 0, the specific humidities as mixing ratios
+    mixing, theta_full = {}, []
+    for name in ("m_v", "m_cl", "m_cf", "m_r"):
+        mixing[name] = []
+    for k in range(nl + 1):
+        for (x, y, i) in fpos:
+            spec = {"m_v": q(0, 0.0, z_full[k], k, x, y, i)}
+            spec.update({c: f(0, 0.0, z_full[k], k, x, y, i) for c, f in water.items()})
+            dry = 1.0 - sum(spec.values())
+            for c, v in spec.items():
+                mixing[c].append(v / dry)
+            theta_full.append(theta(0, 0.0, z_full[k], k, x, y, i))
+    exner_half, rho = [], []
+    for k in range(nl):
+        for (x, y, i) in fpos:
+            e = exner(0, 0.0, z_half[k], k, x, y, i)
+            exner_half.append(e)
+            # the dry density of the equation of state, with the layer's mean of theta (1 + m_v / epsilon)
+            tv = [theta_full[(k + j) * n + i] * (1.0 + mixing["m_v"][(k + j) * n + i] * RECIP_EPSILON) for j in (0, 1)]
+            rho.append(P_ZERO / RD * e ** ((1.0 - KAPPA) / KAPPA) / (0.5 * (tv[0] + tv[1])))
+    face3 = [0.0] * ((nl + 1) * n)
+    sst = [t - 0.5 for t in F.sst(0)]
+    thickness = [0.1, 0.25, 0.65, 2.0]   # (m, the soil levels)
+    porosity = F.soil("sat")
+    soil_moisture = [(0.6 * s if s > 0.0 else 0.25) * 1000.0 * dz for dz in thickness for s in porosity]
+    soil_temperature = [t for dt in (0.0, -0.5, -1.0, -2.0) for t in ([290.0 + 0.1 * dt + 2.0 * math.sin(la) for la in F.lat])]
+    # (tile temperatures a little apart; nothing here is below freezing, and there is no snow)
+    tile_temperature = [290.0 + 0.3 * tile + 2.0 * math.sin(la) for tile in range(n_land) for la in F.lat]
+    values = {
+        "h_wind": [hwind(0, 0.0, z_half[k], k, x, y, e) for k in range(nl) for (x, y, e) in epos],
+        "upward_wind": face3, "theta": theta_full, "rho": rho, "exner": exner_half, **mixing,
+        "zh": [500.0] * n, "z0msea": [1.0e-4] * n, "dd_mf_cb": [0.0] * n,
+        "liquid_fraction": [min(1.0, v / 1.0e-4) for v in mixing["m_cl"]], "frozen_fraction": [min(1.0, v / 5.0e-5) for v in mixing["m_cf"]],
+        "soil_sat_frac": [0.05 if lf > 0.0 else 0.0 for lf in F.land], "water_table": [3.0] * n, "wetness_under_soil": [0.5] * n,
+        "soil_temperature": soil_temperature, "soil_moisture": soil_moisture, "surface_conductance": [2.0e-3] * n,
+        "tile_canopy_water": [0.0] * (n_land * n), "tile_temperature": tile_temperature, "tstar_sea_ice": [271.35] * n,
+        "sea_ice_temperature": [271.35] * n, "tile_snow_mass": [0.0] * (n_land * n), "tile_n_snow_layers": [0.0] * (n_land * n),
+        "tile_snow_depth": [0.0] * (n_land * n), "tile_snow_rgrain": [50.0] * (n_land * n), "snow_soot": [0.0] * n,
+        "tile_snow_under_canopy": [0.0] * (n_land * n), "tile_snowpack_density": [109.0] * (n_land * n),
+        "tile_snow_layer_thickness": [0.0] * (n_layers * n), "tile_snow_layer_ice_mass": [0.0] * (n_layers * n),
+        "tile_snow_layer_liq_mass": [0.0] * (n_layers * n), "tile_snow_layer_temp": [273.15] * (n_layers * n),
+        "tile_snow_layer_rgrain": [50.0] * (n_layers * n),
+        # (low hills: the atmosphere above was balanced over a flat surface)
+        "surface_altitude": [0.03 * h for h in F.orog], "tstar": sst,
+    }
+    values["bulk_fraction"] = [max(a, b) for a, b in zip(values["liquid_fraction"], values["frozen_fraction"])]
+    values["area_fraction"] = values["bulk_fraction"]
+    dims = {"half_level_edge_grid": ("half_levels", "nMesh2d_edge"), "half_level_face_grid": ("half_levels", "nMesh2d_face"),
+            "full_level_face_grid": ("full_levels", "nMesh2d_face")}
+    text = open(os.path.join(sa.FILE_DEF_DIR, "iodef_ral.xml")).read()
+    group = re.search(r'<field_group id="read_lfric_fd_dump_field_group".*?</field_group>', text, re.S).group(0)
+    for e in re.finditer(r"<field\s+([^>]*?)/?>", group):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', e.group(1)))
+        d = dims[a["grid_ref"]] if "grid_ref" in a else ((a["axis_ref"],) if "axis_ref" in a else ()) + ("nMesh2d_face",)
+        nc.var(a["name"], d, "d", array.array("d", values[a["name"]]),
+               [("long_name", a["long_name"]), ("units", a["unit"]), ("mesh", "Mesh2d"), ("location", "edge" if d[-1] == "nMesh2d_edge" else "face")])
+    out = os.path.join(case, "dump", "astart_lfric.nc")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    nc.write(out)
+    print("stand-in start dump: %s (%d fields, %.1f MB)" % (out, len(nc.vars), os.path.getsize(out) / 1e6))
+
+
 def main():
-    case = sys.argv[1]
-    mesh = sys.argv[2] if len(sys.argv) > 2 else None
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    case = args[0]
+    mesh = args[1] if len(args) > 1 else None
     nml = os.path.join(case, "configuration.nml")
     if mesh is None:
         mesh = os.path.join(case, re.search(r"file_prefix='([^']*)'", open(nml).read()).group(1) + ".nc")
@@ -194,6 +273,9 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     nc.write(out)
     print("stand-in LBCs: %s (%d records, %.1f MB)" % (out, NRECORDS, os.path.getsize(out) / 1e6))
+    if "--start-dump" in sys.argv:
+        write_start_dump(case, fx, fy, nedge, z_full, z_half, fpos, epos, theta, exner, hwind, q,
+                         {"m_cl": cloud(2.0e-4, 2000.0, 700.0), "m_cf": cloud(5.0e-5, 6000.0, 1500.0), "m_r": cloud(2.0e-5, 1000.0, 500.0)})
 
 
 if __name__ == "__main__":

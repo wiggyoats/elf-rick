@@ -208,14 +208,15 @@ namespace {
 // num_cells_x by num_cells_y panel shared between panel_ranks processes.
 // Positions are one-based, as in the Fortran.
 void auto_partition(const int relative_rank, const int panel_ranks, const int num_cells_x, const int num_cells_y,
-                    int& width, int& height, int& x_pos, int& y_pos, const bool row, const Partition::Alignment alignment) {
+                    int& width, int& height, int& x_pos, int& y_pos, const Partition::Decomposition decomposition,
+                    const Partition::Alignment alignment) {
   // (xy_defensive_checks: with maps between meshes every share has the same number of cells)
   const auto check_divisions = [&](const int num_xprocs, const int num_yprocs) {
     if (alignment.constrained && (num_cells_x % num_xprocs != 0 || num_cells_y % num_yprocs != 0))
       throw std::runtime_error("Panel decomposition: " + std::to_string(num_xprocs) + " x " + std::to_string(num_yprocs) +
                                " ranks must divide the panel's " + std::to_string(num_cells_x) + " x " + std::to_string(num_cells_y) + " cells");
   };
-  if (row) {  // get_row_partition: every rank takes the full height
+  if (decomposition == Partition::Decomposition::row) {  // get_row_partition: every rank takes the full height
     const int num_xprocs = panel_ranks, num_yprocs = 1;
     if (num_cells_x < num_xprocs) throw std::runtime_error("Row decomposition: more ranks than columns of cells");
     check_divisions(num_xprocs, num_yprocs);
@@ -232,6 +233,24 @@ void auto_partition(const int relative_rank, const int panel_ranks, const int nu
   const int start_width = static_cast<int>(std::lround(std::sqrt(static_cast<r_def>(mp_cells_x * mp_cells_y / panel_ranks))));
   if (start_width == 0) throw std::runtime_error("Panel decomposition: more ranks than cells of the coarsest mesh's panel");
   const int start_xprocs = mp_cells_x / start_width;
+  if (decomposition == Partition::Decomposition::auto_nonuniform) {
+    // get_auto_nonuniform_partition: the number of columns must divide the panel's width; nonuniform_decomposition gives each column its
+    // share of the ranks, rounded, whose heights are multiples of the mapping factor and differ by no more than that
+    int num_xprocs = 0;
+    for (int i = 0; i < start_xprocs && num_xprocs == 0; ++i)
+      for (const int nx : {start_xprocs - i, start_xprocs + i})
+        if (num_xprocs == 0 && (mp_cells_x % nx == 0 || !alignment.constrained)) num_xprocs = nx;
+    if (num_xprocs == 0) throw std::runtime_error("Could not automatically partition domain.");
+    const int column = ((relative_rank - 1) * num_xprocs) / panel_ranks;
+    const r_def avg_rows = static_cast<r_def>(panel_ranks) / static_cast<r_def>(num_xprocs);
+    const int row = static_cast<int>(std::fmod(static_cast<r_def>(relative_rank - 1), avg_rows));
+    const int rows = static_cast<int>(std::ceil(avg_rows * (column + 1))) - static_cast<int>(std::ceil(avg_rows * column));
+    width = num_cells_x / num_xprocs;
+    x_pos = 1 + width * column;
+    y_pos = 1 + ((row * mp_cells_y) / rows) * alignment.mapping_factor;
+    height = (((row + 1) * mp_cells_y) / rows) * alignment.mapping_factor - y_pos + 1;
+    return;
+  }
   int num_xprocs = 0, num_yprocs = 0;
   const auto fits = [&](const int nx) {
     if (panel_ranks % nx != 0) return false;
@@ -274,11 +293,12 @@ int GlobalMesh::panel_width() const {
 // The Fortran builds linked lists and then sorts each section by global id;
 // since only the sorted sections survive, this builds the sections as sets.
 Partition Partition::cubedsphere(const GlobalMesh& g, const int local_rank, const int total_ranks,
-                                 const int max_stencil_depth, const bool generate_inner_halos, const Alignment alignment) {
-  return rectangular_panels(g, 6, false, local_rank, total_ranks, max_stencil_depth, generate_inner_halos, alignment);
+                                 const int max_stencil_depth, const bool generate_inner_halos, const Alignment alignment,
+                                 const Decomposition decomposition) {
+  return rectangular_panels(g, 6, decomposition, local_rank, total_ranks, max_stencil_depth, generate_inner_halos, alignment);
 }
 
-Partition Partition::rectangular_panels(const GlobalMesh& g, const int num_panels, const bool row_decomposition,
+Partition Partition::rectangular_panels(const GlobalMesh& g, const int num_panels, const Decomposition decomposition,
                                         const int local_rank, const int total_ranks, const int max_stencil_depth,
                                         const bool generate_inner_halos, const Alignment alignment) {
   constexpr int W = 0, S = 1, E = 2, N = 3;
@@ -354,7 +374,7 @@ Partition Partition::rectangular_panels(const GlobalMesh& g, const int num_panel
 
   int num_x, num_y, start_x, start_y;
   auto_partition(relative_rank, panel_ranks, num_cells_x, num_cells_y, num_x, num_y, start_x, start_y,
-                 row_decomposition, alignment);
+                 decomposition, alignment);
 
   int start1 = start_x, end1 = start_x + num_x - 1;
   int start2 = start_y, end2 = start_y + num_y - 1, inc2 = 1;

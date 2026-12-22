@@ -94,12 +94,13 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
   // partitioner_planar for planar meshes (also on one process), else the
   // cubed-sphere partitioners.
   const Partition partition =
-      planar ? Partition::rectangular_panels(global_mesh, 1, config.partitioning.panel_decomposition == "row",
+      planar ? Partition::rectangular_panels(global_mesh, 1, Partition::decomposition_of(config.partitioning.panel_decomposition),
                                              local_rank, total_ranks, stencil_depth,
                                              config.partitioning.generate_inner_halos, alignment)
       : total_ranks == 1 ? Partition::cubedsphere_serial(global_mesh, stencil_depth)
                          : Partition::cubedsphere(global_mesh, local_rank, total_ranks, stencil_depth,
-                                                  config.partitioning.generate_inner_halos, alignment);
+                                                  config.partitioning.generate_inner_halos, alignment,
+                                                  Partition::decomposition_of(config.partitioning.panel_decomposition));
 
   // Which rank owns each global cell. (LFRic finds the owners of its halo
   // cells with a halo exchange; here the processes pool their owned lists.)
