@@ -823,14 +823,17 @@ add_test(NAME lint_column_scratch COMMAND ${PROJECT_SOURCE_DIR}/tools/check_colu
 # The opt-in device path of the radiation (socrates/rad_device.hpp) against the same captures: kcap_<lw|sw>_<case>_rad_device.
 # Without CUDA its kernels run on the host's threads, so these tests need no GPU; in a CUDA build they run on the GPU, and
 # ..._rad_device_host runs the same kernels on the host there. LFRIC_RAD_DEVICE_REQUIRE: a fall-back to the host code fails.
+# ..._rad_device_hostsum leaves the sums over the k-terms to the host's augment_radiance (LFRIC_RAD_DEVICE_SUMS=host), and
+# ..._rad_device_hostgas the interpolation of the gases' k-tables to radiance_calc (LFRIC_RAD_DEVICE_GAS=host).
 # ..._rad_host is the host code on the cases that the lists above leave out, to compare with.
-foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
+# gal10 and aqua: McICA; ral4: clear and cloudy regions (mix_column), and the lw_inc and sw_inc kernels.
+foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10 scm-ral4_constrain scm-ral4_moruses scm-ral4_urban2t)
   set(dir "${LFRIC_KCAP_ROOT}/${case}")
   string(REPLACE "-" "_" short "${case}")
-  foreach(k lw sw)
+  foreach(k lw sw lw_inc sw_inc)
     file(GLOB calls "${dir}/kcap/${k}_[0-9]*_in.bin")
     if(NOT calls)
-      message(STATUS "No ${k} captures in ${dir}/kcap: its rad_device tests are skipped")
+      message(STATUS "No ${k} captures in ${dir}/kcap: no rad_device test")
       continue()
     endif()
     set(run kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k})
@@ -839,6 +842,12 @@ foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
     endif()
     add_test(NAME kcap_${k}_${short}_rad_device COMMAND ${run} WORKING_DIRECTORY ${dir})
     set_tests_properties(kcap_${k}_${short}_rad_device PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1")
+    add_test(NAME kcap_${k}_${short}_rad_device_hostsum COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device_hostsum PROPERTIES
+      ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1;LFRIC_RAD_DEVICE_SUMS=host")
+    add_test(NAME kcap_${k}_${short}_rad_device_hostgas COMMAND ${run} WORKING_DIRECTORY ${dir})
+    set_tests_properties(kcap_${k}_${short}_rad_device_hostgas PROPERTIES
+      ENVIRONMENT "LFRIC_RAD_DEVICE=1;LFRIC_RAD_DEVICE_REQUIRE=1;LFRIC_RAD_DEVICE_GAS=host")
     if(Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES)
       add_test(NAME kcap_${k}_${short}_rad_device_host COMMAND ${run} WORKING_DIRECTORY ${dir})
       set_tests_properties(kcap_${k}_${short}_rad_device_host PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE=host;LFRIC_RAD_DEVICE_REQUIRE=1")
@@ -846,9 +855,21 @@ foreach(case scm-rad_gas scm-gal10_toga glob-aqua glob-gal10)
   endforeach()
 endforeach()
 
+# The kernels of that path one by one, and the path as a whole, against the host routines they replace, on made-up inputs: no
+# reference data, a few seconds. In a CUDA build they run on the host's threads and on the GPU.
+add_executable(rad_device_tests main.cpp test_rad_device.cpp ${LFRIC_PHYSICS_OBJECTS})
+target_link_libraries(rad_device_tests PRIVATE lfric_physics lfric Catch2::Catch2)
+add_test(NAME unit_rad_device COMMAND rad_device_tests)
+add_test(NAME unit_rad_device_hostsum COMMAND rad_device_tests "rad_device: radiance_calc*,rad_device: a segment*")
+set_tests_properties(unit_rad_device_hostsum PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE_SUMS=host")
+add_test(NAME unit_rad_device_hostgas COMMAND rad_device_tests "rad_device: radiance_calc*,rad_device: a segment*")
+set_tests_properties(unit_rad_device_hostgas PROPERTIES ENVIRONMENT "LFRIC_RAD_DEVICE_GAS=host")
+
 # The generated parts of that path are up to date, and its device code names nothing that would not run on the device.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME lint_rad_device COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/gen_rad_device.py --check)
-  set_tests_properties(lint_rad_device PROPERTIES ENVIRONMENT "LFRIC_SOCRATES_DIR=${LFRIC_SOCRATES_DIR}")
+  # The kernels and the host routines give the same expressions of their inputs (read from the sources, about a minute).
+  add_test(NAME lint_rad_kernels COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_rad_kernels.py)
+  set_tests_properties(lint_rad_device lint_rad_kernels PROPERTIES ENVIRONMENT "LFRIC_SOCRATES_DIR=${LFRIC_SOCRATES_DIR}")
 endif()

@@ -20,7 +20,7 @@ be right on the device is an error here. The kernels hold no trap: what they do 
 host (check_refusals), which then solves the band itself.
 
 usage: gen_rad_device.py           writes socrates/socrates/rad_device_gen.{hpp,cpp} and
-                                   lfric_apps/interfaces/socrates_interface/kernel/{lw,sw}_device_gen.hpp
+                                   lfric_apps/interfaces/socrates_interface/kernel/{lw,sw,lw_inc,sw_inc}_device_gen.hpp
        gen_rad_device.py --check   fails when a committed file differs from what would be written
 """
 import os
@@ -171,7 +171,17 @@ def gen_radiance_calc():
     if setup[q] != ";":
         die("radiance_calc: the call of solve_band_k_eqv_scl is not a statement")
     setup = setup[:p] + "        pending = true;" + setup[q + 1:]
-    if re.search(r'\bpending\b|\bstaged\b', b):
+    # the gases whose absorption the kernels interpolate (gas_on_device): the host does not
+    mark = "        i_gas_band = spectrum.gas.index_absorb(j, i_band);\n        if ((spectrum.gas.i_scale_fnc(i_band, i_gas_band) == ip_scale_lookup)) {\n"
+    p = find1(setup, mark, "radiance_calc: k_esft_layer") + mark.index("\n") + 1
+    setup = setup[:p] + "        if (gas_on_device(i_gas_band)) continue;\n" + setup[p:]
+    mark = "        if ((((!l_photol_only(j)) && (i_gas_overlap == ip_overlap_single)) && "
+    p = find1(setup, mark, "radiance_calc: k_abs_layer")
+    setup = setup[:p] + "        if (gas_on_device(i_gas_band)) {\n        } else " + setup[p + 8:]
+    mark = "    k_abs_layer.allocate(1, dimen.nd_profile, 1, dimen.nd_layer, 1, nd_k_term, 1, nd_abs);\n"
+    p = find1(setup, mark, "radiance_calc: allocation of k_abs_layer")
+    setup = setup[:p] + "    if (gases_on_device()) k_abs_layer.allocate(1, 1, 1, 1, 1, 1, 1, 1);  // (not used)\n    else " + setup[p + 4:]
+    if re.search(r'\bpending\b|\bstaged\b|\bsummed\b|\bgas\w*_on_device\b|\bgas_wanted\b', b):
         die("radiance_calc: a name of the device path is taken")
 
     members, allocs, loop_decl = [], [], {}
@@ -204,6 +214,8 @@ def gen_radiance_calc():
     h += indent(members, 2)
     h += "  bool pending = false;  // band_setup stopped at the call of solve_band_k_eqv_scl\n"
     h += "  bool staged = false;   // the device path computes that call's k-terms: band_finish adds them up\n"
+    h += "  bool summed = false;   // it has added them up as well: nothing is left of the call\n"
+    h += "  bool gas_wanted = false;  // set before band_setup: leave out the gases that gas_on_device() accepts\n"
     h += "  TermFluxes term_fluxes;\n\n"
     h += "  RadianceCalcDev(" + ", ".join(f"{t}& {n}_a" for t, n in refs) + ")\n      : "
     h += ", ".join(f"{n}({n}_a)" for _, n in refs) + " {}\n"
@@ -213,6 +225,8 @@ def gen_radiance_calc():
     h += "  void solve_host();            // the call of solve_band_k_eqv_scl, as the host makes it\n"
     h += "  void band_finish();           // the rest of the band\n"
     h += "  void end();                   // after the bands\n"
+    h += "  // whether the kernels compute the absorption of a gas in this band, and of all its gases (rad_device.cpp)\n"
+    h += "  bool gas_on_device(int i_gas_band) const;\n  bool gases_on_device() const;\n"
     h += "};\n"
 
     def method(sig, body, first=()):
@@ -227,9 +241,9 @@ def gen_radiance_calc():
 
     c = "// radiance_calc\n"
     c += method("begin()", begin, allocs)
-    c += method("band_setup(const int band)", setup, ["i_band = band;", "pending = false;", "staged = false;"])
+    c += method("band_setup(const int band)", setup, ["i_band = band;", "pending = false;", "staged = false;", "summed = false;"])
     c += "void RadianceCalcDev::solve_host() {\n  solve_band_k_eqv_scl(" + args + ");\n}\n\n"
-    first = ["if (staged) solve_band_k_eqv_scl_dev_finish(term_fluxes, " + args + ");"]
+    first = ["if (staged && !summed) solve_band_k_eqv_scl_dev_finish(term_fluxes, " + args + ");"]
     c += method("band_finish()", finish, first)
     c += method("end()", tail)
     return r, h, c
@@ -371,7 +385,8 @@ CONSTANTS = {"rad_pcf": "modules/rad_pcf.hpp", "diffusivity_factor": "modules/di
 REFUSED = ["isolir", "i_angular_integration", "i_2stream", "l_spherical_solar", "i_direct_tau", "l_actinic", "l_contrib_func",
            "n_order_phase", "i_cloud", "i_cloud_representation", "l_avg_phase_fnc", "i_solver", "scattering method", "l_photol_only",
            "a cloud type without component", "sub-column cloud outside the cloud list", "no scattering in the shortwave",
-           "sub-columns of a k-term", "l_cloud"]
+           "sub-columns of a k-term", "l_cloud", "l_map_sub_bands", "direct flux in the longwave", "n_point_tile", "list_tile",
+           "k_clr"]
 
 # The host routines the kernels replace. check_options() reads their conditions: every option tested in one must be in
 # OPTIONS, and every routine they call must be here or in NOT_REACHED.
@@ -383,15 +398,19 @@ REPLACED = {
     "two_coeff_fast_lw": "two_coeff_fast_lw", "solar_coefficient_basic": "solar_coefficient_basic", "trans_source_coeff": "trans_source_coeff",
     "ir_source": "ir_source", "solar_source": "solar_source", "column_solver": "column_solver",
     "solver_homogen_direct": "solver_homogen_direct", "solver_no_scat": "solver_no_scat", "monochromatic_gas_flux": "monochromatic_gas_flux",
-    "set_n_source_coeff": "set_n_source_coeff", "exp_v": "vectlib_mod", "sqrt_v": "vectlib_mod",
+    "set_n_source_coeff": "set_n_source_coeff",
+    "mix_column": "mix_column", "two_coeff_cloud": "two_coeff_cloud", "mixed_solar_source": "mixed_solar_source",
+    "solver_mix_direct_hogan": "solver_mix_direct_hogan", "mix_app_scat": "mix_app_scat",
+    "augment_radiance": "augment_radiance", "augment_channel": "augment_channel_mod", "augment_tiled_radiance": "augment_tiled_radiance",
+    "exp_v": "vectlib_mod", "sqrt_v": "vectlib_mod",
 }
 # routines called only under an option that is refused (its name)
 NOT_REACHED = {
     "circumsolar_fraction": "i_direct_tau", "rescale_tau_csr": "i_direct_tau", "spherical_trans_coeff": "l_spherical_solar",
     "spherical_solar_source": "l_spherical_solar", "monochromatic_radiance_sph": "i_angular_integration", "gauss_angle": "i_angular_integration",
-    "calc_contrib_func": "l_contrib_func", "mix_column": "i_cloud", "triple_column": "i_cloud", "calc_flux_ipa": "i_cloud",
+    "calc_contrib_func": "l_contrib_func", "solver_mix_direct": "i_solver", "triple_column": "i_cloud", "calc_flux_ipa": "i_cloud",
     "calc_actinic_flux": "l_actinic", "set_matrix_pentadiagonal": "i_solver", "band_solver": "i_solver",
-    "augment_radiance": "host", "augment_tiled_radiance": "host",
+    "calc_photolysis_incr": "l_actinic", "finalise_photol_incr": "l_actinic",  # (they do nothing without a photolysis pathway)
 }
 # option -> the refusal that covers the values the kernels do not have, or "kernels": every value is implemented (or it is not
 # an option: a flag the routines make for themselves, or data)
@@ -399,7 +418,7 @@ OPTIONS = {
     "isolir": "isolir", "i_angular_integration": "i_angular_integration", "i_2stream": "i_2stream", "l_spherical_solar": "l_spherical_solar",
     "i_direct_tau": "i_direct_tau", "l_actinic": "l_actinic", "l_contrib_func": "l_contrib_func", "l_contrib_func_band": "l_contrib_func",
     "i_cloud": "i_cloud", "n_region": "i_cloud", "i_cloud_representation": "i_cloud_representation", "l_avg_phase_fnc": "l_avg_phase_fnc",
-    "i_solver_clear": "i_solver", "l_photol_only": "l_photol_only", "l_cloud": "l_cloud", "l_cloud_cmp": "a cloud type without component",
+    "i_solver": "i_solver", "i_solver_clear": "i_solver", "k_clr": "k_clr", "n_cloud_top": "kernels", "l_photol_only": "l_photol_only", "l_cloud": "l_cloud", "l_cloud_cmp": "a cloud type without component",
     "i_scatter_method": "scattering method", "i_scatter_method_band": "scattering method",
     "l_rescale": "kernels", "l_ir_source_quad": "kernels", "l_orog": "kernels", "l_orog_fix": "kernels", "l_grey_single": "kernels",
     "l_scale_solar": "kernels",  # (always true in the calls: checked below)
@@ -408,6 +427,19 @@ OPTIONS = {
     "tol_perturb": "kernels", "sum_flux": "kernels", "flux_gas": "kernels", "layer_inc_flux": "kernels", "n_layer": "kernels",
     "path_div": "l_spherical_solar", "path": "l_spherical_solar", "lit": "l_spherical_solar", "strong_mask": "l_spherical_solar",
     "trans_strong": "l_spherical_solar", "eps": "l_spherical_solar", "n_strong": "l_spherical_solar", "sph_flux_gas": "l_spherical_solar",
+    # the sums (sum_fields and check_sums in rad_device.cpp)
+    "l_map_sub_bands": "l_map_sub_bands", "i_sph_mode": "i_angular_integration", "l_blue_flux_surf": "kernels",
+    "l_initial": "kernels", "l_initial_band": "kernels", "l_initial_channel": "kernels", "l_initial_channel_tile": "kernels",
+    "l_flux_div": "kernels", "l_flux_direct_band": "direct flux in the longwave", "l_flux_down_band": "kernels", "l_flux_up_band": "kernels",
+    "l_flux_div_band": "kernels", "l_flux_direct_clear_band": "direct flux in the longwave", "l_flux_down_clear_band": "kernels",
+    "l_flux_up_clear_band": "kernels", "l_flux_div_clear_band": "kernels", "l_cloud_extinction": "kernels", "l_ls_cloud_extinction": "kernels",
+    "l_cnv_cloud_extinction": "kernels", "l_cloud_absorptivity": "kernels", "l_ls_cloud_absorptivity": "kernels",
+    "l_cnv_cloud_absorptivity": "kernels", "n_sub_band_k": "kernels",
+    "l_flux_direct_div_band": "l_spherical_solar", "l_flux_direct_sph_band": "l_spherical_solar",
+    "l_flux_direct_clear_div_band": "l_spherical_solar", "l_flux_direct_clear_sph_band": "l_spherical_solar",
+    "l_actinic_flux": "l_actinic", "l_actinic_flux_clear": "l_actinic", "l_actinic_flux_band": "l_actinic",
+    "l_actinic_flux_clear_band": "l_actinic", "l_photolysis_rate": "l_actinic", "l_photolysis_div": "l_actinic",
+    "iex_minor": "kernels", "i_k": "l_map_sub_bands", "l_calc_sub_band": "kernels",  # (iex_minor is zero: always true)
 }
 
 
@@ -444,7 +476,7 @@ def check_kernels():
             errors.append(f"{q}::{name} is not known to work on the device")
     # calls: functions, members of Band and arrays (parameters or members of type D / Arr)
     arrays = set()
-    for names in re.findall(r"^\s*D ([^;()]*);", body, re.M):
+    for names in re.findall(r"^\s*(?:D|Arr<int>) ([^;()]*);", body, re.M):
         arrays |= {n.strip() for n in names.split(",")}
     arrays |= set(re.findall(r"\bconst D& (\w+)", body))
     for m in re.finditer(r"((?:\w+::)*)(\w+)\s*\(", body):
@@ -459,6 +491,14 @@ def check_kernels():
     for name in [re.sub(r"\s*=.*", "", n).strip() for x in inputs for n in x.split(",")]:
         if re.search(r"\bb\." + name + r"\s*(\[[^\]]*\]\s*)?([-+*/]?=(?!=)|\+\+|--)", body):
             errors.append(f"the device code writes b.{name}")
+    sums = body[body.index("struct Sums"):body.index("struct SumFields")]
+    tables = re.findall(r"^\s*(?:int|const int\*|const double\*) (\w+)", sums, re.M) + [n for n in arrays if re.search(r"D [^;]*\b" + n + r"\b[^;]*;", sums) and n != "value"]
+    for name in tables:
+        if re.search(r"\bs\." + name + r"\s*(\[[^\]]*\]\s*|\([^()]*\)\s*)?([-+*/]?=(?!=)|\+\+|--)", body):
+            errors.append(f"the device code writes s.{name}")
+    for name in re.findall(r"\bg\.(\w+)\s*(?:\[[^\]]*\]|\([^()]*(?:\[[^\]]*\])?[^()]*\))?\s*[-+*/]?=(?!=)", body):
+        if name != "k":
+            errors.append(f"the device code writes g.{name}")
     if errors:
         die(path + ": the device code would be wrong:\n  " + "\n  ".join(sorted(set(errors))))
 
@@ -484,7 +524,7 @@ def replaced_text(name):
 
 def check_options():
     errors = []
-    index = {"i", "ii", "j", "k", "l", "ll", "ls", "m", "s", "iex", "ierr", "i_abs", "i_abs_band", "i_band", "control", "cld", "bound", "sph",
+    index = {"i", "ii", "j", "k", "l", "ll", "ls", "m", "s", "iex", "ierr", "i_abs", "i_abs_band", "i_band", "i_channel", "control", "cld", "bound", "sph",
              "common", "ss_prop", "dimen", "std", "abs", "rad_pcf", "at"}
     for name in REPLACED:
         t = replaced_text(name)
@@ -538,8 +578,7 @@ def generate():
     return {
         os.path.join(SOC, "rad_device_gen.hpp"): h,
         os.path.join(SOC, "rad_device_gen.cpp"): c,
-        os.path.join(KERNEL, "lw_device_gen.hpp"): gen_kernel("lw"),
-        os.path.join(KERNEL, "sw_device_gen.hpp"): gen_kernel("sw"),
+        **{os.path.join(KERNEL, w + "_device_gen.hpp"): gen_kernel(w) for w in ("lw", "sw", "lw_inc", "sw_inc")},
     }
 
 
