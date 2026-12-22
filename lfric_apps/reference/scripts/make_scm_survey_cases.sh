@@ -13,10 +13,10 @@ for t in $tests; do
   # SOCRATES spectral files (rose "spec" = socrates/data/spectra/ga9, in the socrates repo at 2026.07.1)
   ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
   # RADAER's look-up tables (rose "lut" = um_aux/UKCA/radaer/ga7_1) and precalculated data ("precalc" = um_aux/spectral/ga7_1):
-  # Met Office data in the main checkout's reference/data-incoming, linked and never copied (the UKCA single columns keep l_radaer on)
+  # Met Office data in reference/data-incoming, linked and never copied (the UKCA single columns keep l_radaer on)
   case $t in ukca_*)
-    ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$d/lut"
-    ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/spectral/ga7_1 "$d/precalc" ;;
+    ln -sfn ../../data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$d/lut"
+    ln -sfn ../../data-incoming/um_aux/um_aux/spectral/ga7_1 "$d/precalc" ;;
   esac
   case $t in hd209458b)
     # The task's spectral files (socrates-spectral hd209458b) are not available here, so radiation uses the ga9 spectra (as glob-thai-isot does).
