@@ -132,7 +132,6 @@ class AtmPhysics {
   void coarse_slow_aerosol();  // slow_physics' aerosol calls with coarse_rad_aerosol
   // aerosol_diags.cpp: the GLOMAP and RADAER diagnostics, where the Fortran writes them
   bool diagnostic_requested(const std::string& id) const;
-  void refuse_diagnostics(const char* prefix, const std::vector<std::string>& names, const std::string& why = "") const;
   void trop_level_diag();       // locate_tropopause_alg
   void glomap_aerosol_diags();  // glomap_aerosol_alg, after its kernel
   void ukca_aerosol_diags();    // aerosol_ukca_alg, after its kernel
@@ -141,7 +140,6 @@ class AtmPhysics {
   void glomap_ccn_diags(bool ukca);
   void write_aerosol_fields(const std::vector<std::string>& names);
   void write_diagnostic(const std::string& id, const atm::Fld& f, const atm::Store& s) const;
-  void easyaerosol_diags(bool sw, bool lw);
   void easyaerosol_alg();
   // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
   // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)

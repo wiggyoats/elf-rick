@@ -59,12 +59,6 @@ bool AtmPhysics::diagnostic_requested(const std::string& id) const {
          model_.output->field_valid(id) && model_.output->in_output_file(id);
 }
 
-void AtmPhysics::refuse_diagnostics(const char* prefix, const std::vector<std::string>& names, const std::string& why) const {
-  for (const std::string& n : names)
-    if (diagnostic_requested(prefix + n))
-      throw std::runtime_error("the diagnostic " + (prefix + n) + ", which an output file requests, is not ported" + (why.empty() ? "" : ": " + why));
-}
-
 // write_field of a field of store `s`, by write_field_generic: the owned columns
 void AtmPhysics::write_diagnostic(const std::string& id, const atm::Fld& f, const atm::Store& s) const {
   if (!diagnostic_requested(id)) return;
@@ -78,21 +72,12 @@ void AtmPhysics::write_diagnostic(const std::string& id, const atm::Fld& f, cons
   }
 }
 
-namespace {
-// The reason a field of the aerosol mesh cannot be written: field_def_diags.xml gives these ids the prime mesh's grid (full_level_face_grid)
-// whatever mesh the aerosol is on, so the Fortran would send XIOS a field of the wrong size.
-const char* const wrong_grid = "with coarse_rad_aerosol the field is on the aerosol mesh, but its XIOS grid is the prime mesh's";
-}  // namespace
-
 void AtmPhysics::write_aerosol_fields(const std::vector<std::string>& names) {
   static const Names prime_mesh = {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du", "cloud_drop_no_conc"};
   const bool coarse = coarse_aerosol_ && coarse_aerosol_->rad();
   for (const std::string& n : names) {
-    if (coarse && std::find(prime_mesh.begin(), prime_mesh.end(), n) == prime_mesh.end()) {
-      refuse_diagnostics("aerosol__", {n}, wrong_grid);
-    } else if (diagnostic_requested("aerosol__" + n)) {
-      write_diagnostic("aerosol__" + n, store[n], store);
-    }
+    if (coarse && std::find(prime_mesh.begin(), prime_mesh.end(), n) == prime_mesh.end()) continue;  // (refused at the start: diagnostic_ported)
+    if (diagnostic_requested("aerosol__" + n)) write_diagnostic("aerosol__" + n, store[n], store);
   }
 }
 
@@ -123,13 +108,13 @@ void AtmPhysics::ukca_aerosol_diags() {
 
 // output_diags_for_glomap_ccn, from aerosol_ukca_alg (the mode widths of UKCA's set-up) or glomap_aerosol_alg (the climatology's)
 void AtmPhysics::glomap_ccn_diags(const bool ukca) {
+  if (coarse_aerosol_ && coarse_aerosol_->rad()) return;  // (refused at the start: diagnostic_ported)
   bool any = false;
   std::vector<atm::Fld> made(ccn_fields().size());
   std::vector<double*> out(made.size(), nullptr);
   for (std::size_t i = 0; i < made.size(); ++i) {
     const std::string id = "aerosol__" + ccn_fields()[i];
     if (!diagnostic_requested(id)) continue;
-    if (coarse_aerosol_ && coarse_aerosol_->rad()) refuse_diagnostics("aerosol__", {ccn_fields()[i]}, wrong_grid);
     made[i] = store["theta"];
     std::fill(made[i].r.begin(), made[i].r.end(), atm::real_unset());
     out[i] = made[i].r.data();
@@ -183,17 +168,6 @@ void AtmPhysics::radaer_diags_end(atm::Store& s) {
   for (const std::string& n : depth_fields())
     if (!s[n].empty) write_diagnostic("aerosol__" + n, s[n], s);
   for (const std::string& n : depth_fields()) s.create(n);
-}
-
-// easyaerosol_diags_mod: not ported (none is in a diagnostic file of the suite)
-void AtmPhysics::easyaerosol_diags(const bool sw, const bool lw) {
-  for (const char* q : {"aer_%_abs_per_m", "aer_%_sca_per_m", "easy_%_abs", "easy_%_sca", "easy_%_ext", "easy_%_asy"})
-    for (const char* spectrum : {"sw", "lw"}) {
-      if (!(spectrum[0] == 's' ? sw : lw)) continue;
-      std::string id = q;
-      id.replace(id.find('%'), 1, spectrum);
-      refuse_diagnostics("aerosol__", {id});
-    }
 }
 
 }  // namespace gungho_model
