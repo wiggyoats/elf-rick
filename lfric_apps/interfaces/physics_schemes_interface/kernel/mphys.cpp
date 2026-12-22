@@ -480,11 +480,14 @@ class DeviceArrays {
   std::vector<bool> written_;
 };
 
-// Runs the columns on the device; false when this call needs the host code (diagnostic output fields, process-rate
-// diagnostics or random parameters, which the device copy does not do).
+// Runs the columns on the device; false when this call needs the host code: diagnostic output fields, process-rate
+// diagnostics, random parameters, or an option the host code refuses (mdev_host::device_options_ok, generated with the device copy
+// from the refusals' conditions: tools/gen_mphys_device.py stops when a refusal has none).
 bool run_device(kcap::Record& r, const bool constants_due) {
   using mphys_dev::MphysDevice;
   using namespace mphys_diags_mod;
+  if (!mdev_host::device_options_ok()) return false;
+  if (murk_inputs_mod::l_murk_advect && r.get("murk_data").count() <= 1) return false;
   if (constants_due || l_praut_diag || l_pracw_diag || l_piacw_diag || l_psacw_diag) return false;
   for (const char* d : {"superc_liq_data", "superc_rain_data", "sfwater_data", "sfrain_data", "sfsnow_data",
                         "refl_tot_data", "refl_1km_data"})
