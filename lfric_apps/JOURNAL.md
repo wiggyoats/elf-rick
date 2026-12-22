@@ -8108,3 +8108,37 @@ for c in w3 r3; do bash make_glob_cases.sh scm-hd209458b-ckpt-$c && bash run_atm
 cd ../.. && cmake --preset release
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'dump_fields|dump_seuk|dump_2T|regrav|dump_sd|nonuniform|ckpt|bomex_out|fields_out'
 ```
+
+## 2026-12-22 The rest of the suite's cheap diagnostics (branch `more-diagnostics`, from `start-dump-options` at 2407766c with `integration-next` merged in; NOT BUILT, NOT TESTED)
+
+- **71 more of the ids the suite asks for:** 55 optional outputs of ported kernels, 7 wind stresses and neutral winds, 9 single algorithms. 40 are left (DIAGNOSTIC_AUDIT.md). SUITE_STATUS.md: 45 tasks still
+  ask for one, 15 of them, the 13 regional tasks among them, only for the mean sea level pressure.
+- **Mostly wiring.** The converted SOCRATES code already had the clear-sky, band and cloud diagnostics; `sw.cpp` stopped before pointing at them, and `set_weight_blue` did not take a wavelength (the ultraviolet's). The
+  orographic drag had its stresses. New code: `mphys_reflec` (UM), `casim_reflec`, the snow melt and longwave fluxes in `jules_imp` and under it, `zht` and `oblen` in `bdy_expl2`, `column_diags.hpp`.
+- **Convection** uses the outputs written on `device-conv` as they are, still behind `LFRIC_UNVERIFIED=1`: a run whose files ask for one stops without it. The `-opt-out` tests set it. When they have been compared, take the names out of
+  `unverified_outputs` in `conv_gr.cpp`.
+- **CoMorph, Lambert-Lewis and HoC** send their own lists under shared ids, and the port wrote none of them. With the lists in the table the refusal by scheme is gone. CoMorph's optional outputs have no switch like the one above and have
+  never been compared either.
+- **Device.** `jules_exp`, `jules_extra`, `conv_gr` and the radiation make the outputs there. `bl_exp`, `jules_imp`, `mphys` and `orographic_drag` with segments of several columns send the call to the host. The generators wrote the headers again;
+  `mphys_reflec` is cut out of the microphysics' copy. No CUDA compiler has seen this.
+- **Decisions.** Fields the Fortran leaves unset are 0 (N56, N57). `optional_diagnostic` makes a field only with `write_diag` and XIOS on, so a run without diagnostics keeps its paths. The `-fields-out` cases have the field lists they had on
+  `start-dump-options`; the new ids are in the `-opt-out` cases, a file for each group, so that one wrong field does not hide the rest.
+- **Doubts.** (1) Clear-sky and band sums on the device path of the radiation: read, never run for these outputs. (2) `radar`: `casim_reflec` calls `tidy_qin` on the column after its tendencies are out, as the Fortran does. (3) JULES' fluxes of tiles
+  without points. (4) The derived fields used by the column diagnostics are those the port holds at the end of the step, the prognostics the model's own. (5) `integration-next` was merged by hand in seven files; its owner should merge this branch, not repeat it.
+
+**To verify** (the bases `glob-gal10-dump-ancil`, `-mpi6`, `-murk-casim`, `glob-coma9`, `scm-llcs`, `lam-3dte-seuk` have references):
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500        # nothing existing may change: the kernels' captures (kcap_*) first
+for g in tools/gen_*_device.py; do python3 $g --check; done
+cd reference/scripts
+X=$PWD/../install/lfric_atm.xios-par-notrap
+bash make_glob_cases.sh gal10-dump-ancil-opt-out gal10-dump-ancil-opt-out-mpi6 gal10-dump-ancil-murk-casim-opt-out coma9-opt-out scm-llcs-opt-out 3dte-seuk-opt-out
+bash run_atm.sh glob-gal10-dump-ancil-opt-out "$X" 1; bash run_atm.sh glob-gal10-dump-ancil-opt-out-mpi6 "$X" 6
+for c in glob-gal10-dump-ancil-murk-casim-opt-out glob-coma9-opt-out scm-llcs-opt-out lam-3dte-seuk-opt-out; do bash run_atm.sh $c "$X" 1; done
+cd ../.. && cmake --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'opt_out|fields_out'
+# then a CUDA build, and the same tests with LFRIC_CONV_DEVICE=1, LFRIC_RAD_DEVICE=1 and the surface kernels' switches (ATM_SUITE_ROADMAP.md)
+```

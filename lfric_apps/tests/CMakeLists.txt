@@ -641,6 +641,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_fields_out_mpi6|atm/glob-gal10-dump-ancil-fields-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_clim_fields_out_mpi6|atm/glob-gal10-dump-ancil-clim-fields-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_strattrop_fields_out_mpi6|atm/glob-gal10-dump-strattrop-fields-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the optional outputs of the physics kernels, a file for each group (no Fortran reference yet: skipped)
+      "gungho_model|atm_glob_gal10_dump_ancil_opt_out|atm/glob-gal10-dump-ancil-opt-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_opt_out_mpi6|atm/glob-gal10-dump-ancil-opt-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_casim_opt_out|atm/glob-gal10-dump-ancil-murk-casim-opt-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_coma9_opt_out|atm/glob-coma9-opt-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_scm_llcs_opt_out|atm/scm-llcs-opt-out|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_3dte_seuk_opt_out|atm/lam-3dte-seuk-opt-out|1|1|--program-name=lfric_atm --reference-order"
       # glomap_mode 'climatology' on the model's own mesh (nwp_gc6 and the RAL tasks; no Fortran reference yet: skipped)
       "gungho_model|atm_glob_gal10_dump_ancil_nodust|atm/glob-gal10-dump-ancil-nodust|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_nodust_upd|atm/glob-gal10-dump-ancil-nodust-upd|1|1|--program-name=lfric_atm --reference-order"
@@ -751,6 +758,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DGNU_TIME=${LFRIC_GNU_TIME}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
     set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
+    if(case_name MATCHES "ancil_opt_out")  # (the convection's optional outputs, refused until they have been compared: conv_gr.cpp)
+      set_tests_properties(regression_${case_name} PROPERTIES ENVIRONMENT "LFRIC_UNVERIFIED=1")
+    endif()
     if(EXISTS "${case_reference}/restart_in.txt")
       set_tests_properties(regression_${case_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED")
     endif()
