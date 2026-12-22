@@ -104,9 +104,9 @@ void multi_insert_cells(Fld& out, const Fld& in, const int nowned, const int sta
     }
 }
 
-// process_ssi_kernel (without amip_ice_thick, and with the sea ice not coupled): the sea ice tiles' fractions from the
-// ancillary's, and the sea tile the rest
-void process_ssi(Fld& tile_fraction, const Fld& sea_ice_fraction, const int nowned) {
+// process_ssi_kernel (with the sea ice not coupled): the sea ice tiles' fractions from the ancillary's, and the sea tile the rest; with
+// amip_ice_thick (sea_ice_thickness given) also the ice's thickness, 2 m in the northern hemisphere and 1 m in the southern, by its cover
+void process_ssi(Fld& tile_fraction, const Fld& sea_ice_fraction, Fld* sea_ice_thickness, const Fld& latitude, const int nowned) {
   const int n_land = jc::n_land_tile, first_sea = jc::first_sea_tile, first_sea_ice = jc::first_sea_ice_tile,
             n_sea_ice = jc::n_sea_ice_tile;
   const double min_sea_ice_frac = 0.1;  // (l_couple_sea_ice is false)
@@ -132,6 +132,12 @@ void process_ssi(Fld& tile_fraction, const Fld& sea_ice_fraction, const int nown
       tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
     }
     tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)] = std::max(1.0 - tot_land - tot_ice, 0.0);
+    if (sea_ice_thickness) {
+      const double ice_thick = latitude.r[cell_base(latitude, c)] > 0.0 ? 2.0 : 1.0;
+      const std::size_t st = cell_base(*sea_ice_thickness, c);
+      for (int i = 0; i < n_sea_ice; ++i)
+        sea_ice_thickness->r[st + static_cast<std::size_t>(i)] = tot_land < 1.0 ? ice_thick * tot_ice / (1.0 - tot_land) : 0.0;
+    }
   }
 }
 
@@ -207,7 +213,7 @@ struct Updater::Impl {
   Date start, origin;
   double dt = 0.0;
   int nowned = 0;
-  bool surface_jules = true;
+  bool surface_jules = true, amip_ice_thick = false;
   lfric::io::Output* output = nullptr;  // (through XIOS: the model's)
 };
 
@@ -236,7 +242,8 @@ void Updater::update(atm::Store& store, const int timestep) {
   if (!m.surface_jules) return;
   for (const Axis& a : m.axes) {
     if (!a.populate_now) continue;
-    if (a.name == "sea_ice_time") process_ssi(store["tile_fraction"], store["sea_ice_fraction"], m.nowned);
+    if (a.name == "sea_ice_time") process_ssi(store["tile_fraction"], store["sea_ice_fraction"], m.amip_ice_thick ? &store["sea_ice_thickness"] : nullptr,
+                                               store["latitude"], m.nowned);
     else if (a.name == "sst_time")
       multi_insert_cells(store["tile_temperature"], store["tstar_sea"], m.nowned, jc::first_sea_tile, jc::n_sea_tile);
   }
@@ -281,7 +288,6 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   const int n_horiz_layer = horizon ? nml.get_int("radiation", "n_horiz_layer") : 0;
   if (horizon && n_horiz_layer != 1) throw std::runtime_error("ancillaries: topography 'horizon' with n_horiz_layer other than 1 is not ported");
   const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
-  if (amip_ice_thick) throw std::runtime_error("ancillaries: amip_ice_thick is not ported");
 
   const int n_land = jc::n_land_tile, first_sea = jc::first_sea_tile, first_sea_ice = jc::first_sea_ice_tile,
             n_sea_ice = jc::n_sea_ice_tile, n_sea = jc::n_sea_tile;
@@ -580,7 +586,7 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   }  // cold_start
 
   // invoke_1: process_ssi, then the sea surface temperature
-  process_ssi(tile_fraction, sea_ice_fraction, nowned);
+  process_ssi(tile_fraction, sea_ice_fraction, amip_ice_thick ? &store["sea_ice_thickness"] : nullptr, store["latitude"], nowned);
   multi_insert(tile_temperature, tstar_sea, first_sea, n_sea);
 
   // invoke_3: process_soil
@@ -718,6 +724,7 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   impl->dt = s.dt;
   impl->nowned = nowned;
   impl->output = model.output.get();
+  impl->amip_ice_thick = amip_ice_thick;
   impl->surface_jules = nml.get_string("section_choice", "surface", "") == "jules";
   return std::make_shared<Updater>(std::move(impl));
 }
