@@ -63,6 +63,7 @@ using lfric::physics::colarr::B1;
 using lfric::physics::colarr::Buf;
 using lfric::physics::colarr::eptr;
 using lfric::physics::colarr::GV2;
+using lfric::physics::colarr::rebound;
 using lfric::physics::colarr::uninit_value;
 using lfric::physics::colarr::V1;
 using lfric::physics::colarr::V2;
