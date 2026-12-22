@@ -212,9 +212,9 @@ How results stay identical on the GPU:
   for bit (`support/glibc_libm*.hpp`; checked by the programs in `tests/libm`). Ported: `exp`, `log`, `log10`,
   `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` and `tanh` in double precision, and `exp`, `log`,
   `pow` and `tan` in single. They follow the FMA variants glibc picks on the reference machine. A
-  kernel that needs any other libm function declares `host_libm` and its loop runs on the host.
-  Three kernels declare it: `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`), `dg_convert_hdiv_field_kernel` and
-  `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`).
+  kernel that needs any other libm function declares `host_libm` and its loop runs on the host; no
+  kernel does at present. (The last three, in `nudging_kernels.hpp` and `skeb_kernels.hpp`, were moved to the device on
+  2026-12-22; NOT BUILT, NOT TESTED on the GPU yet.)
 - **Physics.** Most of the translated physics runs on the host in a CUDA build, whatever it calls; the
   kernels moved to the device so far are listed in `ATM_SUITE_ROADMAP.md`, "GPU (CUDA) backend".
 - **Memory.** Fields live in CUDA managed memory, so the translated physics, I/O and

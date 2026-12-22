@@ -170,10 +170,10 @@ struct convolution_2d_weights_kernel {
 // nudging_ecmwf_vert_interp_kernel: the reference temperature (as theta), u and v on the ECMWF hybrid levels of the file
 // interpolated to the model's levels, linearly in log pressure. The pressures of the file's levels come from the hybrid
 // coefficients (A and B of the half levels, the first and last `nudge_levels` + 1 of them: ak, bk) and the surface pressure.
-// (Pressure arrays are on the stack: the levels of the file are at most 137.) Runs on the host: it calls libm.
+// (Pressure arrays are on the stack: the levels of the file are at most 137, the model's at most max_column_layers, which
+// nudging_initialise checks.) ak and bk are arrays the device can read, not the host tables of ecmwf_levels.hpp.
 struct nudging_ecmwf_vert_interp_kernel {
   static constexpr const char* name = "nudging_ecmwf_vert_interp";
-  static constexpr bool host_libm = true;
   static constexpr int max_nudge_levels = 137;
   static constexpr auto meta_args = psy::args(
       field(GH_REAL, GH_WRITE, Wtheta),                        // theta_mod
@@ -189,8 +189,8 @@ struct nudging_ecmwf_vert_interp_kernel {
       scalar(GH_REAL, GH_READ),                                // kappa
       scalar(GH_INTEGER, GH_READ));                            // nudge_levels
   static constexpr auto operates_on = CELL_COLUMN;
-  const r_def* ak_ec;  // the file's A and B at the half levels 0 to nudge_levels (ecmwf_level_support_mod)
-  const r_def* bk_ec;
+  psy::ScalarArray<r_def> ak_ec;  // the file's A and B at the half levels 0 to nudge_levels (ecmwf_level_support_mod)
+  psy::ScalarArray<r_def> bk_ec;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& theta_mod, const psy::out<>& u_mod,
                                const psy::out<>& v_mod, const psy::in<>& t_nudge, const psy::in<>& u_nudge,
                                const psy::in<>& v_nudge, const psy::in<>& exner_wth, const psy::in<>& exner_w3,
@@ -202,8 +202,8 @@ struct nudging_ecmwf_vert_interp_kernel {
     r_def press_wth[lfric::max_column_layers], press_w3[lfric::max_column_layers];  // (1:nlayers), (0:nlayers-1)
     for (int k = 1; k <= nudge_levels; ++k) {
       const int j = nudge_levels + 1 - k;
-      const r_def ak_int = 0.5 * (ak_ec[j - 1] + ak_ec[j]);
-      const r_def bk_int = 0.5 * (bk_ec[j - 1] + bk_ec[j]);
+      const r_def ak_int = 0.5 * (ak_ec(j - 1) + ak_ec(j));
+      const r_def bk_int = 0.5 * (bk_ec(j - 1) + bk_ec(j));
       p_nudge[k - 1] = ak_int + bk_int * psy::exp(ln_surfp(0, 0));
     }
     const r_def inv_kappa = 1.0 / kappa;
