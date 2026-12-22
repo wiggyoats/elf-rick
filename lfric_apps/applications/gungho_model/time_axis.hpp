@@ -65,6 +65,8 @@ struct Axis {
   // initialise: the axis is yearly when the time field's axis_ref is monthly_climatology (a climatology of one year, whose
   // records move on by a year as the model passes them), else it is a time series of real dates (emiss_axis)
   bool yearly = true;
+  // interp_flag: false takes the first record of the window as it is (the 'surf' analyses, whose window is one record)
+  bool interpolating = true;
 };
 
 // seconds_from_date: a date before the time origin in another year is shifted by whole years of the Gregorian

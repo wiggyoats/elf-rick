@@ -26,7 +26,8 @@ class AtmPhysics {
 
   // init_physics_prognostics_alg: creates the fields and sets their initial values.
   void initialise();
-  void restart_ancillaries();  // a restart with updating ancillaries: the time-varying fields over the checkpoint's
+  // the time-varying ancillaries over the checkpoint's fields: a restart with updating ancillaries, or a checkpoint dump
+  void restart_ancillaries();
   // The fields map_physics_fields_alg derives from the model's, and the
   // prognostic ones themselves, copied into the store.
   void map_physics_fields();
@@ -50,6 +51,8 @@ class AtmPhysics {
   // flexchem_alg (chem_scheme 'flexchem'): the gas abundances of the Burrows and Sharp (1999) scheme from the pressure and
   // temperature of the level, set in the chemistry fields the radiation reads.
   void flexchem_alg();
+  // surf_temp_forcing_alg (surf_temp_forcing 'int_flux', with l_planet_grey_surface)
+  void surf_temp_forcing_alg();
   // electric_main_alg: the lightning scheme (its flash potential, read by nothing else).
   void electric_main(double dt);
   // smagorinsky_alg with placement 'outer': the mixing of the current state, whose increments are added to the

@@ -46,6 +46,8 @@ struct Cfg {
 
 }  // namespace
 
+bool starts_from_checkpoint(const Model& model) { return model.config.io.checkpoint_read || model.settings.checkpoint_dump.on; }
+
 std::vector<int> checkpoint_steps(const Model& model) {
   const Config::Io& io = model.config.io;
   const double dt = model.settings.dt;
@@ -85,7 +87,7 @@ bool reference_flag(const Model& model) {
   const int freq = static_cast<int>(std::lround(model.settings.si.reference_reset_time / model.settings.dt));
   const int first = c.time.timestep_start, last = c.time.timestep_end;
   bool flag = (first - 1) % freq != 0 || last % freq != 0;
-  if (c.io.checkpoint_read && (first - 1) % freq == 0 && last % freq != 0) flag = false;
+  if (starts_from_checkpoint(model) && (first - 1) % freq == 0 && last % freq != 0) flag = false;
   return flag;
 }
 
@@ -95,7 +97,7 @@ bool cadence_flag(const Model& model, const int n) {
   const Config& c = model.config;
   const int first = c.time.timestep_start, last = c.time.timestep_end;
   bool flag = (first - 1) % n != 0 || last % n != 0;
-  if (c.io.checkpoint_read && (first - 1) % n == 0 && last % n != 0) flag = false;
+  if (starts_from_checkpoint(model) && (first - 1) % n == 0 && last % n != 0) flag = false;
   return flag;
 }
 
@@ -154,7 +156,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   if (!any_phys) return n;
   if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
   if (cfg.b("multires_coupling", "coarse_rad_aerosol")) not_ported("coarse_rad_aerosol");
-  if (cfg.s("specified_surface", "surf_temp_forcing", "off") == "int_flux") not_ported("internal_flux");
   if (cfg.b("jules_surface", "l_urban2t")) not_ported("the two-tile urban fields");
   const std::string chem = cfg.s("chemistry", "chem_scheme", "none");
   const bool glomap_um = sec("aerosol") == "um";
@@ -222,7 +223,10 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
     add({"tile_fraction", "tile_temperature", "screen_temperature", "time_since_transition", "canopy_water", "tile_lw_grey_albedo"});
     if (albedo_obs) add({"albedo_obs_scaling"});
     add({"leaf_area_index", "canopy_height", "sea_ice_thickness", "sea_ice_temperature"});
-    if (cfg.b("section_choice", "iau_sst")) not_ported("sea_surf_temp_pert");
+  }
+  if (cfg.s("specified_surface", "surf_temp_forcing", "none") == "int_flux") add({"internal_flux"});
+  if (jules) {
+    // (sea_surf_temp_pert is a checkpoint field with iau_sst and the ocean coupling only, which stops above)
     add({"soil_albedo"});
     if (cfg.b("jules_surface", "l_vary_z0m_soil")) add({"soil_roughness"});
     add({"soil_thermal_cond", "mean_topog_index", "a_sat_frac", "c_sat_frac", "a_wet_frac", "c_wet_frac", "soil_sat_frac",
@@ -298,12 +302,16 @@ void checkpoint_setup_output(const Model& model, io::XiosSetup& setup) {
 }
 
 void checkpoint_setup_input(const Model& model, io::XiosSetup& setup) {
-  if (!model.config.io.checkpoint_read) return;
-  const int previous = model.config.time.timestep_start - 1;
+  if (!starts_from_checkpoint(model)) return;
   lfric::io::XiosSetup::ReadFile f;
   f.id = "lfric_checkpoint_read";
-  f.path = checkpoint_path(model, previous);
-  f.freq_ts = previous;
+  if (model.config.io.checkpoint_read) {
+    const int previous = model.config.time.timestep_start - 1;
+    f.path = checkpoint_path(model, previous);
+    f.freq_ts = previous;
+  } else {
+    f.path = model.settings.checkpoint_dump.path;  // (no frequency is given: the XML's)
+  }
   f.field_group_id = "checkpoint_fields";
   f.cf = true;
   setup.read_files.push_back(std::move(f));
@@ -518,6 +526,7 @@ void read_checkpoint_physics(Model& model) {
       }
     }
     if (is_persistor_value(name)) {  // gungho_init_fields: the random seed and the SPT and SKEB arrays
+      if (!model.config.io.checkpoint_read) continue;  // (a new run from a checkpoint dump makes its own)
       // checkpoint_read_integer_value (the seed: int() of the reals) or checkpoint_read_r_def_value, of the io_value's size
       const int n = static_cast<int>(model.atm->stph_value(name).size());
       std::vector<double> v = model.output->recv("restart_" + name, n);

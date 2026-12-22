@@ -2,6 +2,7 @@
 #include "applications/gungho_model/chemistry_fields.hpp"
 #include "interfaces/physics_schemes_interface/kernel/flexchem_bs1999.hpp"
 #include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/checkpoint.hpp"
 #include "applications/gungho_model/nudging.hpp"
 #include "applications/gungho_model/ancil.hpp"
 #include "applications/gungho_model/energy_correction.hpp"
@@ -98,6 +99,7 @@ double init_value(const std::string& v, const lfric::NamelistFile& nml) {
   // (the cloud namelist items missing from the file keep the configuration module's rmdi)
   if (v == "cloud_horizontal_liq_fsd" || v == "cloud_horizontal_ice_fsd")
     return nml.raw("cloud", v) ? nml.get_real("cloud", v) : -32768.0 * 32768.0;
+  if (v == "internal_flux_value") return nml.get_real("specified_surface", "internal_flux_value");
   char* end = nullptr;
   const double x = std::strtod(v.c_str(), &end);
   if (end == v.c_str() || *end != '\0') throw std::runtime_error("atm init: value '" + v + "' not ported");
@@ -167,9 +169,12 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
     if (c.find("shcu_buoy") != std::string::npos) on = on && nml.get_logical("blayer", "shcu_buoy", false);
     return on;
   }
-  if (c == "o3_rad_opt == o3_rad_opt_profile && profile_size == 1" ||
-      c.find("shcu_buoy") != std::string::npos || c.find("surf_temp_forcing") != std::string::npos)
-    return false;
+  if (c.find("surf_temp_forcing == surf_temp_forcing_int_flux") == 0) {  // init_surface_fields_alg's internal flux
+    const bool uniform = nml.get_string("specified_surface", "internal_flux_method", "uniform") == "uniform";
+    return nml.get_string("specified_surface", "surf_temp_forcing", "none") == "int_flux" &&
+           uniform == (c.find("!(") == std::string::npos);
+  }
+  if (c == "o3_rad_opt == o3_rad_opt_profile && profile_size == 1" || c.find("shcu_buoy") != std::string::npos) return false;
   const bool analytic_or_no_ancil = nml.get_string("initialization", "init_option", "analytic") == "analytic" ||
                                     nml.get_string("initialization", "ancil_option", "none") == "none";
   if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none") return analytic_or_no_ancil;
@@ -771,6 +776,10 @@ void AtmPhysics::initialise() {
   if (nml_.get_logical("aerosol", "murk_prognostic", false) && store.has("murk") && !store.has("murk_source"))
     store.create_like("murk_source", store["murk"]);
 
+  // the internal flux of surf_temp_forcing 'int_flux' (no recorded kernel call passes it either)
+  if (nml_.get_string("specified_surface", "surf_temp_forcing", "none") == "int_flux" && !store.has("internal_flux"))
+    store.create_2d("internal_flux", 1);
+
   // init_*_fields_alg: the constants, then the kernels.
   for (const auto& s : init_table) {
     if (!store.has(s.field)) continue;
@@ -803,7 +812,7 @@ void AtmPhysics::initialise() {
   // (a restart takes everything from the checkpoint: gungho_init_fields reads no dump, and with ancil_option 'fixed' no ancillary file
   // for checkpoint_read. With 'updating' it still sets up the time axes and populates the time-varying ancillaries over the checkpoint
   // (ancil::init_physics_fields skips the static reads and process_inputs_alg).)
-  const bool restart = model_.config.io.checkpoint_read;
+  const bool restart = starts_from_checkpoint(model_);
   // the &aerosol configuration (glomap_mode of the dust emission in jules_exp) is loaded with the namelist, not on first use
   lfric::physics::aerosol_config_mod::init(nml_);
   if (model_.settings.start_dump.on && !restart) start_dump_physics_fields(model_, store);
@@ -811,15 +820,19 @@ void AtmPhysics::initialise() {
   // (a restart with updating ancillaries does this after the checkpoint is read: restart_ancillaries)
   if (model_.settings.ancil.on && !restart)
     ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+  // ancil_option 'idealised': read_state of the gases and the internal flux (init_ancils' create_fd_ancils_idealised)
+  if (model_.settings.ancil.idealised && !restart) ancil::read_idealised_fields(model_, store, nml_);
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }
 
 // gungho_init_fields on a restart with ancil_option 'updating': after read_checkpoint, init_variable_fields sets the time axes up and
 // populates the time-varying ancillary fields at the restart date over the checkpoint's values (the static ones and process_inputs_alg
-// are skipped).
+// are skipped). With init_option 'checkpoint_dump' it is a new run: the time-varying ancillaries of ancil_option 'fixed' or 'updating'
+// replace the checkpoint's values, and process_inputs_alg puts the sea ice, the sea surface temperature and the snow analysis in.
 void AtmPhysics::restart_ancillaries() {
-  if (!model_.settings.ancil.on || !model_.settings.ancil.updating) return;
+  if (!model_.settings.ancil.on) return;
+  if (model_.config.io.checkpoint_read && !model_.settings.ancil.updating) return;
   ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
 }
 
@@ -1497,7 +1510,8 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   const double dt = m.settings.dt;
   const Settings::Physics& p = m.settings.physics;
   (void)du;
-  if (m.timestep == 1 && nml_.get_logical("microphysics", "microphysics_casim", false)) casim_activate_alg(true, "theta");
+  // (gungho_init_fields: the first droplet activation, not when the state came from a checkpoint)
+  if (m.timestep == 1 && !starts_from_checkpoint(m) && nml_.get_logical("microphysics", "microphysics_casim", false)) casim_activate_alg(true, "theta");
   const Sections sc = sections();
   if (p.external_forcing && (p.theta_forcing != "temp_tend" && p.theta_forcing != "none" && p.theta_forcing != "nudging"))
     throw std::runtime_error("atm physics: this theta forcing is not ported");
@@ -1673,6 +1687,11 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // CFMIP Observation Simulator Package (COSP), after the PC2 response to the radiation
   if (sc.rad && cosp_this) cosp_alg(cosp_always);
+
+  // surf_temp_forcing_alg: the tiles' temperature from the prescribed internal flux
+  if (nml_.get_logical("radiation", "l_planet_grey_surface", false) &&
+      nml_.get_string("specified_surface", "surf_temp_forcing", "none") == "int_flux")
+    surf_temp_forcing_alg();
 
   // jules_exp_alg
   if (sc.bl) {
@@ -2356,6 +2375,32 @@ void AtmPhysics::electric_main(const double dt) {
       flash_pot = 0.0;
     }
     fp.r[m2] = flash_pot >= flashmin ? flash_pot : 0.0;
+  }
+}
+
+// surf_temp_forcing_alg with surf_temp_forcing 'int_flux': internal_flux_kernel, the temperature at which each surface tile radiates away the
+// internal flux (positive upwards) and what it absorbs of the radiation.
+void AtmPhysics::surf_temp_forcing_alg() {
+  using namespace atm;
+  constexpr double stefan_boltzmann = 5.670374419e-08;  // science_chemistry_constants_mod
+  const int n_surf_tile = lfric::physics::jules_control_init_mod::n_surf_tile;
+  const double planet_emissivity = nml_.get_real("radiation", "planet_emissivity");
+  const Fld &lw_down_surf = store["lw_down_surf"], &sw_down_surf = store["sw_down_surf"], &sw_up_tile = store["sw_up_tile"],
+            &internal_flux = store["internal_flux"];
+  Fld& tile_temperature = store["tile_temperature"];
+  for (const Fld* f : {&lw_down_surf, &sw_down_surf, &sw_up_tile, &internal_flux, static_cast<const Fld*>(&tile_temperature)})
+    if (f->empty) throw std::runtime_error("atm physics: surf_temp_forcing: the field " + f->name + " is empty");
+  if (tile_temperature.ndata != n_surf_tile || sw_up_tile.ndata != n_surf_tile)
+    throw std::runtime_error("atm physics: surf_temp_forcing: the fields have not one value per surface tile");
+  for (int c = 0; c < store.nowned; ++c) {
+    const std::size_t d2 = std::size_t(lw_down_surf.fs->dofmap_host(c, 0));
+    const std::size_t dt = std::size_t(tile_temperature.fs->dofmap_host(c, 0)) * std::size_t(n_surf_tile);
+    for (int i = 0; i < n_surf_tile; ++i) {
+      // the net radiation without the longwave the tile emits
+      const double rad_sum = sw_down_surf.r[d2] - sw_up_tile.r[dt + std::size_t(i)] + lw_down_surf.r[d2] * planet_emissivity;
+      tile_temperature.r[dt + std::size_t(i)] =
+          std::pow((internal_flux.r[d2] + rad_sum) / (planet_emissivity * stefan_boltzmann), 0.25);
+    }
   }
 }
 

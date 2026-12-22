@@ -59,11 +59,18 @@ class Updater {
   std::unique_ptr<Impl> impl_;
 };
 
+// surf_temp_forcing 'int_flux' with internal_flux_method 'non_uniform': the flux is an ancillary
+bool int_flux_from_file(const lfric::NamelistFile& nml);
+// ancil_option 'idealised' (create_fd_ancils_idealised, then read_state): the gases whose *_rad_opt is 'ancil', and the internal flux
+void read_idealised_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml);
+
 // The physics fields of ancil_option 'fixed' with a start dump (ancil_fill.cpp): the extra dump reads of
 // init_fd_prognostics_dump, the static and time-varying ancillaries (init_variable_fields, read_state), then
 // process_inputs_alg (process_land, process_ssi, multi_insert, process_soil, process_snow, set_topography).
 // Runs after the store holds the defaults of init_physics_prognostics_alg and the dump's own fields.
 // `process_soil` calls the process_soil kernel on the store (its place is between the surface and snow kernels).
+// With init_option 'checkpoint_dump' (after the checkpoint's fields are read) only the time-varying ancillaries are read, and
+// process_inputs_alg does the sea ice, the sea surface temperature and, with snow_source 'surf', the snow.
 // With ancil_option 'updating' it returns the Updater (the time axes), else null.
 std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
                                              const std::function<void()>& process_soil);
