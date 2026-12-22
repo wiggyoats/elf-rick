@@ -48,6 +48,9 @@ struct GlobalMesh {
   std::vector<int> vert_cell_owner;
   std::vector<int> edge_cell_owner;
 
+  // Port of calc_panel_width: the cells across a panel in the x direction (the C number of a cubed sphere)
+  int panel_width() const;
+
   bool is_spherical() const { return geometry == "spherical"; }
   bool is_coord_sys_ll() const { return coord_sys == "ll"; }
 
@@ -73,6 +76,13 @@ struct Partition {
   int inner_depth() const { return static_cast<int>(num_inner.size()); }
   int halo_depth() const { return static_cast<int>(num_halo.size()); }
 
+  // How a mesh's partition is made to line up with those of the other meshes of the run it is mapped to (enforce_constraints):
+  // the shares must divide the coarsest one, whose panel is mapping_factor times narrower (calc_mapping_factor).
+  struct Alignment {
+    int mapping_factor = 1;
+    bool constrained = false;
+  };
+
   // Port of partitioner_cubedsphere_serial: one process owns every cell, in
   // global order.
   static Partition cubedsphere_serial(const GlobalMesh& global_mesh, int max_stencil_depth);
@@ -82,14 +92,18 @@ struct Partition {
   // max_stencil_depth and one further ring of ghost cells. total_ranks must
   // be 2, 3 or a multiple of 6.
   static Partition cubedsphere(const GlobalMesh& global_mesh, int local_rank, int total_ranks,
-                               int max_stencil_depth, bool generate_inner_halos);
+                               int max_stencil_depth, bool generate_inner_halos, Alignment alignment);
+  static Partition cubedsphere(const GlobalMesh& global_mesh, int local_rank, int total_ranks, int max_stencil_depth,
+                               bool generate_inner_halos) {
+    return cubedsphere(global_mesh, local_rank, total_ranks, max_stencil_depth, generate_inner_halos, Alignment{});
+  }
 
   // Port of partitioner_rectangular_panels: num_panels is 6 for the cubed
   // sphere, 1 for a planar mesh (partitioner_planar). row_decomposition:
   // panel_decomposition 'row' (the ranks split x only), else 'auto'.
   static Partition rectangular_panels(const GlobalMesh& global_mesh, int num_panels, bool row_decomposition,
                                       int local_rank, int total_ranks, int max_stencil_depth,
-                                      bool generate_inner_halos);
+                                      bool generate_inner_halos, Alignment alignment);
 };
 
 // For each cell of a source (coarser) global mesh, the cells of a target
