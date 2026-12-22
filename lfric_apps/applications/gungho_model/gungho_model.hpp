@@ -167,6 +167,7 @@ struct Settings {
     int eos_height = 0;
     bool sort_theta = false;
   } start_dump;
+  bool regrav_interp = false;  // the start dump's temperature is given at geopotential heights (a deep atmosphere only)
   // init_option 'checkpoint_dump': the initial state read from a checkpoint file (of another run) in the start dump's place,
   // <start_dump_directory>/<start_dump_filename>; a new run otherwise (checkpoint_read is a restart)
   struct CheckpointDump {

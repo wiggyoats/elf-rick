@@ -885,8 +885,7 @@ Settings Settings::from_file(const std::string& path) {
   if (init_option == "fd_start_dump" || s.orog_init_option == "start_dump")
     s.start_dump.path = nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename") + ".nc";
   if (init_option == "fd_start_dump") {
-    if (nml.get_logical("initialization", "regrav_interp", false))
-      throw std::runtime_error("gungho_model port: regrav_interp is not ported");
+    s.regrav_interp = nml.get_logical("initialization", "regrav_interp", false);
     Settings::StartDump& d = s.start_dump;
     d.on = true;
     d.w2h_wind = nml.get_logical("initialization", "read_w2h_wind", false);
