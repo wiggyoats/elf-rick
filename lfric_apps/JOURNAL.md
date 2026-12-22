@@ -6919,3 +6919,34 @@ Docs only (NOT BUILT, NOT TESTED). Both files still said that kernels calling li
 TESTING.md lists the 15 known GPU failures with ranks, layers (from each case's `configuration.nml`), cause and the build in which they pass,
 from the entries of 2026-12-18, 2026-12-20 and 2026-12-21. The 2026-12-20/21 entry's "robert_moist x6 including 300_levels" is a miscount: there are
 five such tests (`tests/CMakeLists.txt`), and with five the list adds up to its 15.
+
+## 2026-12-22 - The last three `host_libm` kernels run on the device (branch host-libm)
+
+NOT BUILT, NOT TESTED. `nudging.cpp` and `stochastic_physics.cpp` were syntax-checked with g++ (release flags); no CUDA compiler was run.
+
+- **Why each was on the host.** None needs a function that `lfric::dlibm` lacks, so nothing was ported from glibc and `tests/libm` is unchanged.
+  Every libm call they reach is in double precision:
+
+  | kernel | libm it reaches | why it was on the host |
+  |---|---|---|
+  | `nudging_ecmwf_vert_interp_kernel` | exp, log, pow | written on 2026-12-19 on a branch without the device libm; and a second reason, below |
+  | `dg_convert_hdiv_field_kernel` | tan, sin, cos, asin, atan (the Jacobian) | written on 2026-12-17, the day before the device libm, on another branch |
+  | `project_ws_to_w1_operator_kernel` | the same, with atan (`chi2llr`) and sin, cos (`sphere2cart_vector`) | the same |
+
+  The 2026-12-19 entry's "`host_libm` is gone from every kernel" was true of its branch; these came in with the merge of 2026-12-20.
+- **The nudging kernel could not simply lose the flag.** Its `ak_ec`, `bk_ec` were raw pointers to the constant tables of `ecmwf_levels.hpp`, host
+  memory that a device kernel cannot read. They are now `psy::ScalarArray`s (managed memory in a CUDA build), copied once in
+  `nudging_initialise` and kept in `NudgingState`. The arithmetic is unchanged. Its column arrays hold `max_column_layers` layers (128 on CUDA) and nothing
+  checked that; a longer column now stops with "nudging: too many layers for the kernel" (on the CPU the limit is 512).
+  Its arrays take about 6.4 kB of stack, below the 12.3 kB of the largest kernel of 2026-12-19, so the local-memory reservation should not grow (not measured).
+- **The two SKEB kernels** only lose the flag: their other code (Jacobian, `matmul_step`, `matmul_transposed_dot`) already runs on the device in other
+  kernels, and they write to discontinuous spaces or per-cell operator entries, so no two cells write the same value.
+- **The mechanism stays** (`psy::HostLibm`, `KernelSpace`) for a kernel that needs an unported function; `psy.hpp`'s comment no longer names exp, log, pow and tan in single
+  precision as missing. `tools/check_device_libm.sh`: only the description changed. It now states the rules, that it has no exemption for `host_libm`
+  kernels, and what it does not scan (the physics, including its device kernels). Its pattern, run as a plain grep, finds nothing.
+- **Doubt.** `device_libm.hpp`'s comment still lists tanh as uncovered (it is in `device_libm_tanh.hpp`); left alone because device-physics-2 is editing that file.
+
+To verify, in lfric_apps:
+- CPU: `cmake --build --preset release -j8 && ctest --preset release -R 'nudge|stph_fe|lint_device_libm'`.
+- GPU (configure line in TESTING.md), through `gpu_run.py`, the 6-rank ones under `tests/gpu_mps_run.sh`:
+  `ctest --test-dir build/cuda -R 'regression_atm_glob_gal10_(nudge|stph_fe)'`; then `cuobjdump -res-usage build/cuda/gungho_model` for the largest kernel stack.
