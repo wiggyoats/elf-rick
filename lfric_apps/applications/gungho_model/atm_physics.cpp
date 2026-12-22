@@ -762,8 +762,9 @@ void AtmPhysics::initialise() {
   if (sections().jules && nml_.get_logical("jules_surface", "l_urban2t", false)) store.call("process_urban.1");
   store.call("initial_surface");
   store.call("initial_soil");
-  // (with ancillaries read from file process_soil runs from process_inputs, after the soil fields are filled)
-  if (!model_.settings.ancil.on) store.call("process_soil.1");
+  // (init_soil_fields_alg: with an analytic start or ancil_option 'none' only. With ancillaries read from file process_soil runs from
+  // process_inputs, after the soil fields are filled; with ancil_option 'start_dump' it does not run)
+  if (!model_.settings.ancil.on && !model_.settings.ancil.from_start_dump) store.call("process_soil.1");
   store.call("initial_snow");
   geometry();
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
