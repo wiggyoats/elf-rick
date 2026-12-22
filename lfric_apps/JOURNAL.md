@@ -7446,3 +7446,19 @@ To verify: the entries of the nine branches, in the order of the plan kept besid
 - **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp` (host) and the generator's `--check`.
 - **Read against the host code, no defect found:** the device ports on `device-physics-2` (at `03e98111`), `device-radiation` (`e755f64d`) and
   `device-bl-2` (`0221c338`). Reading only; later commits on `device-radiation-2` and `device-bl-3` were not read.
+
+## 2026-12-22 The aerosol mesh read again against the Fortran (branch `coarse-rad-aerosol`; NOT BUILT, NOT TESTED)
+
+The diff was re-read as a reviewer, with the four doubts of the entry above settled by reading:
+
+- **Cell order on 6 ranks: the same.** `partitioner_rectangular_panels` and the port's `Partition::rectangular_panels` order the owned cells as inner, then edge, each sorted by global id. With
+  `generate_inner_halos=.false.` (every configuration here) that does not depend on the halo depth, so neither the prime mesh's deeper halo nor the aerosol mesh's depth of 2 changes it. N51's reproduction rests on this.
+- **Wtheta and shifted W3: numbered alike.** In `dofmap_setup` both take `nlayers + 1` values (of the prime mesh's `nlayers`) a cell, in cell order, counting down for the halo cells.
+- **The `_cf` grids are right.** In `lfric_dictionary.xml` the climatology fields use `var_full_face_grid`, whose `_cf` grid `grid_def_radaer_coarse.xml` puts on `multigrid_l2_face_cf`; the dust and the droplet
+  number use `full_level_face_grid`, the prime mesh's. XIOS itself has still not run it.
+- **A chain of two meshes is accepted.** `init_multigrid_fs_chain`, `get_multigrid_tile_size` and the preconditioner take any length, and the suite has one (`rose-app-BiP100x8-10x10.conf`).
+
+Two faults found and fixed, neither in the prepared cases: the aerosol mesh takes the nudging mesh's halo depth when they are the same mesh (with inner halos the orders would have differed), and a number of ranks on which
+the coarse and fine partitions do not line up is refused (the Fortran's `enforce_constraints` avoids it; the port's decomposition does not know it, nor for multigrid chains, which are unchanged).
+
+**To verify**: as in the entry above.
