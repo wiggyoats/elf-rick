@@ -68,10 +68,11 @@ void refuse_ignored_options(const NamelistFile& nml) {
   const std::string init_option = str("initialization", "init_option", "analytic");
   // (the Fortran stops too)
   if (init_option == "fe_start_dump") refuse("init_option='fe_start_dump'");
-  // the ancillaries are read with a start dump only. ('idealised' and init_option 'checkpoint_dump' are ignored as well: they
-  // are set by tasks of the lfric_atm suite, see OPTION_AUDIT.md)
+  // (gungho_init_fields: the state from a checkpoint; the port would start from the analytic one)
+  if (init_option == "checkpoint_dump") refuse("init_option='checkpoint_dump'");
+  // the ancillaries are read with a start dump only
   const std::string ancil = str("initialization", "ancil_option", "none");
-  if (use_physics && init_option == "analytic" && (ancil == "fixed" || ancil == "updating" || ancil == "start_dump"))
+  if (use_physics && init_option == "analytic" && ancil != "none")
     refuse("ancil_option='" + ancil + "' with init_option='analytic'");
 
   // init_altitude: smoothing of the ancillary's surface altitude
@@ -103,10 +104,9 @@ void refuse_ignored_options(const NamelistFile& nml) {
     refuse("llcs_first_outer");
   // surf_hyd (point rather than grid-box precipitation: ported, but the option is not read into jules_surface_mod)
   if (on("jules_surface", "l_point_data") && str("section_choice", "surface", "none") == "jules") refuse("l_point_data");
-  // surf_temp_forcing_alg. (internal_flux_method 'uniform' is ignored too: a task of the suite sets it, see OPTION_AUDIT.md)
-  if (on("radiation", "l_planet_grey_surface") && str("specified_surface", "surf_temp_forcing", "none") == "int_flux" &&
-      str("specified_surface", "internal_flux_method", "uniform") != "uniform")
-    refuse("surf_temp_forcing='int_flux' with internal_flux_method='non_uniform'");
+  // surf_temp_forcing_alg (slow physics; the Fortran calls it with l_planet_grey_surface only)
+  if (on("radiation", "l_planet_grey_surface") && str("specified_surface", "surf_temp_forcing", "none") == "int_flux")
+    refuse("surf_temp_forcing='int_flux'");
 }
 
 }  // namespace

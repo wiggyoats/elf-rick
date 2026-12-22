@@ -6854,14 +6854,14 @@ whole suite on the host for the three new refusals. `python3 lfric_apps/tools/ge
 By reading; NOT BUILT, NOT TESTED (`gungho_model.cpp` and `smagorinsky.cpp` syntax-checked only). The table of all 1472 options is `OPTION_AUDIT.md`, the
 script that lists them `tools/option_audit.py`.
 
-- **Ignored, and set by tasks of the suite (not refused, so the port may be wrong there):** `surf_temp_forcing='int_flux'` and
+- **Were ignored, and set by tasks of the suite (refused by name until ported):** `surf_temp_forcing='int_flux'` and
   `ancil_option='idealised'` (camembert_case3_gj1214b-C12), `init_option='checkpoint_dump'`, which runs as 'analytic' (the three nwp_gal10 DA tasks).
-  All four tasks stop today for another reason.
+  All four tasks stopped before for another reason.
 - **Refused now** (`refuse_ignored_options`, at the start of `Settings::from_file`): `spinup_alpha`, `broken_w2_projection`, `calculate_detj='averaged'`,
   the departure-point methods other than 'ffsl' / 'timeaverage', `n_orog_smooth`, `coarse_aerosol_transport`, an orography mesh other than the prime
   mesh, `w0_multigrid_mapping` with coarse nudging, `calendar_type='d360'` with physics, `mphys_erosion`, `llcs_first_outer`, `l_point_data`,
   ancillaries with an analytic start, `init_option='fe_start_dump'`, `internal_flux_method='non_uniform'`. `smag_l_calc='use_geo'` had a refusal that
-  compared with 'UseGeo' and never fired. No reference case or suite configuration sets a refused value (a script evaluated the conditions over them).
+  compared with 'UseGeo' and never fired. No reference case or suite configuration sets one of these values (a script evaluated the conditions over them).
 - **`gen_bl_device.py`** now stops, when it writes and with `--check`, if a trap of `bl_device_gen.hpp` is reached under a condition for which
   `device_options_ok()` does not return false (`tools/bl_device_traps.py`). It works on the text of the conditions. Four conditions it cannot see
   from the options are listed in it with the reason.
