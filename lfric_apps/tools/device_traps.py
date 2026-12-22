@@ -7,7 +7,7 @@ to the host code, which refuses by name (or runs, where only some columns reach 
     {message: (condition, action)}
 
 with the message's first string literal, the condition of the refusal as it stands in the host code ("else" when the throw is not the
-statement of an `if`), and what guards it:
+statement of an `if`; a tuple when several throws share the message), and what guards it:
 
     SAME                      the condition itself is tested (its names are visible where the test is emitted)
     "C++ expression"          this expression is tested instead: true when the option is refused
@@ -65,9 +65,10 @@ class Traps:
             cond = condition_before(text, m.start())
             if msg not in self.table:
                 raise SystemExit("%s: the refusal \"%s\" (if %s) has no host-side condition: add it to the table" % (rel, msg, cond))
-            if self.table[msg][0] != cond:
+            known = self.table[msg][0]
+            if cond not in (known if isinstance(known, tuple) else (known,)):
                 raise SystemExit("%s: the refusal \"%s\" is now under (%s), the table has (%s): check its host-side condition"
-                                 % (rel, msg, cond, self.table[msg][0]))
+                                 % (rel, msg, cond, known))
             if msg not in self.seen:
                 self.seen.append(msg)
 
@@ -79,7 +80,7 @@ class Traps:
             if isinstance(action, RunDevice) and action not in kernel_text:
                 raise SystemExit("the kernel's run_device does not have the test for \"%s\": %s" % (msg, action))
 
-    def emit(self, function, using=()):
+    def emit(self, function, using=(), args=""):
         """The C++ test: true when no refusal can be reached. Emitted where the host's module variables are visible."""
         tests, order = {}, []
         for msg in self.seen:
@@ -92,7 +93,7 @@ class Traps:
             tests.setdefault(expr, []).append(msg)
         out = ["// True when the options are ones the device copy runs: each line is the condition of refusals of the host code, which are",
                "// traps above. A call for which this is false goes to the host code, which refuses by name.",
-               "[[maybe_unused]] static bool %s() {" % function]
+               "[[maybe_unused]] static bool %s(%s) {" % (function, args)]
         out += ["  using namespace %s;" % u for u in using]
         for e in order:
             out.append("  if (%s) return false;  // %s" % (e, tests[e][0] + (" (and %d more)" % (len(tests[e]) - 1) if len(tests[e]) > 1 else "")))

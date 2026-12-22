@@ -12,7 +12,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -42,6 +41,7 @@
 #include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
 #ifdef KOKKOS_ENABLE_CUDA
 #include "support/dev_column.hpp"
+#include "support/device_run.hpp"
 #include "science/physics_schemes/um/mphys_device_gen.hpp"
 #endif
 
@@ -367,123 +367,11 @@ struct MphysDevice {
 
 namespace {
 
-// LFRIC_MPHYS_TIMING=1: where the time of the device path goes, summed over the calls and printed to stderr at exit (2: each call
-// too). It waits for the device after each part, so the parts do not overlap as they can without it.
-class DeviceTiming {
- public:
-  enum Part { upload, launch, kernel, copy_back, parts };
-  DeviceTiming() {
-    const char* e = std::getenv("LFRIC_MPHYS_TIMING");
-    level_ = e ? std::atoi(e) : 0;
-  }
-  ~DeviceTiming() {
-    if (level_ > 0 && calls_ > 0) print("total", sum_, calls_, columns_);
-  }
-  bool on() const { return level_ > 0; }
-  void start(const int columns) {
-    if (!on()) return;
-    for (double& x : now_) x = 0.0;
-    now_columns_ = columns;
-    last_ = clock::now();
-  }
-  // The time since the last mark (or start) belongs to `part`; wait: first let the device finish what it was given.
-  void mark(const Part part, const bool wait) {
-    if (!on()) return;
-    if (wait) devphys::wait();
-    const auto t = clock::now();
-    now_[part] += std::chrono::duration<double>(t - last_).count();
-    last_ = t;
-  }
-  void stop() {
-    if (!on()) return;
-    for (int i = 0; i < parts; ++i) sum_[i] += now_[i];
-    ++calls_;
-    columns_ += now_columns_;
-    if (level_ > 1) print("call", now_, calls_, now_columns_);
-  }
-
- private:
-  using clock = std::chrono::steady_clock;
-  static void print(const char* what, const double* s, const long calls, const long columns) {
-    std::fprintf(stderr,
-                 "mphys device timing: %s %ld (%ld columns): upload %.6f s, launch %.6f s, kernel %.6f s, copy back %.6f s, sum %.6f s\n",
-                 what, calls, columns, s[upload], s[launch], s[kernel], s[copy_back],
-                 s[upload] + s[launch] + s[kernel] + s[copy_back]);
-  }
-  int level_ = 0;
-  double now_[parts] = {}, sum_[parts] = {};
-  long calls_ = 0, columns_ = 0, now_columns_ = 0;
-  clock::time_point last_;
-};
-
-// The kernel's array arguments on the device. By default each is copied to one block of device memory and the ones the kernel writes
-// are copied back, so that the managed pages of the fields stay where they are. LFRIC_MPHYS_STAGE=0 uses the managed fields in place,
-// moved to the device and back by prefetches (devphys::Mirror), for comparison.
-class DeviceArrays {
- public:
-  DeviceArrays(kcap::Record& r, const bool staged) : r_(r), staged_(staged) {}
-  void in(const char* name, const double*& p) { add(name, p, r_.get(name).r8(), false); }
-  void in(const char* name, const int32_t*& p) { add(name, p, r_.get(name).i4(), false); }
-  // Written by the kernel. Copied in too: the kernel sets only the elements of its columns and levels.
-  void inout(const char* name, double*& p) { add(name, p, r_.get(name).r8(), true); }
-  // Sets every pointer, and starts the copies (they are done before a kernel launched later on Kokkos's stream).
-  void upload() {
-    if (!staged_) return;
-    static devarena::DeviceBuffer buffer;  // (one kernel runs at a time)
-    base_ = static_cast<char*>(buffer.get(bytes_));
-    for (const Item& a : items_) {
-      a.bind(base_ + a.offset);
-      copy(base_ + a.offset, a.host, a.bytes);
-    }
-  }
-  // Starts the copies back; the values are on the host after devphys::wait().
-  void copy_back() {
-    if (staged_) {
-      for (const Item& a : items_)
-        if (a.written) copy(a.host, base_ + a.offset, a.bytes);
-      return;
-    }
-    devphys::wait();
-    for (std::size_t i = 0; i < mirrors_.size(); ++i) written_[i] ? mirrors_[i].out() : mirrors_[i].done();
-  }
-
- private:
-  struct Item {
-    void* host;
-    std::size_t bytes, offset;
-    bool written;
-    std::function<void(char*)> bind;
-  };
-  template <class P, class T>
-  void add(const char* name, P*& p, T* host, const bool written) {
-    if (!staged_) {
-      mirrors_.push_back(devphys::mirror(r_, name, int(mirrors_.size())));
-      written_.push_back(written);
-      p = mirrors_.back().ptr<T>();
-      return;
-    }
-    const std::size_t bytes = r_.get(name).size_bytes();
-    items_.push_back({host, bytes, bytes_, written, [&p](char* d) { p = reinterpret_cast<P*>(d); }});
-    bytes_ += (bytes + 255) / 256 * 256;
-  }
-  static void copy(void* to, const void* from, const std::size_t bytes) {
-    if (bytes == 0) return;
-    devarena::cuda_check(cudaMemcpyAsync(to, from, bytes, cudaMemcpyDefault, Kokkos::DefaultExecutionSpace().cuda_stream()),
-                         "mphys argument copy");
-  }
-  kcap::Record& r_;
-  bool staged_;
-  std::vector<Item> items_;
-  std::size_t bytes_ = 0;
-  char* base_ = nullptr;
-  std::vector<devphys::Mirror> mirrors_;
-  std::vector<bool> written_;
-};
-
 // Runs the columns on the device; false when this call needs the host code: diagnostic output fields, process-rate
 // diagnostics, random parameters, or an option the host code refuses (mdev_host::device_options_ok, generated with the device copy
 // from the refusals' conditions: tools/gen_mphys_device.py stops when a refusal has none).
 bool run_device(kcap::Record& r, const bool constants_due) {
+  using devrun::DeviceTiming;
   using mphys_dev::MphysDevice;
   using namespace mphys_diags_mod;
   if (!mdev_host::device_options_ok()) return false;
@@ -494,8 +382,9 @@ bool run_device(kcap::Record& r, const bool constants_due) {
     if (r.get(d).count() > 1) return false;
   const int32_t seg_len = r.i4s("ncell_2d_no_halos");
   if (seg_len < 1) return true;
-  static DeviceTiming timing;
-  static const bool staged = [] { const char* e = std::getenv("LFRIC_MPHYS_STAGE"); return !(e && e[0] == '0'); }();
+  // LFRIC_MPHYS_TIMING=1: the split of the time (support/device_run.hpp); LFRIC_MPHYS_STAGE=0: the managed fields in place
+  static DeviceTiming timing("mphys", "LFRIC_MPHYS_TIMING");
+  static const bool staged = !devrun::environment_is("LFRIC_MPHYS_STAGE", '0');
   timing.start(seg_len);
 
   MphysDevice f;
@@ -509,7 +398,7 @@ bool run_device(kcap::Record& r, const bool constants_due) {
   f.ndf_farr = r.i4s("ndf_ads2_f_arr");
   f.undf_farr = r.i4s("undf_ads2_f_arr");
   // (the process rates autoconv, accretion, rim_cry and rim_agg are written only with their diagnostics, which run on the host)
-  DeviceArrays arrays(r, staged);
+  devrun::DeviceArrays arrays(r, staged);
   arrays.in("mr_n_data", f.mv);
   arrays.in("mr_n_1_data", f.ml);
   arrays.in("mr_n_2_data", f.ms);
