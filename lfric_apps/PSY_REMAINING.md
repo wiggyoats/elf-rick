@@ -28,7 +28,7 @@ Reasons used below:
 | nudging.cpp newtonian_nudging | newtonian_nudging_kernel_mod | `nudging_kernels.hpp`; GH_SCALAR_ARRAY (new invoke feature); tropopause level as an integer field |
 | nudging.cpp convolution_nudging | convolution_2d_kernel_mod | same file; REGION stencil, weights as a multidata W3 field on the 2D mesh |
 | nudging.cpp prolong_scalar_linear | sci_prolong_scalar_linear_kernel_mod | inter-grid kernel with a CROSS stencil on the coarse field (new metadata overload) |
-| nudging.cpp vert_interp | nudging_ecmwf_vert_interp_kernel_mod | host_libm kernel; the file's fields are multidata W3 fields on the 2D mesh |
+| nudging.cpp vert_interp | nudging_ecmwf_vert_interp_kernel_mod | on the device since 2026-12-22 (not tested yet); the file's fields are multidata W3 fields on the 2D mesh |
 | iau.cpp q_limit_test, iau_pc2_cff, enforce lower/upper bound | the kernels of those names | `iau_kernels.hpp` |
 
 ## Left as host loops

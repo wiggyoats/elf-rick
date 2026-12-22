@@ -88,7 +88,6 @@ struct dot_product_of_components_kernel {
 // coord_system and scaled_radius scalars. (lfric_core sci_dg_convert_hdiv_field_kernel_mod.F90)
 struct dg_convert_hdiv_field_kernel {
   static constexpr const char* name = "dg_convert_hdiv_field";
-  static constexpr bool host_libm = true;  // calls libm (the Jacobian): CUDA's differ from glibc's in the last bit
   static constexpr auto meta_args =
       psy::args(psy::field_vector<3>(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),  // physical
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(2)),                                 // computational
@@ -137,7 +136,6 @@ struct dg_convert_hdiv_field_kernel {
 // `spherical` stands in for the kernel's geometry scalar. (lfric_core sci_project_ws_to_w1_operator_kernel_mod.F90)
 struct project_ws_to_w1_operator_kernel {
   static constexpr const char* name = "project_ws_to_w1_operator";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W1, psy::ANY_DISCONTINUOUS_SPACE(1)),  // projection_operator
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                    // chi

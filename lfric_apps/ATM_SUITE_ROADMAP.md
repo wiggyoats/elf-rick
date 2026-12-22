@@ -179,8 +179,8 @@ Done (2026-12-16):
 - Kernels that call libm run on the device through `lfric::dlibm`, bit-for-bit ports of glibc 2.43's double-precision exp, log,
   pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and
   tan followed on 2026-12-19, and double-precision tanh and expm1 on 2026-12-21.
-  Three kernels still declare `host_libm` and run on the host: `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`),
-  `dg_convert_hdiv_field_kernel` and `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`).
+  No kernel declares `host_libm` any more: the last three, `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`),
+  `dg_convert_hdiv_field_kernel` and `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`), were moved on 2026-12-22 (NOT BUILT, NOT TESTED).
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
