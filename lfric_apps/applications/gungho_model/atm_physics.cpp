@@ -847,10 +847,12 @@ void AtmPhysics::map_physics_fields() {
       if (!store.has(to)) continue;
       atm::Fld& w3 = store[to];
       const atm::Fld& wt = store[from];
+      const double* wtv = wt.r.data();
+      double* w3v = w3.r.data();
       for (int c = 0; c < nc; ++c)
         for (int k = 0; k < nl; ++k) {
           const int a = wt.fs->dofmap_host(c, 0) + k, b = wt.fs->dofmap_host(c, 1) + k;
-          w3.r[w3.fs->dofmap_host(c, 0) + k] = 0.5 * (wt.r[a] + wt.r[b]);
+          w3v[w3.fs->dofmap_host(c, 0) + k] = 0.5 * (wtv[a] + wtv[b]);
         }
     }
   }
@@ -858,8 +860,10 @@ void AtmPhysics::map_physics_fields() {
     // extract_w: velocity_w2v = u_physics at the fifth W2 dof
     atm::Fld& v = store["velocity_w2v"];
     const atm::Fld& u = store["u_physics"];
+    const double* uv = u.r.data();
+    double* vv = v.r.data();
     for (int c = 0; c < nc; ++c)
-      for (int k = 0; k <= nl; ++k) v.r[v.fs->dofmap_host(c, 0) + k] = u.r[u.fs->dofmap_host(c, 4) + k];
+      for (int k = 0; k <= nl; ++k) vv[v.fs->dofmap_host(c, 0) + k] = uv[u.fs->dofmap_host(c, 4) + k];
   }
 }
 
@@ -1019,9 +1023,13 @@ void AtmPhysics::aerosol_ukca() {
     Store::setval(rhf, 0.0);
     store.call("msat.1", {{"water_only", true}}, {{"state(igh_t)", "theta"}});
     const Fld& mr_v = store[mrn(imr_v)];
-    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = mr_v.r[i] / msat.r[i];
-    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = std::max(0.0, rhf.r[i]);
-    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = std::min(1.0, rhf.r[i]);
+    {
+      const double *mv = mr_v.r.data(), *ms = std::as_const(msat).r.data();
+      double* rh = rhf.r.data();
+      for (std::size_t i = 0; i < rhf.r.size(); ++i) rh[i] = mv[i] / ms[i];
+      for (std::size_t i = 0; i < rhf.r.size(); ++i) rh[i] = std::max(0.0, rh[i]);
+      for (std::size_t i = 0; i < rhf.r.size(); ++i) rh[i] = std::min(1.0, rh[i]);
+    }
     store.call("calc_albedo", {});
     store.call("photol", sc, {{"state(igh_t)", "theta"}, {"state(igh_p)", "exner"}, {"latitude_w3", "latitude"},
                               {"longitude_w3", "longitude"}});
@@ -1452,7 +1460,11 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
   Fld& d = store["dtheta_rad"];
   const Fld& sw = store["sw_heating_rate"];
   const Fld& lw = store["lw_heating_rate"];
-  for (std::size_t k = 0; k < d.r.size(); ++k) d.r[k] = dt * sw.r[k] + dt * lw.r[k];
+  {
+    const double *swv = sw.r.data(), *lwv = lw.r.data();
+    double* dv = d.r.data();
+    for (std::size_t k = 0; k < d.r.size(); ++k) dv[k] = dt * swv[k] + dt * lwv[k];
+  }
   inc_X_divideby_Y(d, store["exner_in_wth"]);
   write_site("radiation");
 }
@@ -1483,6 +1495,7 @@ const lfric::Field& AtmPhysics::da_now(const bool slow) {
 
 void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr) {
   lfric::physics::resident::next_step();
+  store.check_residency();
   using namespace atm;
   Model& m = model_;
   PhysicsFields& f = *m.physics;
@@ -2334,19 +2347,21 @@ void AtmPhysics::electric_main(const double dt) {
                    mccaul_r1 = 0.95, mccaul_r2 = 0.05;
   const bool qcf2 = lfric::physics::pc2_checks_options_mod::l_mcr_qcf2;
   std::vector<double> t(nl + 1), qg(nl + 1), rhodz(nl + 1), wk(nl + 1);
+  const double *thv = th.r.data(), *exv = ex.r.data(), *wv = w.r.data(), *mgv = mg.r.data(), *rhov = rho.r.data(), *dzv = dz.r.data(),
+               *msv = ms.r.data(), *miv = qcf2 ? mi.r.data() : nullptr;
   for (int c = 0; c < store.nowned; ++c) {
     const int mw = th.fs->dofmap_host(c, 0), m2 = fp.fs->dofmap_host(c, 0);
     double gwp = 0.0, tiwp = 0.0;
     for (int k = 1; k <= nl; ++k) {
-      t[k] = th.r[mw + k] * ex.r[mw + k];  // X_times_Y(t_local, theta, exner_in_wth)
-      wk[k] = w.r[mw + k];
-      qg[k] = mg.r[mw + k];
-      rhodz[k] = rho.r[mw + k] * dz.r[mw + k];  // X_times_Y(rhodz_dry, rho_in_wth, dz_in_wth)
+      t[k] = thv[mw + k] * exv[mw + k];  // X_times_Y(t_local, theta, exner_in_wth)
+      wk[k] = wv[mw + k];
+      qg[k] = mgv[mw + k];
+      rhodz[k] = rhov[mw + k] * dzv[mw + k];  // X_times_Y(rhodz_dry, rho_in_wth, dz_in_wth)
     }
     for (int k = 1; k <= nl; ++k)  // calc_wp
       if (qg[k] > 0.0) gwp = gwp + rhodz[k] * qg[k];
     for (int k = 1; k <= nl; ++k) {
-      const double qcf = qcf2 ? ms.r[mw + k] + mi.r[mw + k] : ms.r[mw + k];
+      const double qcf = qcf2 ? msv[mw + k] + miv[mw + k] : msv[mw + k];
       if (qcf > 0.0) tiwp = tiwp + rhodz[k] * qcf;
     }
     const bool storm = gwp > gwp_thresh || tiwp > tiwp_thresh;  // define_storm
@@ -2472,9 +2487,10 @@ void AtmPhysics::pc2_conv_coupling_alg() {
   if (nml_.get_logical("microphysics", "microphysics_casim", false) && sections().cv_scheme != "comorph") {
     // casim_conv_inc: any convective source goes to the ice cloud and a sink is taken from the snow
     inc_X_plus_Y(store[mrn(imr_ci)], store["dms_conv"]);
-    auto& ci = store[mrn(imr_ci)].r;
-    auto& sn = store[mrn(imr_s)].r;
-    for (std::size_t i = 0; i < ci.size(); ++i)
+    const std::size_t n = store[mrn(imr_ci)].r.size();
+    double* ci = store[mrn(imr_ci)].r.data();
+    double* sn = store[mrn(imr_s)].r.data();
+    for (std::size_t i = 0; i < n; ++i)
       if (ci[i] < 0.0) {
         sn[i] = sn[i] + ci[i];
         ci[i] = 0.0;

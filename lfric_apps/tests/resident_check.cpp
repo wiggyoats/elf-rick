@@ -2,6 +2,7 @@
 //
 //   resident_check         LFRIC_RESIDENT=check: random announced host and device accesses give the values of a plain array, and every kind of
 //                          access behind the bookkeeping's back stops with a message that names the field and what ran last
+//   resident_check thread  the message must also come from a loop on several threads (ends the program with status 1)
 //   resident_check off     without LFRIC_RESIDENT: one array, the device accessors give the host's, and nothing is compared or moved
 //
 // Exit status 0 when all is as it should be. No input data.
@@ -132,6 +133,23 @@ void unannounced() {
     kept[1] = 6.0;
     { const Step s("kernel two"); (void)a.device_read(); }
   });
+  expect_stop("a write through a kept host pointer that nobody reads, at the check of every field", "the host's copy was written", [] {
+    ResidentArray a = victim();
+    double* kept = a.data();
+    { const Step s("kernel one"); (void)a.device_write(); }
+    a.check();  // (nothing yet)
+    kept[5] = 7.0;
+    a.check();
+  });
+  expect_stop("the same through a kept device pointer", "the device's copy was written", [] {
+    ResidentArray a = victim();
+    double* kept;
+    { const Step s("kernel one"); kept = a.device_write(); }
+    a[0] = 5.0;
+    a.check();
+    kept[1] = 6.0;
+    a.check();
+  });
   {
     ResidentArray a = victim();
     const double* kept = std::as_const(a).data();
@@ -139,6 +157,15 @@ void unannounced() {
     expect(kept[0] != kept[0], "a host pointer kept across a kernel reads NaN");
     expect(std::as_const(a)[0] == 1.0, "and the field has its value");
   }
+}
+
+void in_threads() {
+  ResidentArray a = victim();
+  { const Step s("kernel one"); const_cast<double*>(a.device_read())[8] = 2.0; }
+  const ResidentArray& read = a;
+  std::vector<double> sums(a.size());
+  Kokkos::parallel_for(Kokkos::RangePolicy<Kokkos::DefaultHostExecutionSpace>(0, a.size()), [&](const std::size_t k) { sums[k] = read[k]; });
+  std::printf("FAIL not stopped\n");
 }
 
 void off() {
@@ -182,6 +209,10 @@ int main(int argc, char** argv) {
   if (is_off) unsetenv("LFRIC_RESIDENT");
   else setenv("LFRIC_RESIDENT", "check", 1);  // (before the first use, which reads it)
   Kokkos::ScopeGuard kokkos(argc, argv);
+  if (argc > 1 && std::string(argv[1]) == "thread") {
+    in_threads();
+    return 1;
+  }
   if (is_off) {
     off();
   } else {

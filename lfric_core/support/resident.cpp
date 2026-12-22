@@ -7,7 +7,12 @@
 #include <map>
 #include <mutex>
 #include <stdexcept>
+#include <thread>
 #include <utility>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "support/device_physics.hpp"
 
@@ -26,6 +31,12 @@ double poison() {
 std::mutex& lock() {
   static std::mutex m;
   return m;
+}
+
+// The thread that drives the model: the one that asks for the mode first (Store's first call or field).
+const std::thread::id& driver() {
+  static const std::thread::id id = std::this_thread::get_id();
+  return id;
 }
 
 std::string g_running, g_last = "the start";
@@ -118,6 +129,7 @@ std::size_t first_difference(const double* a, const double* b, const std::size_t
 
 Mode mode() {
   static const Mode m = [] {
+    driver();
     const char* e = std::getenv("LFRIC_RESIDENT");
     if (!e || std::strcmp(e, "") == 0 || std::strcmp(e, "0") == 0) return Mode::off;
     if (std::strcmp(e, "check") == 0) return Mode::check;
@@ -177,7 +189,28 @@ void ResidentArray::stop(const std::string& what, const std::size_t k, const dou
   char bits[128];
   std::snprintf(bits, sizeof bits, "element %zu of %zu, host %016llX, device %016llX", k + 1, host_.size(), (unsigned long long)h,
                 (unsigned long long)d);
-  throw std::runtime_error("LFRIC_RESIDENT=check: field " + name_ + ": " + what + " (" + bits + "). Now: " + now() + "; before: " + g_last);
+  const std::string message = "LFRIC_RESIDENT=check: field " + name_ + ": " + what + " (" + bits + "). Now: " + now() + "; before: " + g_last;
+  // An exception may not leave a loop that runs on several threads (std::terminate, without the message on some systems): end here.
+  bool threaded = std::this_thread::get_id() != driver();
+#ifdef _OPENMP
+  threaded = threaded || omp_in_parallel();
+#endif
+  if (threaded) {
+    std::fprintf(stderr, "%s\n", message.c_str());
+    std::fflush(nullptr);
+    std::_Exit(1);
+  }
+  throw std::runtime_error(message);
+}
+
+void ResidentArray::check() const {
+  if (mode() != Mode::check) return;
+  const std::lock_guard<std::mutex> hold(lock());
+  switch (state()) {
+    case at_host: must_be_poison(second_, "device"); break;
+    case at_both: compare("check of every field"); break;
+    default: must_be_poison(host_, "host");
+  }
 }
 
 // check: a current copy on both sides must be the same one.
@@ -185,7 +218,7 @@ void ResidentArray::compare(const char* reader) const {
   if (second_.size() != host_.size()) throw std::logic_error("LFRIC_RESIDENT=check: field " + name_ + ": copies of different sizes");
   const std::size_t k = first_difference(host_.data(), second_.data(), host_.size());
   if (k < host_.size())
-    stop(std::string("marked current on both sides, but the copies differ before a read by the ") + reader +
+    stop(std::string("marked current on both sides, but the copies differ before a ") + reader +
              ": one side was written without an announcement",
          k, host_[k], second_[k]);
 }
@@ -227,7 +260,7 @@ void ResidentArray::host_read_slow() const {
     compared_.store(epoch, std::memory_order_release);
     state_.store(at_both, std::memory_order_release);
   } else if (state() == at_both && compared_.load() != epoch) {
-    compare("host");
+    compare("read by the host");
     compared_.store(epoch, std::memory_order_release);
   }
 }
@@ -238,7 +271,7 @@ void ResidentArray::host_write_slow() {
   if (s == at_host) return;  // (another thread was first)
   if (s == at_device) bring_home(true);
   if (mode() == Mode::check) {
-    if (s == at_both) compare("host");
+    if (s == at_both) compare("read by the host");
     std::fill(second_.begin(), second_.end(), poison());
   } else if (s == at_both) {
     devphys::advise_read_mostly(host_.data(), host_.size() * 8, false);
@@ -255,7 +288,7 @@ double* ResidentArray::host_overwrite() {
     moved().add(name_, now(), m);
   }
   if (mode() == Mode::check) {
-    if (state() == at_both) compare("host");
+    if (state() == at_both) compare("read by the host");
     else must_be_poison(host_, "host");
     std::fill(second_.begin(), second_.end(), poison());
   } else {
@@ -290,7 +323,7 @@ double* ResidentArray::device(const bool written) const {
       devphys::prefetch(host_.data(), bytes, true);
     }
   } else if (two) {
-    if (state() == at_both) compare("device");
+    if (state() == at_both) compare("read by the device");
     else must_be_poison(host_, "host");
   } else if (written && state() == at_both) {
     devphys::advise_read_mostly(host_.data(), bytes, false);
@@ -316,7 +349,7 @@ double* ResidentArray::device_overwrite() {
   }
   if (mode() == Mode::check) {
     make_second();
-    if (state() == at_both) compare("device");
+    if (state() == at_both) compare("read by the device");
     else must_be_poison(state() == at_host ? second_ : host_, state() == at_host ? "device" : "host");
     std::fill(host_.begin(), host_.end(), poison());
     std::fill(second_.begin(), second_.end(), poison());

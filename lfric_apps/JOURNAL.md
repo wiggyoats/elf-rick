@@ -8074,13 +8074,13 @@ and the kernels take today's steps. This builds the lists of "Which fields go ba
 - **The check** (`LFRIC_RESIDENT=check`, any build) makes a second copy after all. In a CPU build the 15 kernels with a device version and the store's loops work on it, on the host's
   processor. Copies that are both current are compared before each read; the copy that is not current is filled with a pattern, which must still be there when it is refreshed. A
   difference stops the run with the field, what runs and what ran before. `tests/resident_check.cpp` provokes each kind of mistake.
-- **Read or written?** From the metadata of the Fortran kernels (`tools/gen_atm_access.py`, `atm_access.inc`; 89 of 90 call sites, `cosp` counts as writing everything). A C++ kernel that
-  changes an argument declared GH_READ is found by the check; on the host path the record is compared with the field, and a change is taken as before.
+- **Read or written?** From the metadata of the Fortran kernels and the intents of their dummy arguments (`tools/gen_atm_access.py`, `atm_access.inc`; 89 of 90 call sites, `cosp` counts as writing
+  everything). A field is read only if both say so. On the host path the record is compared with the field, whatever the table says, and a change is taken as before.
 - **The store's loops** (`setval`, `setval_X`, the sums, products and quotients, `import_field`, `export_field`) run on the device when a kernel there uses the field they write, or when an
   operand is current only there. Same operations in the same order per element. An unset value is a NaN, and a GPU makes other NaNs than x86, so `support/device_nan.hpp` gives
   the host's. A field made again each step (`create_like`) keeps its memory and its place.
 - **The count** (`LFRIC_RESIDENT_BYTES=1`, `=2` for each step; any build). It prints MB per step each way, by field and by cause, and what launches that send every argument would move.
-  Expected for `glob-gal10` at 864 columns on a step without a full radiation call, from the same simulation on paper as before: 362 to and 155 from the device for every argument,
+  Expected for `glob-gal10` at 864 columns on a step without a full radiation call, from the same simulation on paper as before: 362 to and 159 from the device for every argument,
   and with this branch about 8 each way. That is more than the 11 MB estimated above, which left out the host loops of `map_physics_fields`. What remains is `bl_exp_du`'s inputs from
   `interp_bl`, `map_physics_fields`, `pc2_homogeneous`, `fsd_condensate`, and the radiation's heating rates. The model's own fields, whose pages move by themselves, are not counted.
 
@@ -8102,3 +8102,15 @@ To verify (from `lfric_apps`), in this order:
 - CUDA build: `ctest -R "resident_"` (it also tests the NaNs of `device_nan.hpp` on the GPU); then with all the device switches on, `LFRIC_RESIDENT` unset, `=check` and `=1`:
   `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`
 - the same with `LFRIC_PHYS_TIMING=1 LFRIC_RESIDENT_BYTES=1`, unset against `=1`
+
+### Review of device-residency (same day). NOT BUILT, NOT TESTED
+
+- **The access table was wrong for written fields.** It trusted the metadata, but `bl_imp2` writes `m_s` and `rhokh_bl`, `jules_imp` writes `lake_evap` and `conv_comorph` writes `m_ci`, all declared GH_READ
+  (UPSTREAM_ISSUES N70, N71). The check would have stopped correct runs; with `LFRIC_RESIDENT=1` the values would still have been right. The generator now reads the dummy arguments too and
+  prints such cases. For the 15 kernels with a device version I compared the table with what each runner sends back: no runner writes a field that the table calls read, and the ones above are sent back.
+- **`prefetch` of 0 bytes** returns at once.
+- **Speed with the switch unset.** The loops over whole fields that run every step now take the pointer once: the W3 averages, `velocity_w2v`, `dtheta_rad`, the UKCA humidity, CASIM's ice increment, the lightning
+  scheme, the halo exchange, stochastic physics' sums and the aerosol mesh's copies. Left with a test per element: loops at the start of the run (heights, grid factors, ancillaries, start dump),
+  the IAU, and loops over surface points.
+- **The check** also looks at every field at the start of each step's physics and at the end of the run, and its message comes out of threaded loops too (`resident_thread`).
+

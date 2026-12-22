@@ -23,8 +23,8 @@
 //     the same array. Do not keep one across a Store::call, a Store builtin, import_field or export_field. (By reading, none is
 //     kept today: every one is taken and used within one loop nest.) The check finds such a use; see also rule 4.
 //  3. A kernel announces its arguments in Store::call and Store::orographic_drag, before it starts, for each array it gets by
-//     reference, from the read/write column of the Fortran's own metadata (atm_access.inc). GH_WRITE counts as read and write, since a kernel sets
-//     only its own cells and levels. Every kernel has finished on the device when its call returns (the runners wait), and so has every
+//     reference, from atm_access.inc: read only if the Fortran kernel's metadata says GH_READ and its dummy argument is intent(in), else read and
+//     written (a kernel sets only its own cells and levels). The metadata alone is not enough: some kernels write what they declare GH_READ. Every kernel has finished on the device when its call returns (the runners wait), and so has every
 //     device loop of the store: no host access has to wait for anything.
 //  4. With LFRIC_RESIDENT=1 there is ONE copy of the values, in managed memory, which the CUDA driver keeps coherent. This
 //     bookkeeping decides only where the pages are sent ahead of their use, and that a kernel's results are not sent home after it. So
@@ -42,7 +42,8 @@
 //     every kernel or loop, not for each element).
 //   * One side current: the other copy is filled with a pattern no computation makes (poison). Before it is refreshed it must
 //     still hold the pattern: if not, somebody wrote to it without an announcement. If somebody reads it, NaNs go into the results.
-// A difference stops the run with the field, what was running last and the first element. The run's results must also be the usual ones.
+//   * Every field is looked at once a step and at the end of the run too (Store::check_residency).
+// A difference stops the run with the field, what was running last and the first element (also from a loop on several threads). The run's results must also be the usual ones.
 #pragma once
 
 #include <atomic>
@@ -115,6 +116,9 @@ class ResidentArray {
   void set_used_by_device(bool yes) { device_user_ = yes; }
 
   void set_name(const std::string& n) { name_ = n; }
+
+  // With LFRIC_RESIDENT=check: that nothing was written unannounced since the last access.
+  void check() const;
 
  private:
   double* device(bool written) const;

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Generates applications/gungho_model/atm_access.inc: which fields each physics call reads and which it may change.
 
-For every call site of atm_sites.inc and of atm_fields.cpp's hand_site_table, one letter per argument, in their order: r (GH_READ),
-w (GH_WRITE, GH_READWRITE and GH_INC: read and written, since a kernel sets only its own cells and levels) and - for a scalar. They
-come from the meta_args of the Fortran kernel's type, which PSyclone holds the kernel to. A call whose metadata cannot be read or does not
-have the site's arguments, or that has several differing sources, is left out, and the store then takes every field of it as written.
+For every call site of atm_sites.inc and of atm_fields.cpp's hand_site_table, one letter per argument, in their order: r (only
+read), w (may be written; it counts as read too, since a kernel sets only its own cells and levels) and - for a scalar.
+
+A field is r only if the kernel's metadata says GH_READ and the dummy argument of its code is intent(in). The metadata alone is not
+enough: nothing holds a kernel to it, and some write what they declare GH_READ (UPSTREAM_ISSUES N70, N71); the compiler does hold it to
+intent(in). (An intent(inout) argument that is never written counts as written, which only costs a transfer.) A call whose metadata or
+dummy arguments cannot be matched with the site's arguments, or that has several differing sources, is left out, and the store then takes
+every field of it as written.
 
 usage: gen_atm_access.py [--source DIR] [--check]    DIR: the Fortran lfric_apps (default reference/src/lfric_apps, or $LFRIC_APPS_SRC)
 """
@@ -16,6 +20,7 @@ import sys
 APPS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 APP = os.path.join(APPS, "applications", "gungho_model")
 OUT = os.path.join(APP, "atm_access.inc")
+WRITTEN = {}  # kernel -> its arguments with GH_READ metadata that are not intent(in)
 ACCESS = {"GH_READ": "r", "GH_WRITE": "w", "GH_READWRITE": "w", "GH_INC": "w", "GH_READINC": "w"}
 
 
@@ -41,9 +46,59 @@ def kernel_files(source):
     return files
 
 
+def split_commas(s):
+    parts, depth, cur = [], 0, ""
+    for c in s:
+        depth += (c == "(") - (c == ")")
+        if c == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += c
+    return parts + [cur.strip()]
+
+
+def dummies(s):
+    """[(name, is an array, is intent(in))] of the dummy arguments of the kernel's code that belong to its metadata's arguments: without
+    nlayers and the cell counts, the stencils, and the ndf, undf and map of each space."""
+    names = {m.lower() for m in re.findall(r"procedure\s*,\s*(?:public\s*,\s*)?nopass\s*(?:,\s*public\s*)?::\s*(?:\w+\s*=>\s*)?(\w+)", s, re.I)}
+    subs = [m for m in re.finditer(r"^\s*subroutine\s+(\w+)\s*\(", s, re.I | re.M) if m.group(1).lower() in names]
+    if len(subs) != 1:
+        return None
+    end = re.search(r"^\s*end\s+subroutine\s+%s\b" % subs[0].group(1), s, re.I | re.M)
+    if not end:
+        return None
+    text = s[subs[0].end():end.start()]
+    args = [x.lower() for x in split_commas(text[:text.index(")")])]
+    known = {}
+    for line in text.split("\n"):
+        m = re.match(r"\s*(real|integer|logical|type|class)\b(.*?)::(.*)$", line, re.I)
+        if not m or not re.search(r"\bintent\b|\bpointer\b", m.group(2), re.I):
+            continue
+        intent = re.search(r"intent\s*\(\s*([\w ]+?)\s*\)", m.group(2), re.I)
+        # (a pointer's intent is its association's, not its target's)
+        read_only = bool(intent) and intent.group(1).lower() == "in" and not re.search(r"\bpointer\b", m.group(2), re.I)
+        shape = re.search(r"\bdimension\s*\(", m.group(2), re.I) is not None
+        for d in split_commas(m.group(3)):
+            n = re.match(r"(\w+)\s*(\()?", d)
+            if n:
+                known[n.group(1).lower()] = (shape or n.group(2) is not None, read_only, m.group(1).lower())
+    out = []
+    for k, a in enumerate(args):
+        if a not in known:
+            return None
+        array, read_only, kind = known[a]
+        if kind == "integer" and (re.match(r"(nlayers?|n_profile|ncells?\w*|seg_len\w*|ndf|undf|map)(_|$)", a) or "stencil" in a or
+                                  re.match(r"smap_|max_length|dofmap", a) or a in ("cell", "nlayers", "ncells", "ncells_halo", "seg_len")):
+            continue
+        out.append((a, array, read_only))
+    return out
+
+
 def metadata(path):
-    """The access of each argument (a field vector counts once per component), scalars included."""
+    """(is a field, r or w) of each argument (a field vector counts once per component), scalars included."""
     s = re.sub(r"!.*", "", open(path, errors="replace").read())
+    s = re.sub(r"^#.*", "", s, flags=re.M)
     s = re.sub(r"&\s*\n\s*&?", "", s)
     m = re.search(r"meta_args\s*\(\s*\d+\s*\)\s*=\s*\(/(.*?)/\)", s, re.S | re.I)
     if not m:
@@ -56,7 +111,15 @@ def metadata(path):
         if len(access) != 1:
             return None
         out += [(parts[0].startswith("GH_FIELD"), ACCESS[access[0]])] * (int(n.group(1)) if n else 1)
-    return out
+    args = dummies(s)
+    if args is None or len(args) != len(out) or any(field != array for (field, _), (_, array, _) in zip(out, args)):
+        return None
+    result = []
+    for (field, access), (name, _, read_only) in zip(out, args):
+        if field and access == "r" and not read_only:
+            WRITTEN.setdefault(os.path.basename(path).split("_kernel_mod")[0], set()).add(name)
+        result.append((field, "r" if access == "r" and (read_only or not field) else "w"))
+    return result
 
 
 def main():
@@ -76,7 +139,7 @@ def main():
             left.append(key)
             continue
         rows.append(' {"%s", "%s"},' % (key, "".join(c if f else "-" for f, c in meta)))
-    text = ("// Generated by tools/gen_atm_access.py from the metadata of the Fortran kernels: for each call site, a letter per argument (in the\n"
+    text = ("// Generated by tools/gen_atm_access.py from the metadata and the dummy arguments of the Fortran kernels: for each call site, a letter per argument (in the\n"
             "// order of the site's rows): r read only, w may be written, - scalar. Left out, so every field counts as written:\n"
             + "".join("//   %s\n" % k for k in left) +
             "static const std::map<std::string, std::string> access_table = {\n" + "\n".join(rows) + "\n};\n")
@@ -88,6 +151,8 @@ def main():
         return
     open(OUT, "w").write(text)
     print("wrote %d call sites, %d left out: %s" % (len(rows), len(left), " ".join(left)))
+    for k, names in sorted(WRITTEN.items()):
+        print("  %s: GH_READ but not intent(in), taken as written: %s" % (k, " ".join(sorted(names))))
 
 
 if __name__ == "__main__":

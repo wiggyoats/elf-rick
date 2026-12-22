@@ -39,10 +39,11 @@ Field field_of(const Fld& f, const int mode = 0) {
   const auto d = p.data();
   Kokkos::fence();
   const int nl = levels(f);
+  const double* v = f.r.data();
   for (int c = 0; c < f.fs->ncell(); ++c) {
     const std::size_t from = column(f, c, mode);
     const int to = f.fs->dofmap_host(c, 0);
-    for (int k = 0; k < nl; ++k) d(to + k) = f.r[from + std::size_t(k)];
+    for (int k = 0; k < nl; ++k) d(to + k) = v[from + std::size_t(k)];
   }
   p.set_dirty();
   return p;
@@ -54,10 +55,11 @@ void store_owned(Fld& f, const Field& p, const int mode = 0) {
   Kokkos::fence();
   const auto d = p.data();
   const int nl = levels(f), nowned = f.fs->mesh().last_edge_cell();
+  double* v = f.r.data();
   for (int c = 0; c < nowned; ++c) {
     const std::size_t to = column(f, c, mode);
     const int from = f.fs->dofmap_host(c, 0);
-    for (int k = 0; k < nl; ++k) f.r[to + std::size_t(k)] = d(from + k);
+    for (int k = 0; k < nl; ++k) v[to + std::size_t(k)] = d(from + k);
   }
 }
 
