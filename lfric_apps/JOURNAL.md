@@ -7070,7 +7070,7 @@ To verify: build, then the whole host suite (every gungho_model case goes throug
 cd lfric_apps
 cmake --preset release && nice -n 10 cmake --build --preset release -j8
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500      # nothing existing may change: the XIOS output tests (lfric_initial) and the restarts with SPT first
-python3 tools/suite_status.py <configurations> reference/src/lfric_apps --cases reference --check
+python3 tools/suite_status.py <configurations> reference/src/lfric_apps --cases "$(ls -d reference/atm reference/gm-* | paste -sd,)" --check
 cd reference/scripts
 X=$PWD/../install/lfric_atm.xios-par-notrap
 bash make_glob_cases.sh scm-gal10_bomex-out scm-gal10_bomex-out-mpi4 && bash run_atm.sh scm-gal10_bomex-out "$X" 1 && bash run_atm.sh scm-gal10_bomex-out-mpi4 "$X" 4
