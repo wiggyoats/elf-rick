@@ -6828,3 +6828,23 @@ Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), 
   The C12 meshes have a few hundred columns, so there is too little work per launch: one thread per column with each thread
   working through a per-column arena, and the managed-memory mirrors of about 100 arrays per call, cost more than four host
   threads. Moving these kernels would pay off only with many more columns per rank; the work is in place, bit for bit.
+
+## 2026-12-22 - Review of the device boundary layer and the four suite options, by reading (branch review-fixes)
+
+Read against the Fortran: the device boundary layer (`git diff cf0280dd accdde3d`) and the options merged by 50c30f56. NOT BUILT, NOT TESTED.
+
+- **Fixed: refusals that were traps on the device.** `run_device` in `bl_exp.cpp` tested four options, but `bl_device_gen.hpp` turns some forty
+  refusals of the host call tree into traps. With `sbl_opt='lem'`, for example, a CUDA run ended with "CUDA kernel launch failed" where the host
+  names the option. `device_options_ok` now tests the condition of each and leaves the call to the host code. `bl_imp`'s call tree has none.
+- **Fixed: options that were ignored.** `l_elev_lw_down=.true.` (`jules_land_sf_explicit_jls.F90`: the downward longwave corrected for the tiles'
+  elevation), `blayer_placement='slow'` and `convection_placement='slow'` (`slow_physics_alg_mod.X90`) ran as if off or 'fast'. They are now refused.
+  Older than the reviewed changes; no reference case sets them.
+- **Upstream notes:** N48 (lake evaporation written unconditionally), N49 (`set_topography` with several horizon layers), N50 (`beta_precip` writes
+  `ai` and `bi`).
+- **Arena, counted from the declarations:** about 990 bytes a level plus 12 kB on `bl_exp`'s deepest call chain against 2400 a level plus 64 kB;
+  210 plus 1.2 kB on `bl_imp`'s against 4000 plus 64 kB.
+
+To verify: build (host and CUDA), then in the CUDA build
+`ctest -R "kcap_bl_exp|kcap_bl_imp|regression_atm_glob_(aqua|gal10)$"`, and check that `bl_exp` still runs on the device for them (`LFRIC_BDEV_PEAK=1`
+prints a line for each call); a copy of `glob-gal10` with `blayer.sbl_opt='lem'` should stop with "ex_coef: sbl_op not ported" on the CUDA build. The
+whole suite on the host for the three new refusals. `python3 lfric_apps/tools/gen_bl_device.py --check`.
