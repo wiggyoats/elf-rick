@@ -1374,6 +1374,29 @@ PY
         mkdir -p "$d/$(dirname "$f")"; nccopy -k 4 "$b/$f" "$d/$f" || exit 1
       done
       echo "lam-ral4-dump-seuk on 8 ranks with 2 threads: see make_glob_cases.sh" >> "$d/case_info.txt" ;;
+    scm-gal10_bomex-out|scm-gal10_bomex-out-mpi4)   # atm/<case>: the single column with its diagnostics, as the suite runs it (every other scm case has write_diag off): the fields of the suite's
+                       # file_def_diags_idealised.xml that the port writes, in lfric_fields.nc (4ts averages of 1ts values), on a planar mesh, whose coordinates XIOS gets
+                       # scaled and the model puts right in the closed file. diag_active_files names lfric_diag, which is not in the XML, as in every suite task.
+                       # 8 steps. -mpi4: one rank a column. Fortran install/lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS writes the UGRID file).
+      b=$R/atm/scm-gal10_bomex; d=$R/atm/$t; mkdir -p "$d"
+      cp "$b"/{case_info.txt,configuration.nml,iodef.xml,mesh_BiP2x2-50000x50000.nc} "$d/"; cp -P "$b/spec" "$d/"
+      $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_diag'" io.write_initial=.true. time.timestep_end="'8'"
+      python3 -B "$R/../tools/diagnostic_audit.py" "$R/src/lfric_apps" --suite-file idealised | sort -u > "$d/fields.txt"
+      python3 -I - "$d/iodef.xml" "$d/fields.txt" <<'PY'
+import re, sys
+p, f = sys.argv[1:3]
+s = open(p).read()
+blk = '      <file id="lfric_fields" name="lfric_fields" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" freq_op="1ts">\n'
+blk += "".join('          <field field_ref="%s" />\n' % i for i in open(f).read().split()) + '        </field_group>\n      </file>\n'
+s, n = re.subn(r'[ \t]*<file id="lfric_diag".*?</file>\n', lambda m: blk, s, count=1, flags=re.S)
+assert n == 1
+open(p, "w").write(s)
+PY
+      rm "$d/fields.txt"
+      echo "scm-gal10_bomex with diagnostics on the planar mesh: see make_glob_cases.sh. 8 steps, run_atm.sh $t <reference>/install/lfric_atm.xios-par-notrap $([ $t = scm-gal10_bomex-out ] && echo 1 || echo 4)" >> "$d/case_info.txt"
+      echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+lfric_fields.nc --skip Mesh2d
+lfric_initial.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

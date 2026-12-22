@@ -103,6 +103,7 @@ bool cxios_is_defined_field_domain_ref(Ptr hdl);
 bool cxios_is_defined_field_axis_ref(Ptr hdl);
 bool cxios_is_defined_file_output_freq(Ptr hdl);
 bool cxios_is_defined_file_convention(Ptr hdl);
+bool cxios_is_defined_file_name(Ptr hdl);
 bool cxios_is_defined_fieldgroup_prec(Ptr hdl);
 void cxios_get_fieldgroup_prec(Ptr hdl, int* value);
 
