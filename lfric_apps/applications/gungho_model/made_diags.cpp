@@ -45,15 +45,16 @@ double weighted_ave(const Fld& data, const Fld* weight, const int start_ind, con
 void AtmPhysics::optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, const bool needed) {
   const bool writing = model_.output && nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false);
   const bool wanted = writing && (needed || sampled(id));
-  const Fld& shape = store[like];
+  const bool space = like == "2d" || like == "w3" || like == "wtheta";
+  const Fld* const shape = space ? nullptr : &store[like];
   Fld f;
   f.name = name;
-  f.fs = shape.fs;
-  f.ndf = shape.ndf;
-  f.ndata = shape.ndata;
-  f.nlay = shape.nlay;
+  f.fs = space ? store.get_space(like == "wtheta" ? lfric::FsKind::Wtheta : lfric::FsKind::W3, like == "2d") : shape->fs;
+  f.ndf = f.fs->ndf();
+  f.nlay = f.fs->nlayers();
+  if (shape) f.ndata = shape->ndata;
   f.empty = !wanted;
-  f.r.assign(wanted ? shape.r.size() : 1, 0.0);
+  f.r.assign(wanted ? static_cast<std::size_t>(f.fs->undf()) * static_cast<std::size_t>(f.ndata) : 1, 0.0);
   store.add(std::move(f));
 }
 
@@ -71,24 +72,31 @@ void AtmPhysics::convection_diagnostics(const bool comorph) {
   const auto make = [&](const char* like, const std::vector<std::string>& names) {
     for (const std::string& n : names) optional_diagnostic(id(n), n, like, needed.count(n) && needed.at(n));
   };
-  make("zh", {"lowest_cv_base", "lowest_cv_top", "pres_cv_base", "pres_cv_top", "pres_lowest_cv_base", "pres_lowest_cv_top", "lowest_cca_2d"});
-  make("theta", {"entrain_up", "entrain_down", "detrain_up", "detrain_down"});
-  make("u_in_w3", {"massflux_up_half"});
+  make("2d", {"lowest_cv_base", "lowest_cv_top", "pres_cv_base", "pres_cv_top", "pres_lowest_cv_base", "pres_lowest_cv_top", "lowest_cca_2d"});
+  make("wtheta", {"entrain_up", "entrain_down", "detrain_up", "detrain_down"});
+  make("w3", {"massflux_up_half"});
   if (comorph) return;
-  make("zh", {"deep_in_col", "shallow_in_col", "mid_in_col", "freeze_level", "deep_prec", "shallow_prec", "mid_prec", "deep_term", "cape_timescale", "deep_cfl_limited", "mid_cfl_limited"});
-  make("theta", {"dd_dt", "dd_dq", "deep_dt", "deep_dq", "deep_massflux", "shallow_dt",
+  make("2d", {"deep_in_col", "shallow_in_col", "mid_in_col", "freeze_level", "deep_prec", "shallow_prec", "mid_prec", "deep_term", "cape_timescale", "deep_cfl_limited", "mid_cfl_limited"});
+  make("wtheta", {"dd_dt", "dd_dq", "deep_dt", "deep_dq", "deep_massflux", "shallow_dt",
                  "shallow_dq", "shallow_massflux", "mid_dt", "mid_dq", "mid_massflux", "deep_tops", "cca_unadjusted", "ccw_unadjusted",
                  "dth_conv_noshal", "dmv_conv_noshal"});
-  make("u_in_w3", {"massflux_up_cmpta"});
+  make("w3", {"massflux_up_cmpta"});
+}
+
+// A zero field of one value a dof: "2d" (a value a column), "w3" or "wtheta". (Not a copy of one of the store's: which it has depends on the run's schemes.)
+Fld AtmPhysics::blank(const std::string& shape) const {
+  Fld f;
+  f.name = "made";
+  f.fs = store.get_space(shape == "wtheta" ? lfric::FsKind::Wtheta : lfric::FsKind::W3, shape == "2d");
+  f.ndf = f.fs->ndf();
+  f.nlay = f.fs->nlayers();
+  f.r.assign(static_cast<std::size_t>(f.fs->undf()), 0.0);
+  return f;
 }
 
 // The made diagnostics of a site of diagnostic_table.inc: those with an empty field name there
 void AtmPhysics::write_made_fields(const std::string& site) {
-  const auto twod = [&]() {
-    Fld f = store["zh"];  // (a field of one value a column)
-    f.name = "made";
-    return f;
-  };
+  const auto twod = [&]() { return blank("2d"); };
   const auto average = [&](const char* id, const char* data, const Fld* weight, const int start_ind, const int num_data, const double factor) {
     if (!diagnostic_requested(id)) return;
     Fld out = twod();
@@ -219,7 +227,7 @@ void AtmPhysics::write_made_fields(const std::string& site) {
     const PhysicsFields& p = *model_.physics;
     if (diagnostic_requested("w_in_w3")) model_.output->write("w_in_w3", p.w_in_w3);
     if (diagnostic_requested("processed__wbig")) {
-      Fld f = store["theta"];
+      Fld f = blank("wtheta");
       atm::import_field(f, p.w_in_wth, store.ncells);
       for (double& x : f.r) x = x > 1.0 ? 1.0 : 0.0;
       write_diagnostic("processed__wbig", f, store);
@@ -243,7 +251,7 @@ void AtmPhysics::column_diagnostics() {
 
   pc::init(nml_);
   // the prognostic fields, not the store's copies, which the physics changes in the step
-  Fld theta = store["theta"], mv = store["theta"], total_mass = store["theta"], exner_w3 = store["u_in_w3"];
+  Fld theta = blank("wtheta"), mv = blank("wtheta"), total_mass = blank("wtheta"), exner_w3 = blank("w3");
   atm::import_field(theta, model_.theta, store.ncells);
   atm::import_field(mv, model_.mr[imr_v], store.ncells);
   atm::import_field(total_mass, model_.moist_dyn[gungho_model::total_mass], store.ncells);
@@ -271,11 +279,7 @@ void AtmPhysics::column_diagnostics() {
     write_diagnostic(id, rh, store);
   }
 
-  const auto twod = [&]() {
-    Fld f = store["zh"];
-    f.r.assign(f.r.size(), 0.0);
-    return f;
-  };
+  const auto twod = [&]() { return blank("2d"); };
   Fld freeze_lev = twod(), delay = twod(), trop_out[4] = {twod(), twod(), twod(), twod()}, wind[2] = {twod(), twod()};
   std::vector<double> height_agl(static_cast<std::size_t>(nl));
   for (int c = 0; c < store.nowned; ++c) {
@@ -330,7 +334,7 @@ void AtmPhysics::cloud_amounts() {
   bool any = false;
   for (std::size_t i = 0; i < n; ++i) {
     if (!diagnostic_requested(diags[i].id)) continue;
-    made[i] = store["zh"];
+    made[i] = blank("2d");
     any = true;
   }
   const bool combined_wanted = diagnostic_requested("cloud__combined_cloud_amount");
