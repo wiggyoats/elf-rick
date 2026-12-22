@@ -261,12 +261,13 @@ void surface_altitude_w0(Model& model, const std::shared_ptr<const FunctionSpace
 }  // namespace
 
 SurfaceAltitude read_surface_altitude(Model& model) {
-  if (model.config.finite_element.coord_order != 2 || model.settings.orography_order != 2)
-    throw std::runtime_error("gungho_model port: orography from the ancillary is ported for coord_order 2 and orography_order 2");
+  // (assign_orography takes the coordinates of order 1 at the W0 field's corner nodes: the coarser meshes' always are)
+  if ((model.config.finite_element.coord_order != 2 && model.config.finite_element.coord_order != 1) || model.settings.orography_order != 2)
+    throw std::runtime_error("gungho_model port: orography from a file is ported for coord_order 1 and 2 and orography_order 2");
   const auto fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   log_event("Initialise surface altitude: Read surface altitude from ancil.");
   SurfaceAltitude sa;
-  // init_altitude: the field surface_altitude of orography_mean_ancil (read_field_generic: the owned cells, halos dirty)
+  // init_altitude: the field surface_altitude of orography_mean_ancil, or of the start dump (read_field_generic: the owned cells, halos dirty)
   if (!model.output) throw std::runtime_error("ancillary: reading the orography needs XIOS (use_xios_io)");
   sa.w3 = Field(fs, "surface_altitude");
   model.output->read_field("surface_altitude", sa.w3);
