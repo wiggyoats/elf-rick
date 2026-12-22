@@ -223,6 +223,7 @@ void AtmPhysics::write_made_fields(const std::string& site) {
     surface("pseudotau_w2", "surface__pseudotaux", "surface__pseudotauy", nullptr);
   } else if (site == "derived") {
     column_diagnostics();
+    mean_sea_level_pressure();
     column_totals();
     const PhysicsFields& p = *model_.physics;
     if (diagnostic_requested("w_in_w3")) model_.output->write("w_in_w3", p.w_in_w3);

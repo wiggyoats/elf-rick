@@ -613,6 +613,13 @@ void AtmPhysics::stochastic_physics_geometry() {
   }
 }
 
+// The Fortran's dx_at_w2 is one field: an exchange elsewhere gives the faces shared with another process the owner's values here too
+void AtmPhysics::stph_dx_exchanged(const lfric::Field& dx_at_w2) {
+  if (!stph_ || stph_->dx_at_w2.r.empty()) return;
+  const std::vector<double> dx = host_copy(dx_at_w2);
+  std::copy(dx.begin(), dx.begin() + dx_at_w2.fs().last_dof_annexed(), stph_->dx_at_w2.r.begin());
+}
+
 // stph_fp_main_alg: the coefficients move on by a step of the AR(1) process, then the pattern at levels
 // level_bottom..level_top of fp (cells' columns from map_hgt(1)) is their sum over the wavenumbers.
 void AtmPhysics::stochastic_forcing_pattern(int level_bottom, int level_top, int level_offset, int wavenumber_min,

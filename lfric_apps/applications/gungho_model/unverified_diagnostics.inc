@@ -194,3 +194,6 @@
 {"aerosol__aaod_ukca_acc_ins", ""},
 {"aerosol__aod_ukca_cor_ins", ""},
 {"aerosol__aaod_ukca_cor_ins", ""},
+// the pressure at mean sea level (pmsl.cpp)
+{"processed__pmsl", ""},
+{"processed__pmsl_unsmooth", ""},

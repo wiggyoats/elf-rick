@@ -647,6 +647,8 @@
 {"radiation__warm_cloud_top_re_rts", "radiation", "warm_cloud_top_re_rts"},
 {"radiation__warm_cloud_top_weight_rts", "radiation", "warm_cloud_top_weight_rts"},
 {"processed__rh_ice", "derived", ""},
+{"processed__pmsl", "derived", ""},
+{"processed__pmsl_unsmooth", "derived", ""},
 {"processed__rh_water", "derived", ""},
 {"processed__freeze_lev", "derived", ""},
 {"processed__zenith_total_delay", "derived", ""},

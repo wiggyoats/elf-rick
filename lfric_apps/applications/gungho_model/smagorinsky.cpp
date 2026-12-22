@@ -166,6 +166,8 @@ void smagorinsky_momentum(Model& model, const Field& du, const Field& u, const F
 
 }  // namespace
 
+const Field& get_dx_at_w2(Model& model) { return dx_at_w2(model, 0); }
+
 void smagorinsky_shear(Model& model, const Field& shear, const Field& u_physics) {
   const int depth = 1;  // smag_stencil_depth
   psy::invoke(smagorinsky_shear_kernel{}, shear, psy::stencil(u_physics, depth), dx_at_w2(model, 0), model.height_wth,
