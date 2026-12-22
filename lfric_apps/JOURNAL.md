@@ -8056,3 +8056,14 @@ column-scratch lints, the boundary-layer traps, and that every line of every bra
 Syntax-checked (g++, one file at a time): the files named in each merge commit. No CUDA code was seen by a compiler.
 
 To verify: `verify/PLAN.md`, beside the worktrees.
+
+### Later the same day: a check of the partitions of a multigrid chain. NOT RUN
+
+- **`reference/scripts/partition_check.sh`** makes and runs the case that shows the change of the partitions: `gm-baroclinic-c24` (C24, C12, C6, C3) on 18 processes. Rank 0's
+  shares by the Fortran's rule, worked out by hand from `get_auto_partition`: 24 x 8, 12 x 4, 6 x 2, 3 x 1. The old port had 2 x 6 on C6. The script reads the Fortran's own shares from its
+  debug log, compares the port's run with the Fortran's by `compare.py`, and can run an older port, which should not match.
+- It was tried with stand-ins for the model and for `mpirun` only, never with the real ones.
+- **Not a ctest:** 18 processes do not fit on the GPU, and the GPU gate would take it up.
+- **Doubt:** whether the Fortran runs with C3 in pieces of 3 x 1 cells and halos two cells deep. If not, `--chain3` leaves C3 out: 8 x 24, 4 x 12, 2 x 6, where the old port had 24 x 8 and 12 x 4 on the first two.
+
+To verify: `reference/scripts/partition_check.sh -n`, then without `-n`, then `partition_check.sh --control <build/release of a tree without the change> control`.
