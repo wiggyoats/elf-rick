@@ -10,13 +10,14 @@
 #include <cmath>
 #include <cfloat>
 #include <cstring>
-#include <unistd.h>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -61,25 +62,14 @@
 
 #pragma nv_diag_suppress 20091  // (a __constant__ replica named in the host pass of a host-device function: never run there)
 
-#define LFRIC_CDEV_FAIL() ::lfric::physics::cdev_fail(__LINE__)
+// Calling a host function from this code is only a warning in nvcc (20011, 20014), but the device code it generates for
+// the call is "unreachable": everything after the call is dropped and the thread runs on into whatever block follows. The
+// generator refuses the calls it does not know; -DLFRIC_CDEV_STRICT also makes the compiler's own warnings errors.
+#ifdef LFRIC_CDEV_STRICT
+#pragma nv_diag_error 20011, 20014
+#endif
 
-#define LFRIC_CDEV_STAGES 1
-#ifdef LFRIC_CDEV_STAGES
-namespace lfric::physics {
-__device__ volatile int* cdev_stage_p = nullptr;
-KOKKOS_INLINE_FUNCTION void cdev_stage(int n) {
-#ifdef __CUDA_ARCH__
-  const int t = int(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (t < 4096 && cdev_stage_p) cdev_stage_p[t] = n;
-#endif
-}
-}
-#define LFRIC_CDEV_TRACE(n) ::lfric::physics::cdev_stage(__LINE__)
-#define LFRIC_CDEV_STAGE(n) ::lfric::physics::cdev_stage(n)
-#else
-#define LFRIC_CDEV_TRACE(n)
-#define LFRIC_CDEV_STAGE(n)
-#endif
+#define LFRIC_CDEV_FAIL() ::lfric::physics::cdev_fail(__LINE__)
 
 namespace lfric::physics {
 // Stops the kernel at a path the device copy does not do (the host has checked the options that reach one); says where.
@@ -94,6 +84,16 @@ KOKKOS_INLINE_FUNCTION void cdev_fail(int line) {
 namespace lfric::physics::cdev {
 
 using lg = unsigned char;
+
+// A character argument (std::string on the host, whose constructor is a host function): the literal it was built from.
+struct Str {
+  const char* p;
+  KOKKOS_INLINE_FUNCTION bool operator==(const char* o) const {
+    const char* a = p;
+    while (*a != '\0' && *a == *o) { ++a; ++o; }
+    return *a == *o;
+  }
+};
 
 // ---- replica of the module variables the device code reads
 
@@ -422,345 +422,180 @@ namespace wtrac_conv_mod {
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::wtrac_conv_mod::l_wtrac_conv)>> l_wtrac_conv;
 }  // namespace wtrac_conv_mod
 
-// The run-time module variables, copied to the device (call before a launch, on the host).
-inline void upload(cudaStream_t stream) {
-  cudaMemcpyToSymbolAsync(cdev::aerosol_config_mod::glomap_mode, &lfric::physics::aerosol_config_mod::glomap_mode, sizeof(lfric::physics::aerosol_config_mod::glomap_mode), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::bl_option_mod::kprof_cu, &lfric::physics::bl_option_mod::kprof_cu, sizeof(lfric::physics::bl_option_mod::kprof_cu), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::allicetdegc, &lfric::physics::cloud_inputs_mod::allicetdegc, sizeof(lfric::physics::cloud_inputs_mod::allicetdegc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::i_cld_vn, &lfric::physics::cloud_inputs_mod::i_cld_vn, sizeof(lfric::physics::cloud_inputs_mod::i_cld_vn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::i_pc2_conv_coupling, &lfric::physics::cloud_inputs_mod::i_pc2_conv_coupling, sizeof(lfric::physics::cloud_inputs_mod::i_pc2_conv_coupling), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::starticetkelvin, &lfric::physics::cloud_inputs_mod::starticetkelvin, sizeof(lfric::physics::cloud_inputs_mod::starticetkelvin), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::cor_method, &lfric::physics::cv_dependent_switch_mod::cor_method, sizeof(lfric::physics::cv_dependent_switch_mod::cor_method), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::l_new_det, &lfric::physics::cv_dependent_switch_mod::l_new_det, sizeof(lfric::physics::cv_dependent_switch_mod::l_new_det), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::md_new_termc, &lfric::physics::cv_dependent_switch_mod::md_new_termc, sizeof(lfric::physics::cv_dependent_switch_mod::md_new_termc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::md_on, &lfric::physics::cv_dependent_switch_mod::md_on, sizeof(lfric::physics::cv_dependent_switch_mod::md_on), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::sh_new_termc, &lfric::physics::cv_dependent_switch_mod::sh_new_termc, sizeof(lfric::physics::cv_dependent_switch_mod::sh_new_termc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::sh_on, &lfric::physics::cv_dependent_switch_mod::sh_on, sizeof(lfric::physics::cv_dependent_switch_mod::sh_on), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::anv_opt, &lfric::physics::cv_run_mod::anv_opt, sizeof(lfric::physics::cv_run_mod::anv_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::anvil_factor, &lfric::physics::cv_run_mod::anvil_factor, sizeof(lfric::physics::cv_run_mod::anvil_factor), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::c_mass_sh, &lfric::physics::cv_run_mod::c_mass_sh, sizeof(lfric::physics::cv_run_mod::c_mass_sh), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cape_timescale, &lfric::physics::cv_run_mod::cape_timescale, sizeof(lfric::physics::cv_run_mod::cape_timescale), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cape_ts_max, &lfric::physics::cv_run_mod::cape_ts_max, sizeof(lfric::physics::cv_run_mod::cape_ts_max), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cape_ts_min, &lfric::physics::cv_run_mod::cape_ts_min, sizeof(lfric::physics::cv_run_mod::cape_ts_min), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca2d_md_opt, &lfric::physics::cv_run_mod::cca2d_md_opt, sizeof(lfric::physics::cv_run_mod::cca2d_md_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca2d_sh_opt, &lfric::physics::cv_run_mod::cca2d_sh_opt, sizeof(lfric::physics::cv_run_mod::cca2d_sh_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca_md_knob, &lfric::physics::cv_run_mod::cca_md_knob, sizeof(lfric::physics::cv_run_mod::cca_md_knob), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca_sh_knob, &lfric::physics::cv_run_mod::cca_sh_knob, sizeof(lfric::physics::cv_run_mod::cca_sh_knob), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ccw_for_precip_opt, &lfric::physics::cv_run_mod::ccw_for_precip_opt, sizeof(lfric::physics::cv_run_mod::ccw_for_precip_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ccw_md_knob, &lfric::physics::cv_run_mod::ccw_md_knob, sizeof(lfric::physics::cv_run_mod::ccw_md_knob), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ccw_sh_knob, &lfric::physics::cv_run_mod::ccw_sh_knob, sizeof(lfric::physics::cv_run_mod::ccw_sh_knob), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cldbase_opt_md, &lfric::physics::cv_run_mod::cldbase_opt_md, sizeof(lfric::physics::cv_run_mod::cldbase_opt_md), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cldbase_opt_sh, &lfric::physics::cv_run_mod::cldbase_opt_sh, sizeof(lfric::physics::cv_run_mod::cldbase_opt_sh), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cnv_cold_pools, &lfric::physics::cv_run_mod::cnv_cold_pools, sizeof(lfric::physics::cv_run_mod::cnv_cold_pools), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cnv_wat_load_opt, &lfric::physics::cv_run_mod::cnv_wat_load_opt, sizeof(lfric::physics::cv_run_mod::cnv_wat_load_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cpress_term, &lfric::physics::cv_run_mod::cpress_term, sizeof(lfric::physics::cv_run_mod::cpress_term), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::dd_opt, &lfric::physics::cv_run_mod::dd_opt, sizeof(lfric::physics::cv_run_mod::dd_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::eff_dcff, &lfric::physics::cv_run_mod::eff_dcff, sizeof(lfric::physics::cv_run_mod::eff_dcff), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::eff_dcfl, &lfric::physics::cv_run_mod::eff_dcfl, sizeof(lfric::physics::cv_run_mod::eff_dcfl), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::efrac, &lfric::physics::cv_run_mod::efrac, sizeof(lfric::physics::cv_run_mod::efrac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_fac_dp, &lfric::physics::cv_run_mod::ent_fac_dp, sizeof(lfric::physics::cv_run_mod::ent_fac_dp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_fac_md, &lfric::physics::cv_run_mod::ent_fac_md, sizeof(lfric::physics::cv_run_mod::ent_fac_md), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_fac_sh, &lfric::physics::cv_run_mod::ent_fac_sh, sizeof(lfric::physics::cv_run_mod::ent_fac_sh), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_opt_dp, &lfric::physics::cv_run_mod::ent_opt_dp, sizeof(lfric::physics::cv_run_mod::ent_opt_dp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_opt_md, &lfric::physics::cv_run_mod::ent_opt_md, sizeof(lfric::physics::cv_run_mod::ent_opt_md), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::fac_qsat, &lfric::physics::cv_run_mod::fac_qsat, sizeof(lfric::physics::cv_run_mod::fac_qsat), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::fdet_opt, &lfric::physics::cv_run_mod::fdet_opt, sizeof(lfric::physics::cv_run_mod::fdet_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_congestus, &lfric::physics::cv_run_mod::iconv_congestus, sizeof(lfric::physics::cv_run_mod::iconv_congestus), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_deep, &lfric::physics::cv_run_mod::iconv_deep, sizeof(lfric::physics::cv_run_mod::iconv_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_mid, &lfric::physics::cv_run_mod::iconv_mid, sizeof(lfric::physics::cv_run_mod::iconv_mid), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_shallow, &lfric::physics::cv_run_mod::iconv_shallow, sizeof(lfric::physics::cv_run_mod::iconv_shallow), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::icvdiag, &lfric::physics::cv_run_mod::icvdiag, sizeof(lfric::physics::cv_run_mod::icvdiag), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_anvil, &lfric::physics::cv_run_mod::l_anvil, sizeof(lfric::physics::cv_run_mod::l_anvil), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_ccp_parcel_md, &lfric::physics::cv_run_mod::l_ccp_parcel_md, sizeof(lfric::physics::cv_run_mod::l_ccp_parcel_md), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_ccrad, &lfric::physics::cv_run_mod::l_ccrad, sizeof(lfric::physics::cv_run_mod::l_ccrad), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_cloud_deep, &lfric::physics::cv_run_mod::l_cloud_deep, sizeof(lfric::physics::cv_run_mod::l_cloud_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_cmt_heating, &lfric::physics::cv_run_mod::l_cmt_heating, sizeof(lfric::physics::cv_run_mod::l_cmt_heating), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_hist, &lfric::physics::cv_run_mod::l_conv_hist, sizeof(lfric::physics::cv_run_mod::l_conv_hist), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_dq, &lfric::physics::cv_run_mod::l_conv_prog_dq, sizeof(lfric::physics::cv_run_mod::l_conv_prog_dq), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_dtheta, &lfric::physics::cv_run_mod::l_conv_prog_dtheta, sizeof(lfric::physics::cv_run_mod::l_conv_prog_dtheta), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_flx, &lfric::physics::cv_run_mod::l_conv_prog_flx, sizeof(lfric::physics::cv_run_mod::l_conv_prog_flx), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_precip, &lfric::physics::cv_run_mod::l_conv_prog_precip, sizeof(lfric::physics::cv_run_mod::l_conv_prog_precip), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_cv_conserve_check, &lfric::physics::cv_run_mod::l_cv_conserve_check, sizeof(lfric::physics::cv_run_mod::l_cv_conserve_check), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_eman_dd, &lfric::physics::cv_run_mod::l_eman_dd, sizeof(lfric::physics::cv_run_mod::l_eman_dd), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_fcape, &lfric::physics::cv_run_mod::l_fcape, sizeof(lfric::physics::cv_run_mod::l_fcape), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_mom, &lfric::physics::cv_run_mod::l_mom, sizeof(lfric::physics::cv_run_mod::l_mom), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_prog_pert, &lfric::physics::cv_run_mod::l_prog_pert, sizeof(lfric::physics::cv_run_mod::l_prog_pert), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_safe_conv, &lfric::physics::cv_run_mod::l_safe_conv, sizeof(lfric::physics::cv_run_mod::l_safe_conv), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_snow_rain, &lfric::physics::cv_run_mod::l_snow_rain, sizeof(lfric::physics::cv_run_mod::l_snow_rain), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::md_pert_opt, &lfric::physics::cv_run_mod::md_pert_opt, sizeof(lfric::physics::cv_run_mod::md_pert_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mdet_opt_md, &lfric::physics::cv_run_mod::mdet_opt_md, sizeof(lfric::physics::cv_run_mod::mdet_opt_md), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mid_cmt_opt, &lfric::physics::cv_run_mod::mid_cmt_opt, sizeof(lfric::physics::cv_run_mod::mid_cmt_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mid_cnv_pmin, &lfric::physics::cv_run_mod::mid_cnv_pmin, sizeof(lfric::physics::cv_run_mod::mid_cnv_pmin), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::midtrig_opt, &lfric::physics::cv_run_mod::midtrig_opt, sizeof(lfric::physics::cv_run_mod::midtrig_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mparwtr, &lfric::physics::cv_run_mod::mparwtr, sizeof(lfric::physics::cv_run_mod::mparwtr), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::n_conv_calls, &lfric::physics::cv_run_mod::n_conv_calls, sizeof(lfric::physics::cv_run_mod::n_conv_calls), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::orig_mdet_fac, &lfric::physics::cv_run_mod::orig_mdet_fac, sizeof(lfric::physics::cv_run_mod::orig_mdet_fac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::pr_melt_frz_opt, &lfric::physics::cv_run_mod::pr_melt_frz_opt, sizeof(lfric::physics::cv_run_mod::pr_melt_frz_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_grad, &lfric::physics::cv_run_mod::prog_ent_grad, sizeof(lfric::physics::cv_run_mod::prog_ent_grad), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_int, &lfric::physics::cv_run_mod::prog_ent_int, sizeof(lfric::physics::cv_run_mod::prog_ent_int), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_max, &lfric::physics::cv_run_mod::prog_ent_max, sizeof(lfric::physics::cv_run_mod::prog_ent_max), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_min, &lfric::physics::cv_run_mod::prog_ent_min, sizeof(lfric::physics::cv_run_mod::prog_ent_min), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::qlmin, &lfric::physics::cv_run_mod::qlmin, sizeof(lfric::physics::cv_run_mod::qlmin), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::r_det, &lfric::physics::cv_run_mod::r_det, sizeof(lfric::physics::cv_run_mod::r_det), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::sh_pert_opt, &lfric::physics::cv_run_mod::sh_pert_opt, sizeof(lfric::physics::cv_run_mod::sh_pert_opt), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::t_melt_snow, &lfric::physics::cv_run_mod::t_melt_snow, sizeof(lfric::physics::cv_run_mod::t_melt_snow), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tau_conv_prog_dq, &lfric::physics::cv_run_mod::tau_conv_prog_dq, sizeof(lfric::physics::cv_run_mod::tau_conv_prog_dq), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tau_conv_prog_dtheta, &lfric::physics::cv_run_mod::tau_conv_prog_dtheta, sizeof(lfric::physics::cv_run_mod::tau_conv_prog_dtheta), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tau_conv_prog_precip, &lfric::physics::cv_run_mod::tau_conv_prog_precip, sizeof(lfric::physics::cv_run_mod::tau_conv_prog_precip), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::thpixs_mid, &lfric::physics::cv_run_mod::thpixs_mid, sizeof(lfric::physics::cv_run_mod::thpixs_mid), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tice, &lfric::physics::cv_run_mod::tice, sizeof(lfric::physics::cv_run_mod::tice), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tower_factor, &lfric::physics::cv_run_mod::tower_factor, sizeof(lfric::physics::cv_run_mod::tower_factor), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_run_mod::w_cape_limit, &lfric::physics::cv_run_mod::w_cape_limit, sizeof(lfric::physics::cv_run_mod::w_cape_limit), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_area_ud, &lfric::physics::cv_stash_flg_mod::flg_area_ud, sizeof(lfric::physics::cv_stash_flg_mod::flg_area_ud), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_detr_dwn, &lfric::physics::cv_stash_flg_mod::flg_detr_dwn, sizeof(lfric::physics::cv_stash_flg_mod::flg_detr_dwn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_detr_up, &lfric::physics::cv_stash_flg_mod::flg_detr_up, sizeof(lfric::physics::cv_stash_flg_mod::flg_detr_up), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_congest, &lfric::physics::cv_stash_flg_mod::flg_dq_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_congest), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_deep, &lfric::physics::cv_stash_flg_mod::flg_dq_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_midlev, &lfric::physics::cv_stash_flg_mod::flg_dq_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_midlev), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_shall, &lfric::physics::cv_stash_flg_mod::flg_dq_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_congest, &lfric::physics::cv_stash_flg_mod::flg_dt_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_congest), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_deep, &lfric::physics::cv_stash_flg_mod::flg_dt_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_midlev, &lfric::physics::cv_stash_flg_mod::flg_dt_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_midlev), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_shall, &lfric::physics::cv_stash_flg_mod::flg_dt_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_congest, &lfric::physics::cv_stash_flg_mod::flg_du_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_congest), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_deep, &lfric::physics::cv_stash_flg_mod::flg_du_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_midlev, &lfric::physics::cv_stash_flg_mod::flg_du_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_midlev), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_shall, &lfric::physics::cv_stash_flg_mod::flg_du_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_congest, &lfric::physics::cv_stash_flg_mod::flg_dv_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_congest), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_deep, &lfric::physics::cv_stash_flg_mod::flg_dv_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_midlev, &lfric::physics::cv_stash_flg_mod::flg_dv_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_midlev), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_shall, &lfric::physics::cv_stash_flg_mod::flg_dv_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dwn_flx, &lfric::physics::cv_stash_flg_mod::flg_dwn_flx, sizeof(lfric::physics::cv_stash_flg_mod::flg_dwn_flx), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_entr_dwn, &lfric::physics::cv_stash_flg_mod::flg_entr_dwn, sizeof(lfric::physics::cv_stash_flg_mod::flg_entr_dwn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_entr_up, &lfric::physics::cv_stash_flg_mod::flg_entr_up, sizeof(lfric::physics::cv_stash_flg_mod::flg_entr_up), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_congest, &lfric::physics::cv_stash_flg_mod::flg_mf_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_congest), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_deep, &lfric::physics::cv_stash_flg_mod::flg_mf_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_deep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_midlev, &lfric::physics::cv_stash_flg_mod::flg_mf_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_midlev), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_shall, &lfric::physics::cv_stash_flg_mod::flg_mf_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_up_flx, &lfric::physics::cv_stash_flg_mod::flg_up_flx, sizeof(lfric::physics::cv_stash_flg_mod::flg_up_flx), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_up_flx_half, &lfric::physics::cv_stash_flg_mod::flg_up_flx_half, sizeof(lfric::physics::cv_stash_flg_mod::flg_up_flx_half), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_uw_dp, &lfric::physics::cv_stash_flg_mod::flg_uw_dp, sizeof(lfric::physics::cv_stash_flg_mod::flg_uw_dp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_uw_mid, &lfric::physics::cv_stash_flg_mod::flg_uw_mid, sizeof(lfric::physics::cv_stash_flg_mod::flg_uw_mid), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_uw_shall, &lfric::physics::cv_stash_flg_mod::flg_uw_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_uw_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_vw_dp, &lfric::physics::cv_stash_flg_mod::flg_vw_dp, sizeof(lfric::physics::cv_stash_flg_mod::flg_vw_dp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_vw_mid, &lfric::physics::cv_stash_flg_mod::flg_vw_mid, sizeof(lfric::physics::cv_stash_flg_mod::flg_vw_mid), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_vw_shall, &lfric::physics::cv_stash_flg_mod::flg_vw_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_vw_shall), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_w_eqn, &lfric::physics::cv_stash_flg_mod::flg_w_eqn, sizeof(lfric::physics::cv_stash_flg_mod::flg_w_eqn), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wql_flux, &lfric::physics::cv_stash_flg_mod::flg_wql_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wql_flux), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wqt_flux, &lfric::physics::cv_stash_flg_mod::flg_wqt_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wqt_flux), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wthetal_flux, &lfric::physics::cv_stash_flg_mod::flg_wthetal_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wthetal_flux), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wthetav_flux, &lfric::physics::cv_stash_flg_mod::flg_wthetav_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wthetav_flux), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::free_tracers_inputs_mod::n_wtrac, &lfric::physics::free_tracers_inputs_mod::n_wtrac, sizeof(lfric::physics::free_tracers_inputs_mod::n_wtrac), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::gen_phys_inputs_mod::l_mr_physics, &lfric::physics::gen_phys_inputs_mod::l_mr_physics, sizeof(lfric::physics::gen_phys_inputs_mod::l_mr_physics), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::jules_control_init_mod::n_land_tile, &lfric::physics::jules_control_init_mod::n_land_tile, sizeof(lfric::physics::jules_control_init_mod::n_land_tile), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::jules_surface_mod::srf_ex_cnv_gust, &lfric::physics::jules_surface_mod::srf_ex_cnv_gust, sizeof(lfric::physics::jules_surface_mod::srf_ex_cnv_gust), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::microphysics_config_mod::prog_tnuc, &lfric::physics::microphysics_config_mod::prog_tnuc, sizeof(lfric::physics::microphysics_config_mod::prog_tnuc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::mixing_config_mod::smagorinsky, &lfric::physics::mixing_config_mod::smagorinsky, sizeof(lfric::physics::mixing_config_mod::smagorinsky), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::model_domain_mod::model_type, &lfric::physics::model_domain_mod::model_type, sizeof(lfric::physics::model_domain_mod::model_type), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::mphys_inputs_mod::l_progn_tnuc, &lfric::physics::mphys_inputs_mod::l_progn_tnuc, sizeof(lfric::physics::mphys_inputs_mod::l_progn_tnuc), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::nlsizes_namelist_mod::bl_levels, &lfric::physics::nlsizes_namelist_mod::bl_levels, sizeof(lfric::physics::nlsizes_namelist_mod::bl_levels), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::nlsizes_namelist_mod::n_cca_lev, &lfric::physics::nlsizes_namelist_mod::n_cca_lev, sizeof(lfric::physics::nlsizes_namelist_mod::n_cca_lev), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::c_virtual, &lfric::physics::planet_constants_mod::c_virtual, sizeof(lfric::physics::planet_constants_mod::c_virtual), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::cp, &lfric::physics::planet_constants_mod::cp, sizeof(lfric::physics::planet_constants_mod::cp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::g, &lfric::physics::planet_constants_mod::g, sizeof(lfric::physics::planet_constants_mod::g), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::kappa, &lfric::physics::planet_constants_mod::kappa, sizeof(lfric::physics::planet_constants_mod::kappa), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::lcrcp, &lfric::physics::planet_constants_mod::lcrcp, sizeof(lfric::physics::planet_constants_mod::lcrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::lfrcp, &lfric::physics::planet_constants_mod::lfrcp, sizeof(lfric::physics::planet_constants_mod::lfrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::ls, &lfric::physics::planet_constants_mod::ls, sizeof(lfric::physics::planet_constants_mod::ls), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::lsrcp, &lfric::physics::planet_constants_mod::lsrcp, sizeof(lfric::physics::planet_constants_mod::lsrcp), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::p_zero, &lfric::physics::planet_constants_mod::p_zero, sizeof(lfric::physics::planet_constants_mod::p_zero), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::planet_radius, &lfric::physics::planet_constants_mod::planet_radius, sizeof(lfric::physics::planet_constants_mod::planet_radius), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::pref, &lfric::physics::planet_constants_mod::pref, sizeof(lfric::physics::planet_constants_mod::pref), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::r, &lfric::physics::planet_constants_mod::r, sizeof(lfric::physics::planet_constants_mod::r), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::recip_a2, &lfric::physics::planet_constants_mod::recip_a2, sizeof(lfric::physics::planet_constants_mod::recip_a2), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::repsilon, &lfric::physics::planet_constants_mod::repsilon, sizeof(lfric::physics::planet_constants_mod::repsilon), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::qsat_data_real64_mod::es, &lfric::physics::qsat_data_real64_mod::es, sizeof(lfric::physics::qsat_data_real64_mod::es), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::qsat_data_real64_mod::es_wat, &lfric::physics::qsat_data_real64_mod::es_wat, sizeof(lfric::physics::qsat_data_real64_mod::es_wat), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::rad_input_mod::l_cca_md_prog, &lfric::physics::rad_input_mod::l_cca_md_prog, sizeof(lfric::physics::rad_input_mod::l_cca_md_prog), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::rad_input_mod::l_cca_sh_prog, &lfric::physics::rad_input_mod::l_cca_sh_prog, sizeof(lfric::physics::rad_input_mod::l_cca_sh_prog), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_fix_ccb_cct, &lfric::physics::science_fixes_mod::l_fix_ccb_cct, sizeof(lfric::physics::science_fixes_mod::l_fix_ccb_cct), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_fix_conv_precip_evap, &lfric::physics::science_fixes_mod::l_fix_conv_precip_evap, sizeof(lfric::physics::science_fixes_mod::l_fix_conv_precip_evap), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_fix_pc2_cnv_mix_phase, &lfric::physics::science_fixes_mod::l_fix_pc2_cnv_mix_phase, sizeof(lfric::physics::science_fixes_mod::l_fix_pc2_cnv_mix_phase), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_improve_cv_cons, &lfric::physics::science_fixes_mod::l_improve_cv_cons, sizeof(lfric::physics::science_fixes_mod::l_improve_cv_cons), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::timestep_mod::timestep, &lfric::physics::timestep_mod::timestep, sizeof(lfric::physics::timestep_mod::timestep), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::timestepping_config_mod::outer_iterations, &lfric::physics::timestepping_config_mod::outer_iterations, sizeof(lfric::physics::timestepping_config_mod::outer_iterations), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::tuning_segments_mod::conv_gr_segment_size, &lfric::physics::tuning_segments_mod::conv_gr_segment_size, sizeof(lfric::physics::tuning_segments_mod::conv_gr_segment_size), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::ukca_option_mod::l_ukca, &lfric::physics::ukca_option_mod::l_ukca, sizeof(lfric::physics::ukca_option_mod::l_ukca), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::ukca_option_mod::l_ukca_plume_scav, &lfric::physics::ukca_option_mod::l_ukca_plume_scav, sizeof(lfric::physics::ukca_option_mod::l_ukca_plume_scav), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::umprintmgr::printstatus, &lfric::physics::umprintmgr::printstatus, sizeof(lfric::physics::umprintmgr::printstatus), 0, cudaMemcpyHostToDevice, stream);
-  cudaMemcpyToSymbolAsync(cdev::wtrac_conv_mod::l_wtrac_conv, &lfric::physics::wtrac_conv_mod::l_wtrac_conv, sizeof(lfric::physics::wtrac_conv_mod::l_wtrac_conv), 0, cudaMemcpyHostToDevice, stream);
+// The run-time module variables, copied to the device (call before a launch, on the host, after the last cudaDeviceSetLimit).
+// static: one copy per translation unit, as the replicas (nvcc makes __constant__ variables internal; an inline function
+// would be merged by the linker and fill only one unit's replicas).
+static void upload(cudaStream_t stream) {
+  const auto check = [](const cudaError_t err, const char* name) {
+    if (err != cudaSuccess)
+      throw std::runtime_error(std::string("conv_gr device: cannot upload ") + name + ": " + cudaGetErrorString(err));
+  };
+  check(cudaMemcpyToSymbolAsync(cdev::aerosol_config_mod::glomap_mode, &lfric::physics::aerosol_config_mod::glomap_mode, sizeof(lfric::physics::aerosol_config_mod::glomap_mode), 0, cudaMemcpyHostToDevice, stream), "aerosol_config_mod::glomap_mode");
+  check(cudaMemcpyToSymbolAsync(cdev::bl_option_mod::kprof_cu, &lfric::physics::bl_option_mod::kprof_cu, sizeof(lfric::physics::bl_option_mod::kprof_cu), 0, cudaMemcpyHostToDevice, stream), "bl_option_mod::kprof_cu");
+  check(cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::allicetdegc, &lfric::physics::cloud_inputs_mod::allicetdegc, sizeof(lfric::physics::cloud_inputs_mod::allicetdegc), 0, cudaMemcpyHostToDevice, stream), "cloud_inputs_mod::allicetdegc");
+  check(cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::i_cld_vn, &lfric::physics::cloud_inputs_mod::i_cld_vn, sizeof(lfric::physics::cloud_inputs_mod::i_cld_vn), 0, cudaMemcpyHostToDevice, stream), "cloud_inputs_mod::i_cld_vn");
+  check(cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::i_pc2_conv_coupling, &lfric::physics::cloud_inputs_mod::i_pc2_conv_coupling, sizeof(lfric::physics::cloud_inputs_mod::i_pc2_conv_coupling), 0, cudaMemcpyHostToDevice, stream), "cloud_inputs_mod::i_pc2_conv_coupling");
+  check(cudaMemcpyToSymbolAsync(cdev::cloud_inputs_mod::starticetkelvin, &lfric::physics::cloud_inputs_mod::starticetkelvin, sizeof(lfric::physics::cloud_inputs_mod::starticetkelvin), 0, cudaMemcpyHostToDevice, stream), "cloud_inputs_mod::starticetkelvin");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::cor_method, &lfric::physics::cv_dependent_switch_mod::cor_method, sizeof(lfric::physics::cv_dependent_switch_mod::cor_method), 0, cudaMemcpyHostToDevice, stream), "cv_dependent_switch_mod::cor_method");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::l_new_det, &lfric::physics::cv_dependent_switch_mod::l_new_det, sizeof(lfric::physics::cv_dependent_switch_mod::l_new_det), 0, cudaMemcpyHostToDevice, stream), "cv_dependent_switch_mod::l_new_det");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::md_new_termc, &lfric::physics::cv_dependent_switch_mod::md_new_termc, sizeof(lfric::physics::cv_dependent_switch_mod::md_new_termc), 0, cudaMemcpyHostToDevice, stream), "cv_dependent_switch_mod::md_new_termc");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::md_on, &lfric::physics::cv_dependent_switch_mod::md_on, sizeof(lfric::physics::cv_dependent_switch_mod::md_on), 0, cudaMemcpyHostToDevice, stream), "cv_dependent_switch_mod::md_on");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::sh_new_termc, &lfric::physics::cv_dependent_switch_mod::sh_new_termc, sizeof(lfric::physics::cv_dependent_switch_mod::sh_new_termc), 0, cudaMemcpyHostToDevice, stream), "cv_dependent_switch_mod::sh_new_termc");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_dependent_switch_mod::sh_on, &lfric::physics::cv_dependent_switch_mod::sh_on, sizeof(lfric::physics::cv_dependent_switch_mod::sh_on), 0, cudaMemcpyHostToDevice, stream), "cv_dependent_switch_mod::sh_on");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::anv_opt, &lfric::physics::cv_run_mod::anv_opt, sizeof(lfric::physics::cv_run_mod::anv_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::anv_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::anvil_factor, &lfric::physics::cv_run_mod::anvil_factor, sizeof(lfric::physics::cv_run_mod::anvil_factor), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::anvil_factor");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::c_mass_sh, &lfric::physics::cv_run_mod::c_mass_sh, sizeof(lfric::physics::cv_run_mod::c_mass_sh), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::c_mass_sh");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cape_timescale, &lfric::physics::cv_run_mod::cape_timescale, sizeof(lfric::physics::cv_run_mod::cape_timescale), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cape_timescale");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cape_ts_max, &lfric::physics::cv_run_mod::cape_ts_max, sizeof(lfric::physics::cv_run_mod::cape_ts_max), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cape_ts_max");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cape_ts_min, &lfric::physics::cv_run_mod::cape_ts_min, sizeof(lfric::physics::cv_run_mod::cape_ts_min), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cape_ts_min");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca2d_md_opt, &lfric::physics::cv_run_mod::cca2d_md_opt, sizeof(lfric::physics::cv_run_mod::cca2d_md_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cca2d_md_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca2d_sh_opt, &lfric::physics::cv_run_mod::cca2d_sh_opt, sizeof(lfric::physics::cv_run_mod::cca2d_sh_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cca2d_sh_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca_md_knob, &lfric::physics::cv_run_mod::cca_md_knob, sizeof(lfric::physics::cv_run_mod::cca_md_knob), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cca_md_knob");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cca_sh_knob, &lfric::physics::cv_run_mod::cca_sh_knob, sizeof(lfric::physics::cv_run_mod::cca_sh_knob), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cca_sh_knob");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ccw_for_precip_opt, &lfric::physics::cv_run_mod::ccw_for_precip_opt, sizeof(lfric::physics::cv_run_mod::ccw_for_precip_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ccw_for_precip_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ccw_md_knob, &lfric::physics::cv_run_mod::ccw_md_knob, sizeof(lfric::physics::cv_run_mod::ccw_md_knob), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ccw_md_knob");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ccw_sh_knob, &lfric::physics::cv_run_mod::ccw_sh_knob, sizeof(lfric::physics::cv_run_mod::ccw_sh_knob), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ccw_sh_knob");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cldbase_opt_md, &lfric::physics::cv_run_mod::cldbase_opt_md, sizeof(lfric::physics::cv_run_mod::cldbase_opt_md), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cldbase_opt_md");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cldbase_opt_sh, &lfric::physics::cv_run_mod::cldbase_opt_sh, sizeof(lfric::physics::cv_run_mod::cldbase_opt_sh), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cldbase_opt_sh");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cnv_cold_pools, &lfric::physics::cv_run_mod::cnv_cold_pools, sizeof(lfric::physics::cv_run_mod::cnv_cold_pools), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cnv_cold_pools");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cnv_wat_load_opt, &lfric::physics::cv_run_mod::cnv_wat_load_opt, sizeof(lfric::physics::cv_run_mod::cnv_wat_load_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cnv_wat_load_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::cpress_term, &lfric::physics::cv_run_mod::cpress_term, sizeof(lfric::physics::cv_run_mod::cpress_term), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::cpress_term");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::dd_opt, &lfric::physics::cv_run_mod::dd_opt, sizeof(lfric::physics::cv_run_mod::dd_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::dd_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::eff_dcff, &lfric::physics::cv_run_mod::eff_dcff, sizeof(lfric::physics::cv_run_mod::eff_dcff), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::eff_dcff");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::eff_dcfl, &lfric::physics::cv_run_mod::eff_dcfl, sizeof(lfric::physics::cv_run_mod::eff_dcfl), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::eff_dcfl");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::efrac, &lfric::physics::cv_run_mod::efrac, sizeof(lfric::physics::cv_run_mod::efrac), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::efrac");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_fac_dp, &lfric::physics::cv_run_mod::ent_fac_dp, sizeof(lfric::physics::cv_run_mod::ent_fac_dp), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ent_fac_dp");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_fac_md, &lfric::physics::cv_run_mod::ent_fac_md, sizeof(lfric::physics::cv_run_mod::ent_fac_md), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ent_fac_md");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_fac_sh, &lfric::physics::cv_run_mod::ent_fac_sh, sizeof(lfric::physics::cv_run_mod::ent_fac_sh), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ent_fac_sh");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_opt_dp, &lfric::physics::cv_run_mod::ent_opt_dp, sizeof(lfric::physics::cv_run_mod::ent_opt_dp), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ent_opt_dp");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::ent_opt_md, &lfric::physics::cv_run_mod::ent_opt_md, sizeof(lfric::physics::cv_run_mod::ent_opt_md), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::ent_opt_md");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::fac_qsat, &lfric::physics::cv_run_mod::fac_qsat, sizeof(lfric::physics::cv_run_mod::fac_qsat), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::fac_qsat");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::fdet_opt, &lfric::physics::cv_run_mod::fdet_opt, sizeof(lfric::physics::cv_run_mod::fdet_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::fdet_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_congestus, &lfric::physics::cv_run_mod::iconv_congestus, sizeof(lfric::physics::cv_run_mod::iconv_congestus), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::iconv_congestus");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_deep, &lfric::physics::cv_run_mod::iconv_deep, sizeof(lfric::physics::cv_run_mod::iconv_deep), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::iconv_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_mid, &lfric::physics::cv_run_mod::iconv_mid, sizeof(lfric::physics::cv_run_mod::iconv_mid), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::iconv_mid");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::iconv_shallow, &lfric::physics::cv_run_mod::iconv_shallow, sizeof(lfric::physics::cv_run_mod::iconv_shallow), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::iconv_shallow");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::icvdiag, &lfric::physics::cv_run_mod::icvdiag, sizeof(lfric::physics::cv_run_mod::icvdiag), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::icvdiag");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_anvil, &lfric::physics::cv_run_mod::l_anvil, sizeof(lfric::physics::cv_run_mod::l_anvil), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_anvil");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_ccp_parcel_md, &lfric::physics::cv_run_mod::l_ccp_parcel_md, sizeof(lfric::physics::cv_run_mod::l_ccp_parcel_md), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_ccp_parcel_md");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_ccrad, &lfric::physics::cv_run_mod::l_ccrad, sizeof(lfric::physics::cv_run_mod::l_ccrad), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_ccrad");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_cloud_deep, &lfric::physics::cv_run_mod::l_cloud_deep, sizeof(lfric::physics::cv_run_mod::l_cloud_deep), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_cloud_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_cmt_heating, &lfric::physics::cv_run_mod::l_cmt_heating, sizeof(lfric::physics::cv_run_mod::l_cmt_heating), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_cmt_heating");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_hist, &lfric::physics::cv_run_mod::l_conv_hist, sizeof(lfric::physics::cv_run_mod::l_conv_hist), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_conv_hist");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_dq, &lfric::physics::cv_run_mod::l_conv_prog_dq, sizeof(lfric::physics::cv_run_mod::l_conv_prog_dq), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_conv_prog_dq");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_dtheta, &lfric::physics::cv_run_mod::l_conv_prog_dtheta, sizeof(lfric::physics::cv_run_mod::l_conv_prog_dtheta), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_conv_prog_dtheta");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_flx, &lfric::physics::cv_run_mod::l_conv_prog_flx, sizeof(lfric::physics::cv_run_mod::l_conv_prog_flx), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_conv_prog_flx");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_conv_prog_precip, &lfric::physics::cv_run_mod::l_conv_prog_precip, sizeof(lfric::physics::cv_run_mod::l_conv_prog_precip), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_conv_prog_precip");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_cv_conserve_check, &lfric::physics::cv_run_mod::l_cv_conserve_check, sizeof(lfric::physics::cv_run_mod::l_cv_conserve_check), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_cv_conserve_check");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_eman_dd, &lfric::physics::cv_run_mod::l_eman_dd, sizeof(lfric::physics::cv_run_mod::l_eman_dd), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_eman_dd");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_fcape, &lfric::physics::cv_run_mod::l_fcape, sizeof(lfric::physics::cv_run_mod::l_fcape), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_fcape");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_mom, &lfric::physics::cv_run_mod::l_mom, sizeof(lfric::physics::cv_run_mod::l_mom), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_mom");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_prog_pert, &lfric::physics::cv_run_mod::l_prog_pert, sizeof(lfric::physics::cv_run_mod::l_prog_pert), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_prog_pert");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_safe_conv, &lfric::physics::cv_run_mod::l_safe_conv, sizeof(lfric::physics::cv_run_mod::l_safe_conv), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_safe_conv");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::l_snow_rain, &lfric::physics::cv_run_mod::l_snow_rain, sizeof(lfric::physics::cv_run_mod::l_snow_rain), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::l_snow_rain");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::md_pert_opt, &lfric::physics::cv_run_mod::md_pert_opt, sizeof(lfric::physics::cv_run_mod::md_pert_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::md_pert_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mdet_opt_md, &lfric::physics::cv_run_mod::mdet_opt_md, sizeof(lfric::physics::cv_run_mod::mdet_opt_md), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::mdet_opt_md");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mid_cmt_opt, &lfric::physics::cv_run_mod::mid_cmt_opt, sizeof(lfric::physics::cv_run_mod::mid_cmt_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::mid_cmt_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mid_cnv_pmin, &lfric::physics::cv_run_mod::mid_cnv_pmin, sizeof(lfric::physics::cv_run_mod::mid_cnv_pmin), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::mid_cnv_pmin");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::midtrig_opt, &lfric::physics::cv_run_mod::midtrig_opt, sizeof(lfric::physics::cv_run_mod::midtrig_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::midtrig_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::mparwtr, &lfric::physics::cv_run_mod::mparwtr, sizeof(lfric::physics::cv_run_mod::mparwtr), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::mparwtr");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::n_conv_calls, &lfric::physics::cv_run_mod::n_conv_calls, sizeof(lfric::physics::cv_run_mod::n_conv_calls), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::n_conv_calls");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::orig_mdet_fac, &lfric::physics::cv_run_mod::orig_mdet_fac, sizeof(lfric::physics::cv_run_mod::orig_mdet_fac), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::orig_mdet_fac");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::pr_melt_frz_opt, &lfric::physics::cv_run_mod::pr_melt_frz_opt, sizeof(lfric::physics::cv_run_mod::pr_melt_frz_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::pr_melt_frz_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_grad, &lfric::physics::cv_run_mod::prog_ent_grad, sizeof(lfric::physics::cv_run_mod::prog_ent_grad), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::prog_ent_grad");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_int, &lfric::physics::cv_run_mod::prog_ent_int, sizeof(lfric::physics::cv_run_mod::prog_ent_int), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::prog_ent_int");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_max, &lfric::physics::cv_run_mod::prog_ent_max, sizeof(lfric::physics::cv_run_mod::prog_ent_max), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::prog_ent_max");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::prog_ent_min, &lfric::physics::cv_run_mod::prog_ent_min, sizeof(lfric::physics::cv_run_mod::prog_ent_min), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::prog_ent_min");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::qlmin, &lfric::physics::cv_run_mod::qlmin, sizeof(lfric::physics::cv_run_mod::qlmin), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::qlmin");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::r_det, &lfric::physics::cv_run_mod::r_det, sizeof(lfric::physics::cv_run_mod::r_det), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::r_det");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::sh_pert_opt, &lfric::physics::cv_run_mod::sh_pert_opt, sizeof(lfric::physics::cv_run_mod::sh_pert_opt), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::sh_pert_opt");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::t_melt_snow, &lfric::physics::cv_run_mod::t_melt_snow, sizeof(lfric::physics::cv_run_mod::t_melt_snow), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::t_melt_snow");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tau_conv_prog_dq, &lfric::physics::cv_run_mod::tau_conv_prog_dq, sizeof(lfric::physics::cv_run_mod::tau_conv_prog_dq), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::tau_conv_prog_dq");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tau_conv_prog_dtheta, &lfric::physics::cv_run_mod::tau_conv_prog_dtheta, sizeof(lfric::physics::cv_run_mod::tau_conv_prog_dtheta), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::tau_conv_prog_dtheta");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tau_conv_prog_precip, &lfric::physics::cv_run_mod::tau_conv_prog_precip, sizeof(lfric::physics::cv_run_mod::tau_conv_prog_precip), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::tau_conv_prog_precip");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::thpixs_mid, &lfric::physics::cv_run_mod::thpixs_mid, sizeof(lfric::physics::cv_run_mod::thpixs_mid), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::thpixs_mid");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tice, &lfric::physics::cv_run_mod::tice, sizeof(lfric::physics::cv_run_mod::tice), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::tice");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::tower_factor, &lfric::physics::cv_run_mod::tower_factor, sizeof(lfric::physics::cv_run_mod::tower_factor), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::tower_factor");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_run_mod::w_cape_limit, &lfric::physics::cv_run_mod::w_cape_limit, sizeof(lfric::physics::cv_run_mod::w_cape_limit), 0, cudaMemcpyHostToDevice, stream), "cv_run_mod::w_cape_limit");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_area_ud, &lfric::physics::cv_stash_flg_mod::flg_area_ud, sizeof(lfric::physics::cv_stash_flg_mod::flg_area_ud), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_area_ud");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_detr_dwn, &lfric::physics::cv_stash_flg_mod::flg_detr_dwn, sizeof(lfric::physics::cv_stash_flg_mod::flg_detr_dwn), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_detr_dwn");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_detr_up, &lfric::physics::cv_stash_flg_mod::flg_detr_up, sizeof(lfric::physics::cv_stash_flg_mod::flg_detr_up), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_detr_up");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_congest, &lfric::physics::cv_stash_flg_mod::flg_dq_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_congest), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dq_congest");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_deep, &lfric::physics::cv_stash_flg_mod::flg_dq_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_deep), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dq_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_midlev, &lfric::physics::cv_stash_flg_mod::flg_dq_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_midlev), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dq_midlev");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dq_shall, &lfric::physics::cv_stash_flg_mod::flg_dq_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_dq_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dq_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_congest, &lfric::physics::cv_stash_flg_mod::flg_dt_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_congest), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dt_congest");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_deep, &lfric::physics::cv_stash_flg_mod::flg_dt_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_deep), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dt_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_midlev, &lfric::physics::cv_stash_flg_mod::flg_dt_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_midlev), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dt_midlev");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dt_shall, &lfric::physics::cv_stash_flg_mod::flg_dt_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_dt_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dt_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_congest, &lfric::physics::cv_stash_flg_mod::flg_du_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_congest), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_du_congest");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_deep, &lfric::physics::cv_stash_flg_mod::flg_du_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_deep), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_du_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_midlev, &lfric::physics::cv_stash_flg_mod::flg_du_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_midlev), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_du_midlev");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_du_shall, &lfric::physics::cv_stash_flg_mod::flg_du_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_du_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_du_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_congest, &lfric::physics::cv_stash_flg_mod::flg_dv_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_congest), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dv_congest");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_deep, &lfric::physics::cv_stash_flg_mod::flg_dv_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_deep), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dv_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_midlev, &lfric::physics::cv_stash_flg_mod::flg_dv_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_midlev), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dv_midlev");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dv_shall, &lfric::physics::cv_stash_flg_mod::flg_dv_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_dv_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dv_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_dwn_flx, &lfric::physics::cv_stash_flg_mod::flg_dwn_flx, sizeof(lfric::physics::cv_stash_flg_mod::flg_dwn_flx), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_dwn_flx");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_entr_dwn, &lfric::physics::cv_stash_flg_mod::flg_entr_dwn, sizeof(lfric::physics::cv_stash_flg_mod::flg_entr_dwn), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_entr_dwn");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_entr_up, &lfric::physics::cv_stash_flg_mod::flg_entr_up, sizeof(lfric::physics::cv_stash_flg_mod::flg_entr_up), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_entr_up");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_congest, &lfric::physics::cv_stash_flg_mod::flg_mf_congest, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_congest), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_mf_congest");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_deep, &lfric::physics::cv_stash_flg_mod::flg_mf_deep, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_deep), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_mf_deep");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_midlev, &lfric::physics::cv_stash_flg_mod::flg_mf_midlev, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_midlev), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_mf_midlev");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_mf_shall, &lfric::physics::cv_stash_flg_mod::flg_mf_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_mf_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_mf_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_up_flx, &lfric::physics::cv_stash_flg_mod::flg_up_flx, sizeof(lfric::physics::cv_stash_flg_mod::flg_up_flx), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_up_flx");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_up_flx_half, &lfric::physics::cv_stash_flg_mod::flg_up_flx_half, sizeof(lfric::physics::cv_stash_flg_mod::flg_up_flx_half), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_up_flx_half");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_uw_dp, &lfric::physics::cv_stash_flg_mod::flg_uw_dp, sizeof(lfric::physics::cv_stash_flg_mod::flg_uw_dp), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_uw_dp");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_uw_mid, &lfric::physics::cv_stash_flg_mod::flg_uw_mid, sizeof(lfric::physics::cv_stash_flg_mod::flg_uw_mid), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_uw_mid");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_uw_shall, &lfric::physics::cv_stash_flg_mod::flg_uw_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_uw_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_uw_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_vw_dp, &lfric::physics::cv_stash_flg_mod::flg_vw_dp, sizeof(lfric::physics::cv_stash_flg_mod::flg_vw_dp), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_vw_dp");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_vw_mid, &lfric::physics::cv_stash_flg_mod::flg_vw_mid, sizeof(lfric::physics::cv_stash_flg_mod::flg_vw_mid), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_vw_mid");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_vw_shall, &lfric::physics::cv_stash_flg_mod::flg_vw_shall, sizeof(lfric::physics::cv_stash_flg_mod::flg_vw_shall), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_vw_shall");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_w_eqn, &lfric::physics::cv_stash_flg_mod::flg_w_eqn, sizeof(lfric::physics::cv_stash_flg_mod::flg_w_eqn), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_w_eqn");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wql_flux, &lfric::physics::cv_stash_flg_mod::flg_wql_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wql_flux), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_wql_flux");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wqt_flux, &lfric::physics::cv_stash_flg_mod::flg_wqt_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wqt_flux), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_wqt_flux");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wthetal_flux, &lfric::physics::cv_stash_flg_mod::flg_wthetal_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wthetal_flux), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_wthetal_flux");
+  check(cudaMemcpyToSymbolAsync(cdev::cv_stash_flg_mod::flg_wthetav_flux, &lfric::physics::cv_stash_flg_mod::flg_wthetav_flux, sizeof(lfric::physics::cv_stash_flg_mod::flg_wthetav_flux), 0, cudaMemcpyHostToDevice, stream), "cv_stash_flg_mod::flg_wthetav_flux");
+  check(cudaMemcpyToSymbolAsync(cdev::free_tracers_inputs_mod::n_wtrac, &lfric::physics::free_tracers_inputs_mod::n_wtrac, sizeof(lfric::physics::free_tracers_inputs_mod::n_wtrac), 0, cudaMemcpyHostToDevice, stream), "free_tracers_inputs_mod::n_wtrac");
+  check(cudaMemcpyToSymbolAsync(cdev::gen_phys_inputs_mod::l_mr_physics, &lfric::physics::gen_phys_inputs_mod::l_mr_physics, sizeof(lfric::physics::gen_phys_inputs_mod::l_mr_physics), 0, cudaMemcpyHostToDevice, stream), "gen_phys_inputs_mod::l_mr_physics");
+  check(cudaMemcpyToSymbolAsync(cdev::jules_control_init_mod::n_land_tile, &lfric::physics::jules_control_init_mod::n_land_tile, sizeof(lfric::physics::jules_control_init_mod::n_land_tile), 0, cudaMemcpyHostToDevice, stream), "jules_control_init_mod::n_land_tile");
+  check(cudaMemcpyToSymbolAsync(cdev::jules_surface_mod::srf_ex_cnv_gust, &lfric::physics::jules_surface_mod::srf_ex_cnv_gust, sizeof(lfric::physics::jules_surface_mod::srf_ex_cnv_gust), 0, cudaMemcpyHostToDevice, stream), "jules_surface_mod::srf_ex_cnv_gust");
+  check(cudaMemcpyToSymbolAsync(cdev::microphysics_config_mod::prog_tnuc, &lfric::physics::microphysics_config_mod::prog_tnuc, sizeof(lfric::physics::microphysics_config_mod::prog_tnuc), 0, cudaMemcpyHostToDevice, stream), "microphysics_config_mod::prog_tnuc");
+  check(cudaMemcpyToSymbolAsync(cdev::mixing_config_mod::smagorinsky, &lfric::physics::mixing_config_mod::smagorinsky, sizeof(lfric::physics::mixing_config_mod::smagorinsky), 0, cudaMemcpyHostToDevice, stream), "mixing_config_mod::smagorinsky");
+  check(cudaMemcpyToSymbolAsync(cdev::model_domain_mod::model_type, &lfric::physics::model_domain_mod::model_type, sizeof(lfric::physics::model_domain_mod::model_type), 0, cudaMemcpyHostToDevice, stream), "model_domain_mod::model_type");
+  check(cudaMemcpyToSymbolAsync(cdev::mphys_inputs_mod::l_progn_tnuc, &lfric::physics::mphys_inputs_mod::l_progn_tnuc, sizeof(lfric::physics::mphys_inputs_mod::l_progn_tnuc), 0, cudaMemcpyHostToDevice, stream), "mphys_inputs_mod::l_progn_tnuc");
+  check(cudaMemcpyToSymbolAsync(cdev::nlsizes_namelist_mod::bl_levels, &lfric::physics::nlsizes_namelist_mod::bl_levels, sizeof(lfric::physics::nlsizes_namelist_mod::bl_levels), 0, cudaMemcpyHostToDevice, stream), "nlsizes_namelist_mod::bl_levels");
+  check(cudaMemcpyToSymbolAsync(cdev::nlsizes_namelist_mod::n_cca_lev, &lfric::physics::nlsizes_namelist_mod::n_cca_lev, sizeof(lfric::physics::nlsizes_namelist_mod::n_cca_lev), 0, cudaMemcpyHostToDevice, stream), "nlsizes_namelist_mod::n_cca_lev");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::c_virtual, &lfric::physics::planet_constants_mod::c_virtual, sizeof(lfric::physics::planet_constants_mod::c_virtual), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::c_virtual");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::cp, &lfric::physics::planet_constants_mod::cp, sizeof(lfric::physics::planet_constants_mod::cp), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::cp");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::g, &lfric::physics::planet_constants_mod::g, sizeof(lfric::physics::planet_constants_mod::g), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::g");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::kappa, &lfric::physics::planet_constants_mod::kappa, sizeof(lfric::physics::planet_constants_mod::kappa), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::kappa");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::lcrcp, &lfric::physics::planet_constants_mod::lcrcp, sizeof(lfric::physics::planet_constants_mod::lcrcp), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::lcrcp");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::lfrcp, &lfric::physics::planet_constants_mod::lfrcp, sizeof(lfric::physics::planet_constants_mod::lfrcp), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::lfrcp");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::ls, &lfric::physics::planet_constants_mod::ls, sizeof(lfric::physics::planet_constants_mod::ls), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::ls");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::lsrcp, &lfric::physics::planet_constants_mod::lsrcp, sizeof(lfric::physics::planet_constants_mod::lsrcp), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::lsrcp");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::p_zero, &lfric::physics::planet_constants_mod::p_zero, sizeof(lfric::physics::planet_constants_mod::p_zero), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::p_zero");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::planet_radius, &lfric::physics::planet_constants_mod::planet_radius, sizeof(lfric::physics::planet_constants_mod::planet_radius), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::planet_radius");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::pref, &lfric::physics::planet_constants_mod::pref, sizeof(lfric::physics::planet_constants_mod::pref), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::pref");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::r, &lfric::physics::planet_constants_mod::r, sizeof(lfric::physics::planet_constants_mod::r), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::r");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::recip_a2, &lfric::physics::planet_constants_mod::recip_a2, sizeof(lfric::physics::planet_constants_mod::recip_a2), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::recip_a2");
+  check(cudaMemcpyToSymbolAsync(cdev::planet_constants_mod::repsilon, &lfric::physics::planet_constants_mod::repsilon, sizeof(lfric::physics::planet_constants_mod::repsilon), 0, cudaMemcpyHostToDevice, stream), "planet_constants_mod::repsilon");
+  check(cudaMemcpyToSymbolAsync(cdev::qsat_data_real64_mod::es, &lfric::physics::qsat_data_real64_mod::es, sizeof(lfric::physics::qsat_data_real64_mod::es), 0, cudaMemcpyHostToDevice, stream), "qsat_data_real64_mod::es");
+  check(cudaMemcpyToSymbolAsync(cdev::qsat_data_real64_mod::es_wat, &lfric::physics::qsat_data_real64_mod::es_wat, sizeof(lfric::physics::qsat_data_real64_mod::es_wat), 0, cudaMemcpyHostToDevice, stream), "qsat_data_real64_mod::es_wat");
+  check(cudaMemcpyToSymbolAsync(cdev::rad_input_mod::l_cca_md_prog, &lfric::physics::rad_input_mod::l_cca_md_prog, sizeof(lfric::physics::rad_input_mod::l_cca_md_prog), 0, cudaMemcpyHostToDevice, stream), "rad_input_mod::l_cca_md_prog");
+  check(cudaMemcpyToSymbolAsync(cdev::rad_input_mod::l_cca_sh_prog, &lfric::physics::rad_input_mod::l_cca_sh_prog, sizeof(lfric::physics::rad_input_mod::l_cca_sh_prog), 0, cudaMemcpyHostToDevice, stream), "rad_input_mod::l_cca_sh_prog");
+  check(cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_fix_ccb_cct, &lfric::physics::science_fixes_mod::l_fix_ccb_cct, sizeof(lfric::physics::science_fixes_mod::l_fix_ccb_cct), 0, cudaMemcpyHostToDevice, stream), "science_fixes_mod::l_fix_ccb_cct");
+  check(cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_fix_conv_precip_evap, &lfric::physics::science_fixes_mod::l_fix_conv_precip_evap, sizeof(lfric::physics::science_fixes_mod::l_fix_conv_precip_evap), 0, cudaMemcpyHostToDevice, stream), "science_fixes_mod::l_fix_conv_precip_evap");
+  check(cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_fix_pc2_cnv_mix_phase, &lfric::physics::science_fixes_mod::l_fix_pc2_cnv_mix_phase, sizeof(lfric::physics::science_fixes_mod::l_fix_pc2_cnv_mix_phase), 0, cudaMemcpyHostToDevice, stream), "science_fixes_mod::l_fix_pc2_cnv_mix_phase");
+  check(cudaMemcpyToSymbolAsync(cdev::science_fixes_mod::l_improve_cv_cons, &lfric::physics::science_fixes_mod::l_improve_cv_cons, sizeof(lfric::physics::science_fixes_mod::l_improve_cv_cons), 0, cudaMemcpyHostToDevice, stream), "science_fixes_mod::l_improve_cv_cons");
+  check(cudaMemcpyToSymbolAsync(cdev::timestep_mod::timestep, &lfric::physics::timestep_mod::timestep, sizeof(lfric::physics::timestep_mod::timestep), 0, cudaMemcpyHostToDevice, stream), "timestep_mod::timestep");
+  check(cudaMemcpyToSymbolAsync(cdev::timestepping_config_mod::outer_iterations, &lfric::physics::timestepping_config_mod::outer_iterations, sizeof(lfric::physics::timestepping_config_mod::outer_iterations), 0, cudaMemcpyHostToDevice, stream), "timestepping_config_mod::outer_iterations");
+  check(cudaMemcpyToSymbolAsync(cdev::tuning_segments_mod::conv_gr_segment_size, &lfric::physics::tuning_segments_mod::conv_gr_segment_size, sizeof(lfric::physics::tuning_segments_mod::conv_gr_segment_size), 0, cudaMemcpyHostToDevice, stream), "tuning_segments_mod::conv_gr_segment_size");
+  check(cudaMemcpyToSymbolAsync(cdev::ukca_option_mod::l_ukca, &lfric::physics::ukca_option_mod::l_ukca, sizeof(lfric::physics::ukca_option_mod::l_ukca), 0, cudaMemcpyHostToDevice, stream), "ukca_option_mod::l_ukca");
+  check(cudaMemcpyToSymbolAsync(cdev::ukca_option_mod::l_ukca_plume_scav, &lfric::physics::ukca_option_mod::l_ukca_plume_scav, sizeof(lfric::physics::ukca_option_mod::l_ukca_plume_scav), 0, cudaMemcpyHostToDevice, stream), "ukca_option_mod::l_ukca_plume_scav");
+  check(cudaMemcpyToSymbolAsync(cdev::umprintmgr::printstatus, &lfric::physics::umprintmgr::printstatus, sizeof(lfric::physics::umprintmgr::printstatus), 0, cudaMemcpyHostToDevice, stream), "umprintmgr::printstatus");
+  check(cudaMemcpyToSymbolAsync(cdev::wtrac_conv_mod::l_wtrac_conv, &lfric::physics::wtrac_conv_mod::l_wtrac_conv, sizeof(lfric::physics::wtrac_conv_mod::l_wtrac_conv), 0, cudaMemcpyHostToDevice, stream), "wtrac_conv_mod::l_wtrac_conv");
 }
-
-#ifdef LFRIC_CDEV_STAGES
-inline void verify_upload() {
-  cudaDeviceSynchronize();
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::aerosol_config_mod::glomap_mode)>> d{}; cudaMemcpyFromSymbol(&d, cdev::aerosol_config_mod::glomap_mode, sizeof(d)); if (std::memcmp(&d, &lfric::physics::aerosol_config_mod::glomap_mode, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: aerosol_config_mod::glomap_mode\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::bl_option_mod::kprof_cu)>> d{}; cudaMemcpyFromSymbol(&d, cdev::bl_option_mod::kprof_cu, sizeof(d)); if (std::memcmp(&d, &lfric::physics::bl_option_mod::kprof_cu, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: bl_option_mod::kprof_cu\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cloud_inputs_mod::allicetdegc)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cloud_inputs_mod::allicetdegc, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cloud_inputs_mod::allicetdegc, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cloud_inputs_mod::allicetdegc\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cloud_inputs_mod::i_cld_vn)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cloud_inputs_mod::i_cld_vn, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cloud_inputs_mod::i_cld_vn, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cloud_inputs_mod::i_cld_vn\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cloud_inputs_mod::i_pc2_conv_coupling)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cloud_inputs_mod::i_pc2_conv_coupling, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cloud_inputs_mod::i_pc2_conv_coupling, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cloud_inputs_mod::i_pc2_conv_coupling\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cloud_inputs_mod::starticetkelvin)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cloud_inputs_mod::starticetkelvin, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cloud_inputs_mod::starticetkelvin, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cloud_inputs_mod::starticetkelvin\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_dependent_switch_mod::cor_method)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_dependent_switch_mod::cor_method, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_dependent_switch_mod::cor_method, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_dependent_switch_mod::cor_method\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_dependent_switch_mod::l_new_det)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_dependent_switch_mod::l_new_det, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_dependent_switch_mod::l_new_det, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_dependent_switch_mod::l_new_det\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_dependent_switch_mod::md_new_termc)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_dependent_switch_mod::md_new_termc, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_dependent_switch_mod::md_new_termc, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_dependent_switch_mod::md_new_termc\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_dependent_switch_mod::md_on)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_dependent_switch_mod::md_on, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_dependent_switch_mod::md_on, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_dependent_switch_mod::md_on\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_dependent_switch_mod::sh_new_termc)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_dependent_switch_mod::sh_new_termc, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_dependent_switch_mod::sh_new_termc, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_dependent_switch_mod::sh_new_termc\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_dependent_switch_mod::sh_on)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_dependent_switch_mod::sh_on, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_dependent_switch_mod::sh_on, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_dependent_switch_mod::sh_on\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::anv_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::anv_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::anv_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::anv_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::anvil_factor)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::anvil_factor, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::anvil_factor, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::anvil_factor\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::c_mass_sh)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::c_mass_sh, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::c_mass_sh, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::c_mass_sh\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cape_timescale)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cape_timescale, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cape_timescale, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cape_timescale\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cape_ts_max)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cape_ts_max, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cape_ts_max, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cape_ts_max\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cape_ts_min)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cape_ts_min, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cape_ts_min, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cape_ts_min\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cca2d_md_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cca2d_md_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cca2d_md_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cca2d_md_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cca2d_sh_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cca2d_sh_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cca2d_sh_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cca2d_sh_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cca_md_knob)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cca_md_knob, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cca_md_knob, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cca_md_knob\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cca_sh_knob)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cca_sh_knob, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cca_sh_knob, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cca_sh_knob\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ccw_for_precip_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ccw_for_precip_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ccw_for_precip_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ccw_for_precip_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ccw_md_knob)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ccw_md_knob, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ccw_md_knob, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ccw_md_knob\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ccw_sh_knob)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ccw_sh_knob, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ccw_sh_knob, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ccw_sh_knob\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cldbase_opt_md)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cldbase_opt_md, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cldbase_opt_md, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cldbase_opt_md\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cldbase_opt_sh)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cldbase_opt_sh, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cldbase_opt_sh, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cldbase_opt_sh\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cnv_cold_pools)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cnv_cold_pools, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cnv_cold_pools, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cnv_cold_pools\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cnv_wat_load_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cnv_wat_load_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cnv_wat_load_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cnv_wat_load_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::cpress_term)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::cpress_term, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::cpress_term, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::cpress_term\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::dd_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::dd_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::dd_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::dd_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::eff_dcff)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::eff_dcff, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::eff_dcff, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::eff_dcff\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::eff_dcfl)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::eff_dcfl, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::eff_dcfl, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::eff_dcfl\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::efrac)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::efrac, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::efrac, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::efrac\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ent_fac_dp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ent_fac_dp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ent_fac_dp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ent_fac_dp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ent_fac_md)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ent_fac_md, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ent_fac_md, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ent_fac_md\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ent_fac_sh)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ent_fac_sh, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ent_fac_sh, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ent_fac_sh\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ent_opt_dp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ent_opt_dp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ent_opt_dp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ent_opt_dp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::ent_opt_md)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::ent_opt_md, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::ent_opt_md, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::ent_opt_md\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::fac_qsat)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::fac_qsat, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::fac_qsat, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::fac_qsat\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::fdet_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::fdet_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::fdet_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::fdet_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::iconv_congestus)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::iconv_congestus, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::iconv_congestus, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::iconv_congestus\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::iconv_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::iconv_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::iconv_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::iconv_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::iconv_mid)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::iconv_mid, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::iconv_mid, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::iconv_mid\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::iconv_shallow)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::iconv_shallow, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::iconv_shallow, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::iconv_shallow\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::icvdiag)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::icvdiag, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::icvdiag, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::icvdiag\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_anvil)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_anvil, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_anvil, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_anvil\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_ccp_parcel_md)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_ccp_parcel_md, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_ccp_parcel_md, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_ccp_parcel_md\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_ccrad)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_ccrad, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_ccrad, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_ccrad\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_cloud_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_cloud_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_cloud_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_cloud_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_cmt_heating)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_cmt_heating, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_cmt_heating, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_cmt_heating\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_conv_hist)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_conv_hist, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_conv_hist, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_conv_hist\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_conv_prog_dq)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_conv_prog_dq, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_conv_prog_dq, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_conv_prog_dq\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_conv_prog_dtheta)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_conv_prog_dtheta, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_conv_prog_dtheta, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_conv_prog_dtheta\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_conv_prog_flx)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_conv_prog_flx, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_conv_prog_flx, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_conv_prog_flx\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_conv_prog_precip)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_conv_prog_precip, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_conv_prog_precip, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_conv_prog_precip\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_cv_conserve_check)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_cv_conserve_check, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_cv_conserve_check, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_cv_conserve_check\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_eman_dd)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_eman_dd, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_eman_dd, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_eman_dd\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_fcape)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_fcape, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_fcape, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_fcape\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_mom)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_mom, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_mom, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_mom\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_prog_pert)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_prog_pert, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_prog_pert, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_prog_pert\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_safe_conv)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_safe_conv, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_safe_conv, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_safe_conv\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::l_snow_rain)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::l_snow_rain, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::l_snow_rain, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::l_snow_rain\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::md_pert_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::md_pert_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::md_pert_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::md_pert_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::mdet_opt_md)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::mdet_opt_md, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::mdet_opt_md, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::mdet_opt_md\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::mid_cmt_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::mid_cmt_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::mid_cmt_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::mid_cmt_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::mid_cnv_pmin)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::mid_cnv_pmin, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::mid_cnv_pmin, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::mid_cnv_pmin\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::midtrig_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::midtrig_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::midtrig_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::midtrig_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::mparwtr)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::mparwtr, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::mparwtr, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::mparwtr\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::n_conv_calls)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::n_conv_calls, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::n_conv_calls, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::n_conv_calls\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::orig_mdet_fac)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::orig_mdet_fac, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::orig_mdet_fac, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::orig_mdet_fac\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::pr_melt_frz_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::pr_melt_frz_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::pr_melt_frz_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::pr_melt_frz_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::prog_ent_grad)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::prog_ent_grad, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::prog_ent_grad, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::prog_ent_grad\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::prog_ent_int)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::prog_ent_int, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::prog_ent_int, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::prog_ent_int\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::prog_ent_max)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::prog_ent_max, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::prog_ent_max, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::prog_ent_max\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::prog_ent_min)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::prog_ent_min, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::prog_ent_min, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::prog_ent_min\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::qlmin)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::qlmin, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::qlmin, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::qlmin\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::r_det)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::r_det, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::r_det, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::r_det\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::sh_pert_opt)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::sh_pert_opt, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::sh_pert_opt, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::sh_pert_opt\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::t_melt_snow)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::t_melt_snow, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::t_melt_snow, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::t_melt_snow\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::tau_conv_prog_dq)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::tau_conv_prog_dq, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::tau_conv_prog_dq, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::tau_conv_prog_dq\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::tau_conv_prog_dtheta)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::tau_conv_prog_dtheta, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::tau_conv_prog_dtheta, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::tau_conv_prog_dtheta\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::tau_conv_prog_precip)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::tau_conv_prog_precip, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::tau_conv_prog_precip, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::tau_conv_prog_precip\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::thpixs_mid)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::thpixs_mid, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::thpixs_mid, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::thpixs_mid\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::tice)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::tice, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::tice, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::tice\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::tower_factor)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::tower_factor, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::tower_factor, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::tower_factor\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_run_mod::w_cape_limit)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_run_mod::w_cape_limit, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_run_mod::w_cape_limit, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_run_mod::w_cape_limit\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_area_ud)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_area_ud, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_area_ud, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_area_ud\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_detr_dwn)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_detr_dwn, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_detr_dwn, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_detr_dwn\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_detr_up)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_detr_up, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_detr_up, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_detr_up\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dq_congest)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dq_congest, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dq_congest, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dq_congest\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dq_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dq_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dq_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dq_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dq_midlev)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dq_midlev, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dq_midlev, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dq_midlev\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dq_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dq_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dq_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dq_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dt_congest)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dt_congest, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dt_congest, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dt_congest\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dt_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dt_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dt_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dt_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dt_midlev)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dt_midlev, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dt_midlev, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dt_midlev\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dt_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dt_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dt_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dt_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_du_congest)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_du_congest, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_du_congest, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_du_congest\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_du_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_du_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_du_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_du_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_du_midlev)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_du_midlev, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_du_midlev, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_du_midlev\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_du_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_du_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_du_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_du_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dv_congest)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dv_congest, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dv_congest, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dv_congest\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dv_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dv_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dv_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dv_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dv_midlev)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dv_midlev, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dv_midlev, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dv_midlev\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dv_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dv_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dv_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dv_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_dwn_flx)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_dwn_flx, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_dwn_flx, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_dwn_flx\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_entr_dwn)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_entr_dwn, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_entr_dwn, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_entr_dwn\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_entr_up)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_entr_up, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_entr_up, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_entr_up\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_mf_congest)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_mf_congest, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_mf_congest, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_mf_congest\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_mf_deep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_mf_deep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_mf_deep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_mf_deep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_mf_midlev)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_mf_midlev, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_mf_midlev, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_mf_midlev\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_mf_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_mf_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_mf_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_mf_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_up_flx)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_up_flx, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_up_flx, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_up_flx\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_up_flx_half)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_up_flx_half, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_up_flx_half, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_up_flx_half\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_uw_dp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_uw_dp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_uw_dp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_uw_dp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_uw_mid)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_uw_mid, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_uw_mid, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_uw_mid\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_uw_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_uw_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_uw_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_uw_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_vw_dp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_vw_dp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_vw_dp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_vw_dp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_vw_mid)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_vw_mid, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_vw_mid, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_vw_mid\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_vw_shall)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_vw_shall, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_vw_shall, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_vw_shall\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_w_eqn)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_w_eqn, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_w_eqn, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_w_eqn\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_wql_flux)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_wql_flux, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_wql_flux, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_wql_flux\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_wqt_flux)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_wqt_flux, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_wqt_flux, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_wqt_flux\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_wthetal_flux)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_wthetal_flux, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_wthetal_flux, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_wthetal_flux\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::cv_stash_flg_mod::flg_wthetav_flux)>> d{}; cudaMemcpyFromSymbol(&d, cdev::cv_stash_flg_mod::flg_wthetav_flux, sizeof(d)); if (std::memcmp(&d, &lfric::physics::cv_stash_flg_mod::flg_wthetav_flux, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: cv_stash_flg_mod::flg_wthetav_flux\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::free_tracers_inputs_mod::n_wtrac)>> d{}; cudaMemcpyFromSymbol(&d, cdev::free_tracers_inputs_mod::n_wtrac, sizeof(d)); if (std::memcmp(&d, &lfric::physics::free_tracers_inputs_mod::n_wtrac, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: free_tracers_inputs_mod::n_wtrac\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::gen_phys_inputs_mod::l_mr_physics)>> d{}; cudaMemcpyFromSymbol(&d, cdev::gen_phys_inputs_mod::l_mr_physics, sizeof(d)); if (std::memcmp(&d, &lfric::physics::gen_phys_inputs_mod::l_mr_physics, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: gen_phys_inputs_mod::l_mr_physics\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::jules_control_init_mod::n_land_tile)>> d{}; cudaMemcpyFromSymbol(&d, cdev::jules_control_init_mod::n_land_tile, sizeof(d)); if (std::memcmp(&d, &lfric::physics::jules_control_init_mod::n_land_tile, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: jules_control_init_mod::n_land_tile\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::jules_surface_mod::srf_ex_cnv_gust)>> d{}; cudaMemcpyFromSymbol(&d, cdev::jules_surface_mod::srf_ex_cnv_gust, sizeof(d)); if (std::memcmp(&d, &lfric::physics::jules_surface_mod::srf_ex_cnv_gust, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: jules_surface_mod::srf_ex_cnv_gust\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::microphysics_config_mod::prog_tnuc)>> d{}; cudaMemcpyFromSymbol(&d, cdev::microphysics_config_mod::prog_tnuc, sizeof(d)); if (std::memcmp(&d, &lfric::physics::microphysics_config_mod::prog_tnuc, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: microphysics_config_mod::prog_tnuc\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::mixing_config_mod::smagorinsky)>> d{}; cudaMemcpyFromSymbol(&d, cdev::mixing_config_mod::smagorinsky, sizeof(d)); if (std::memcmp(&d, &lfric::physics::mixing_config_mod::smagorinsky, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: mixing_config_mod::smagorinsky\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::model_domain_mod::model_type)>> d{}; cudaMemcpyFromSymbol(&d, cdev::model_domain_mod::model_type, sizeof(d)); if (std::memcmp(&d, &lfric::physics::model_domain_mod::model_type, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: model_domain_mod::model_type\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::mphys_inputs_mod::l_progn_tnuc)>> d{}; cudaMemcpyFromSymbol(&d, cdev::mphys_inputs_mod::l_progn_tnuc, sizeof(d)); if (std::memcmp(&d, &lfric::physics::mphys_inputs_mod::l_progn_tnuc, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: mphys_inputs_mod::l_progn_tnuc\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::nlsizes_namelist_mod::bl_levels)>> d{}; cudaMemcpyFromSymbol(&d, cdev::nlsizes_namelist_mod::bl_levels, sizeof(d)); if (std::memcmp(&d, &lfric::physics::nlsizes_namelist_mod::bl_levels, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: nlsizes_namelist_mod::bl_levels\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::nlsizes_namelist_mod::n_cca_lev)>> d{}; cudaMemcpyFromSymbol(&d, cdev::nlsizes_namelist_mod::n_cca_lev, sizeof(d)); if (std::memcmp(&d, &lfric::physics::nlsizes_namelist_mod::n_cca_lev, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: nlsizes_namelist_mod::n_cca_lev\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::c_virtual)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::c_virtual, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::c_virtual, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::c_virtual\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::cp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::cp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::cp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::cp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::g)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::g, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::g, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::g\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::kappa)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::kappa, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::kappa, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::kappa\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::lcrcp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::lcrcp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::lcrcp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::lcrcp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::lfrcp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::lfrcp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::lfrcp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::lfrcp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::ls)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::ls, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::ls, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::ls\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::lsrcp)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::lsrcp, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::lsrcp, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::lsrcp\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::p_zero)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::p_zero, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::p_zero, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::p_zero\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::planet_radius)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::planet_radius, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::planet_radius, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::planet_radius\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::pref)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::pref, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::pref, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::pref\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::r)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::r, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::r, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::r\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::recip_a2)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::recip_a2, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::recip_a2, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::recip_a2\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::planet_constants_mod::repsilon)>> d{}; cudaMemcpyFromSymbol(&d, cdev::planet_constants_mod::repsilon, sizeof(d)); if (std::memcmp(&d, &lfric::physics::planet_constants_mod::repsilon, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: planet_constants_mod::repsilon\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::qsat_data_real64_mod::es)>> d{}; cudaMemcpyFromSymbol(&d, cdev::qsat_data_real64_mod::es, sizeof(d)); if (std::memcmp(&d, &lfric::physics::qsat_data_real64_mod::es, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: qsat_data_real64_mod::es\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::qsat_data_real64_mod::es_wat)>> d{}; cudaMemcpyFromSymbol(&d, cdev::qsat_data_real64_mod::es_wat, sizeof(d)); if (std::memcmp(&d, &lfric::physics::qsat_data_real64_mod::es_wat, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: qsat_data_real64_mod::es_wat\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::rad_input_mod::l_cca_md_prog)>> d{}; cudaMemcpyFromSymbol(&d, cdev::rad_input_mod::l_cca_md_prog, sizeof(d)); if (std::memcmp(&d, &lfric::physics::rad_input_mod::l_cca_md_prog, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: rad_input_mod::l_cca_md_prog\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::rad_input_mod::l_cca_sh_prog)>> d{}; cudaMemcpyFromSymbol(&d, cdev::rad_input_mod::l_cca_sh_prog, sizeof(d)); if (std::memcmp(&d, &lfric::physics::rad_input_mod::l_cca_sh_prog, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: rad_input_mod::l_cca_sh_prog\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::science_fixes_mod::l_fix_ccb_cct)>> d{}; cudaMemcpyFromSymbol(&d, cdev::science_fixes_mod::l_fix_ccb_cct, sizeof(d)); if (std::memcmp(&d, &lfric::physics::science_fixes_mod::l_fix_ccb_cct, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: science_fixes_mod::l_fix_ccb_cct\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::science_fixes_mod::l_fix_conv_precip_evap)>> d{}; cudaMemcpyFromSymbol(&d, cdev::science_fixes_mod::l_fix_conv_precip_evap, sizeof(d)); if (std::memcmp(&d, &lfric::physics::science_fixes_mod::l_fix_conv_precip_evap, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: science_fixes_mod::l_fix_conv_precip_evap\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::science_fixes_mod::l_fix_pc2_cnv_mix_phase)>> d{}; cudaMemcpyFromSymbol(&d, cdev::science_fixes_mod::l_fix_pc2_cnv_mix_phase, sizeof(d)); if (std::memcmp(&d, &lfric::physics::science_fixes_mod::l_fix_pc2_cnv_mix_phase, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: science_fixes_mod::l_fix_pc2_cnv_mix_phase\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::science_fixes_mod::l_improve_cv_cons)>> d{}; cudaMemcpyFromSymbol(&d, cdev::science_fixes_mod::l_improve_cv_cons, sizeof(d)); if (std::memcmp(&d, &lfric::physics::science_fixes_mod::l_improve_cv_cons, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: science_fixes_mod::l_improve_cv_cons\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::timestep_mod::timestep)>> d{}; cudaMemcpyFromSymbol(&d, cdev::timestep_mod::timestep, sizeof(d)); if (std::memcmp(&d, &lfric::physics::timestep_mod::timestep, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: timestep_mod::timestep\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::timestepping_config_mod::outer_iterations)>> d{}; cudaMemcpyFromSymbol(&d, cdev::timestepping_config_mod::outer_iterations, sizeof(d)); if (std::memcmp(&d, &lfric::physics::timestepping_config_mod::outer_iterations, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: timestepping_config_mod::outer_iterations\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::tuning_segments_mod::conv_gr_segment_size)>> d{}; cudaMemcpyFromSymbol(&d, cdev::tuning_segments_mod::conv_gr_segment_size, sizeof(d)); if (std::memcmp(&d, &lfric::physics::tuning_segments_mod::conv_gr_segment_size, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: tuning_segments_mod::conv_gr_segment_size\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::ukca_option_mod::l_ukca)>> d{}; cudaMemcpyFromSymbol(&d, cdev::ukca_option_mod::l_ukca, sizeof(d)); if (std::memcmp(&d, &lfric::physics::ukca_option_mod::l_ukca, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: ukca_option_mod::l_ukca\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::ukca_option_mod::l_ukca_plume_scav)>> d{}; cudaMemcpyFromSymbol(&d, cdev::ukca_option_mod::l_ukca_plume_scav, sizeof(d)); if (std::memcmp(&d, &lfric::physics::ukca_option_mod::l_ukca_plume_scav, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: ukca_option_mod::l_ukca_plume_scav\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::umprintmgr::printstatus)>> d{}; cudaMemcpyFromSymbol(&d, cdev::umprintmgr::printstatus, sizeof(d)); if (std::memcmp(&d, &lfric::physics::umprintmgr::printstatus, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: umprintmgr::printstatus\n"); }
-  { std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::wtrac_conv_mod::l_wtrac_conv)>> d{}; cudaMemcpyFromSymbol(&d, cdev::wtrac_conv_mod::l_wtrac_conv, sizeof(d)); if (std::memcmp(&d, &lfric::physics::wtrac_conv_mod::l_wtrac_conv, sizeof(d)) != 0) std::fprintf(stderr, "upload mismatch: wtrac_conv_mod::l_wtrac_conv\n"); }
-}
-#endif
 
 // ---- Fortran arrays on the device: the host's farray.hpp types with the arena as storage
 
@@ -939,7 +774,7 @@ KOKKOS_INLINE_FUNCTION void cmt_heating(int npnts, int nlev, double* z_theta_p, 
 KOKKOS_INLINE_FUNCTION void con_rad_6a(int k, int npnts, int* start_lev_p, double* ccwk_p, double* ccwkp1_p, double* tmp_ccwkp1_p, double* flxkp1_p, double* delpkp1_p, lg l_q_interact, lg* bterm_p, double* tcw_p, double* cclwp_p, double* lcca_p, int* lcbase_p, int* lctop_p, int* iccb_p, int* icct_p, double* cca_p, int* idx_p, int ni);
 KOKKOS_INLINE_FUNCTION void convec2_6a(int k, int npnts, int np_full, int nlev, int ntra, int n_wtrac, int trlev, int ad_on, int new_termc, int* start_lev_p, double timestep, double* pk_p, double* pkp1_p, double* delpk_p, double* delpkp1_p, double* delp_uv_k_p, double* delp_uv_kp1_p, double* exk_p, double* exkp1_p, double* thek_p, double* thekp1_p, double* qek_p, double* qekp1_p, double* qclek_p, double* qclekp1_p, double* qcfek_p, double* qcfekp1_p, double* qsek_p, double* qsekp1_p, double* cflek_p, double* cflekp1_p, double* cffek_p, double* cffekp1_p, double* thpk_p, double* qpk_p, double* qclpk_p, double* qcfpk_p, double* rbuoyk_p, double* rbuoykp1_p, double* rbuoyukp1_p, double* watldek_p, double* watldekp1_p, double* watldpk_p, double* watldpkp1_p, double* qlkp1_p, double* qfkp1_p, double* frezkp1_p, double* ekp14_p, double* ekp34_p, double* amdetk_p, double* flxk_p, double* flx_init_p, double* uek_p, double* uekp1_p, double* vek_p, double* vekp1_p, double* upk_p, double* vpk_p, double* trae_p, double* zk_p, double* zkp12_p, double* zkp1_p, lg l_q_interact, lg l_mom_gk, lg l_mom_gk_stable, lg l_tracer, lg* bgmk_p, lg* bgmkp1_p, lg* bwk_p, lg* bwkp1_p, lg* blowst_p, lg* bland_p, int* lcbase_p, int* lctop_p, double* thpkp1_p, double* qpkp1_p, double* qclpkp1_p, double* qcfpkp1_p, double* dthek_p, double* dqek_p, double* dqclek_p, double* dqcfek_p, double* tcw_p, double* depth_p, double* cclwp_p, double* lcca_p, double* cape_p, double* fcape_p, double* dcpbydt_p, double* relh_p, double* dptot_p, double* deltaktot_p, double* max_cfl_p, double* eflux_u_ud_p, double* eflux_v_ud_p, double* duek_p, double* dvek_p, double* dtrae_p, double* trap_p, void* wtrac_e_p, void* wtrac_p_p, double* w2p_k_p, lg* bterm_p, lg* blatent_p, double* xsbmin_p, int* iccb_p, int* icct_p, double* dcflek_p, double* dcffek_p, double* dbcfek_p, double* dthekp1_p, double* dqekp1_p, double* dqclekp1_p, double* dqcfekp1_p, double* dcflekp1_p, double* dcffekp1_p, double* dbcfekp1_p, double* prekp1_p, double* thrk_p, double* qrk_p, double* deltak_p, double* flxkp12_p, double* flxkp1_p, double* cca_p, double* ccwkp1_p, double* upkp1_p, double* vpkp1_p, double* duekp1_p, double* dvekp1_p, double* w2p_kp1_p, double* tnuc_nlcl_p, int* idx_p, int ni);
 KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wtrac, int* index1_p, double timestep, double* p_layer_boundaries_p, double* exner_layer_centres_p, double* exner_rho_p, double* r_theta_p, double* r_rho_p, double* rho_dry_p, double* r2rho_p, double* rho_theta_p, double* rho_dry_theta_p, double* dr_across_rh_p, double* dubydt_p, double* dvbydt_p, double* dqclbydt_p, double* dqcfbydt_p, double* rain_p, double* snow_p, double* q_p, double* qcl_p, double* qcf_p, double* u_p, double* v_p, double* dthbydt_p, double* dqbydt_p, void* wtrac_e_p);
-KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, int n_wtrac, int* index1_p, double timestep, double qmin, double* r2rho_th_p, double* dr_across_th_p, double* q_p, std::string field_to_check, std::string conv_type, double* dqbydt_p, void* wtrac_e_p);
+KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, int n_wtrac, int* index1_p, double timestep, double qmin, double* r2rho_th_p, double* dr_across_th_p, double* q_p, Str field_to_check, Str conv_type, double* dqbydt_p, void* wtrac_e_p);
 KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, double* exkm1_p, double* flx_dd_km1_p, double* thdd_k_p, double* thdd_km1_p, double* rain_p, double* snow_p, void* wtrac_conv_old_p);
 KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int nlev, int trlev, int ntra, int n_wtrac, int* kterm_p, int* iccb_p, int* icct_p, int* index1_p, lg l_tracer, lg* bwater_p, double* exner_layer_centres_p, double* exner_layer_boundaries_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* pstar_p, double* recip_pstar_p, double timestep, double* cca_p, double* thp_p, double* qp_p, double* the_p, double* qe_p, double* qse_p, double* trap_p, double* trae_p, double* flx_p, double* precip_p, double* dthbydt_p, double* dqbydt_p, double* dtrabydt_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, void* wtrac_p_p, void* wtrac_e_p, double* dd_flux_p, double* entrain_dwn_p, double* detrain_dwn_p, double* dt_dd_p, double* dq_dd_p);
 KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, int trlev, int ntra, int n_wtrac, int* iccb_p, int* icct_p, int* index1_p, lg l_tracer, lg* bwater_p, double* exner_layer_centres_p, double* exner_layer_boundaries_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* pstar_p, double* recip_pstar_p, double timestep, double* cca_p, double* thp_p, double* qp_p, double* the_p, double* qe_p, double* qse_p, double* trap_p, double* trae_p, double* flx_p, double* precip_p, double* dthbydt_p, double* dqbydt_p, double* dtrabydt_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, void* wtrac_p_p, void* wtrac_e_p, double* dd_flux_p, double* entrain_dwn_p, double* detrain_dwn_p, double* dt_dd_p, double* dq_dd_p);
@@ -988,7 +823,6 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
 // ---- from science/physics_schemes/um/calc_3d_cca-cal3dcca.cpp
 
 KOKKOS_INLINE_FUNCTION void calc_3d_cca(int np_field, int npnts, int nlev, int n_cca_lev, int nbl, int* cld_base_p, int* cld_top_p, double* p_lyr_bnds_p, int* frz_lev_p, double* cca_2d_p, double* cca_3d_p, double* z_theta_p, double* z_rho_p) {
-  LFRIC_CDEV_TRACE("calc_3d_cca");
   using cv_param_mod::deep_dp;
   using cv_run_mod::l_cloud_deep;
   using cv_run_mod::l_ccrad;
@@ -1021,51 +855,51 @@ KOKKOS_INLINE_FUNCTION void calc_3d_cca(int np_field, int npnts, int nlev, int n
   [[maybe_unused]] A1<lg> anv_on(1, npnts);
   [[maybe_unused]] A1<int> tp_of_lp(1, npnts);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     cbct_crit(i) = false;
     dep_crit(i) = false;
     base_crit(i) = false;
     anv_on(i) = false;
     tp_of_lp(i) = 0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_ccrad) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  if (l_ccrad) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       cbct_crit(i) = (((((cld_top(i) >= cld_base(i))) && ((cld_top(i) != 0))) && ((cld_base(i) != 0))));
       base_crit(i) = ((((cld_base(i) < frz_lev(i))) && ((cld_top(i) > frz_lev(i)))));
       tp_of_lp(i) = cld_top(i);
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       cbct_crit(i) = true;
       base_crit(i) = (((cld_base(i) < nbl) && ((cld_top(i) > frz_lev(i)))));
       tp_of_lp(i) = (cld_top(i) - 1);
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_cloud_deep) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      p_cld_base = p_lyr_bnds(i, std::max<int>((cld_base(i) - 1), 0));
-      LFRIC_CDEV_STAGE(__LINE__);      p_cld_top = p_lyr_bnds(i, cld_top(i));
+  if (l_cloud_deep) {
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) {
+      p_cld_base = p_lyr_bnds(i, std::max<int>((cld_base(i) - 1), 0));
+      p_cld_top = p_lyr_bnds(i, cld_top(i));
       dep_crit(i) = (((p_cld_base - p_cld_top)) >= deep_dp);
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) dep_crit(i) = true;
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) dep_crit(i) = true;
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e4; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((base_crit(i) && dep_crit(i))) {
+  { const int _e4 = npnts;
+  for (i = 1; i <= _e4; ++i) {
+    if ((base_crit(i) && dep_crit(i))) {
       anv_on(i) = true;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e5; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((cbct_crit(i) && ((cca_2d(i) > 0.0)))) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (anv_on(i)) {
+  { const int _e5 = npnts;
+  for (i = 1; i <= _e5; ++i) {
+    if ((cbct_crit(i) && ((cca_2d(i) > 0.0)))) {
+      if (anv_on(i)) {
         if (anv_opt == cv_param_mod::anv_height) {
           anv_lev = std::max<int>(cld_base(i), frz_lev(i));
           anv_z_dep = (z_rho(i, cld_top(i)) - z_rho(i, (anv_lev - 1)));
@@ -1107,7 +941,7 @@ KOKKOS_INLINE_FUNCTION void calc_3d_cca(int np_field, int npnts, int nlev, int n
           cca_3d(i, k) = cca_2d(i);
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!l_ccrad)) {
+      if ((!l_ccrad)) {
         for (k = 1; k <= (cld_base(i) - 1); ++k) cca_3d(i, k) = 0.0;
         if ((cld_top(i) > 0)) {
           for (k = cld_top(i); k <= n_cca_lev_; ++k) cca_3d(i, k) = 0.0;
@@ -1121,7 +955,6 @@ KOKKOS_INLINE_FUNCTION void calc_3d_cca(int np_field, int npnts, int nlev, int n
 // ---- from science/physics_schemes/um/calc_w_eqn.cpp
 
 KOKKOS_INLINE_FUNCTION void calc_w_eqn(int npnts, lg* bterm_p, lg* blowst_p, double* ekp14_p, double* ekp34_p, double* zk_p, double* zkp12_p, double* zkp1_p, double* thek_p, double* thekp1_p, double* thpk_p, double* thpkp1_p, double* qek_p, double* qekp1_p, double* qpk_p, double* qpkp1_p, double* qclek_p, double* qclekp1_p, double* qclpk_p, double* qclpkp1_p, double* qcfek_p, double* qcfekp1_p, double* qcfpk_p, double* qcfpkp1_p, double* w2p_k_p, double* w2p_kp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("calc_w_eqn");
   using planet_constants_mod::c_virtual;
   using planet_constants_mod::g;
   using cv_run_mod::cnv_wat_load_opt;
@@ -1185,33 +1018,33 @@ KOKKOS_INLINE_FUNCTION void calc_w_eqn(int npnts, lg* bterm_p, lg* blowst_p, dou
   [[maybe_unused]] int i = uninit_value<int>();
   [[maybe_unused]] int m = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  for (int _i1 = 1; _i1 <= npnts; ++_i1)
+  for (int _i1 = 1; _i1 <= npnts; ++_i1)
     w2p_kp1(_i1) = 0.0;
   { const auto _c2 = wcalcmethod;
-  LFRIC_CDEV_STAGE(__LINE__);  if (_c2 == method_simpsonwiggert) {
+  if (_c2 == method_simpsonwiggert) {
     { const auto _c3 = alpha_opt;
-    LFRIC_CDEV_STAGE(__LINE__);    if (_c3 == alpha_simpsonwiggert) {
-      LFRIC_CDEV_STAGE(__LINE__);      for (int _i4 = 1; _i4 <= npnts; ++_i4)
+    if (_c3 == alpha_simpsonwiggert) {
+      for (int _i4 = 1; _i4 <= npnts; ++_i4)
         alpha(_i4) = ((((0.75 * k2_const) + drag_coeff)) * ((3.0 / ((8.0 * cumulus_r)))));
     }
     else if (_c3 == alpha_um) {
-      LFRIC_CDEV_STAGE(__LINE__);      for (int _i5 = 1; _i5 <= npnts; ++_i5)
+      for (int _i5 = 1; _i5 <= npnts; ++_i5)
         alpha(_i5) = (0.5 * (((ekp14(_i5) / ((zkp12(_i5) - zk(_i5)))) + (ekp34(_i5) / ((zkp1(_i5) - zkp12(_i5)))))));
     }
     else if (_c3 == alpha_const) {
-      LFRIC_CDEV_STAGE(__LINE__);      for (int _i6 = 1; _i6 <= npnts; ++_i6)
+      for (int _i6 = 1; _i6 <= npnts; ++_i6)
         alpha(_i6) = fix_alpha;
     }
     else {
-      LFRIC_CDEV_STAGE(__LINE__);      for (int _i7 = 1; _i7 <= npnts; ++_i7)
+      for (int _i7 = 1; _i7 <= npnts; ++_i7)
         alpha(_i7) = 0.0;
     }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    coeff1 = ((2.0 * g) / ((1 + gamma_in_w_eqn)));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e8; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!bterm(i))) {
+    coeff1 = ((2.0 * g) / ((1 + gamma_in_w_eqn)));
+    { const int _e8 = ni;
+    for (m = 1; m <= _e8; ++m) {
+      i = idx(m);
+      if ((!bterm(i))) {
         if ((cnv_wat_load_opt == 1)) {
           LFRIC_CDEV_FAIL();
         } else {
@@ -1226,10 +1059,10 @@ KOKKOS_INLINE_FUNCTION void calc_w_eqn(int npnts, lg* bterm_p, lg* blowst_p, dou
     } }
   }
   else if (_c2 == method_buoyscale) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e9; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!bterm(i))) {
+    { const int _e9 = ni;
+    for (m = 1; m <= _e9; ++m) {
+      i = idx(m);
+      if ((!bterm(i))) {
         if ((cnv_wat_load_opt == 1)) {
           thvpkp1 = (thpkp1(i) * ((((1.0 + (c_virtual * qpkp1(i))) - qclpkp1(i)) - qcfpkp1(i))));
           thvekp1 = (thekp1(i) * ((((1.0 + (c_virtual * qekp1(i))) - qclekp1(i)) - qcfekp1(i))));
@@ -1259,7 +1092,6 @@ KOKKOS_INLINE_FUNCTION void calc_w_eqn(int npnts, lg* bterm_p, lg* blowst_p, dou
 // ---- from science/physics_schemes/um/chg_phse-chgphs3c.cpp
 
 KOKKOS_INLINE_FUNCTION void chg_phse(int npnts, double* rain_p, double* snow_p, double* dthbydt_km1_p, double* exk_p, double* exkm1_p, double* delpkm1_p, double* the_k_p, double* the_km1_p, double timestep, double* cca_p, void* wtrac_conv_old_p) {
-  LFRIC_CDEV_TRACE("chg_phse");
   using cv_run_mod::t_melt_snow;
   using cv_run_mod::pr_melt_frz_opt;
   using cv_param_mod::precip_area_fac;
@@ -1296,20 +1128,20 @@ KOKKOS_INLINE_FUNCTION void chg_phse(int npnts, double* rain_p, double* snow_p, 
   [[maybe_unused]] double frez_tscale = uninit_value<double>();
   [[maybe_unused]] double r_frez_tscale2 = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if (((pr_melt_frz_opt == pr_melt_tdep) || (pr_melt_frz_opt == pr_melt_frz_tdep))) {
-    LFRIC_CDEV_STAGE(__LINE__);    melt_tscale = (t_melt_snow - tm);
-    LFRIC_CDEV_STAGE(__LINE__);    r_melt_tscale2 = (1.0 / fipow(melt_tscale, 2));
-    LFRIC_CDEV_STAGE(__LINE__);    frez_tscale = (t_frez_rain - tm);
-    LFRIC_CDEV_STAGE(__LINE__);    r_frez_tscale2 = (1.0 / fipow(frez_tscale, 2));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e1; ++i) {
+  if (((pr_melt_frz_opt == pr_melt_tdep) || (pr_melt_frz_opt == pr_melt_frz_tdep))) {
+    melt_tscale = (t_melt_snow - tm);
+    r_melt_tscale2 = (1.0 / fipow(melt_tscale, 2));
+    frez_tscale = (t_frez_rain - tm);
+    r_frez_tscale2 = (1.0 / fipow(frez_tscale, 2));
+    { const int _e1 = npnts;
+    for (i = 1; i <= _e1; ++i) {
       precip_melt(i) = 0.0;
       precip_frez(i) = 0.0;
-      LFRIC_CDEV_STAGE(__LINE__);      the_km1_new = (the_km1(i) + (timestep * dthbydt_km1(i)));
-      LFRIC_CDEV_STAGE(__LINE__);      bppnwt_km1 = (the_km1_new > (tm / exkm1(i)));
-      LFRIC_CDEV_STAGE(__LINE__);      factor = ((lf * g) / (((exkm1(i) * cp) * delpkm1(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      precip_area = (precip_area_fac * cca(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((bppnwt_km1 && ((snow(i) > 0.0)))) {
+      the_km1_new = (the_km1(i) + (timestep * dthbydt_km1(i)));
+      bppnwt_km1 = (the_km1_new > (tm / exkm1(i)));
+      factor = ((lf * g) / (((exkm1(i) * cp) * delpkm1(i))));
+      precip_area = (precip_area_fac * cca(i));
+      if ((bppnwt_km1 && ((snow(i) > 0.0)))) {
         if (((3.0 * melt_tscale) > (((the_km1_new * exkm1(i)) - tm)))) {
           precip_melt(i) = (((snow(i) * (((the_km1_new * exkm1(i)) - tm))) * (((the_km1_new * exkm1(i)) - (the_k(i) * exk(i))))) * r_melt_tscale2);
         } else {
@@ -1323,7 +1155,7 @@ KOKKOS_INLINE_FUNCTION void chg_phse(int npnts, double* rain_p, double* snow_p, 
         rain(i) = (rain(i) + precip_melt(i));
         snow(i) = (snow(i) - precip_melt(i));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (((pr_melt_frz_opt == pr_melt_frz_tdep) && (((!bppnwt_km1) && ((rain(i) > 0.0)))))) {
+      if (((pr_melt_frz_opt == pr_melt_frz_tdep) && (((!bppnwt_km1) && ((rain(i) > 0.0)))))) {
         precip_frez(i) = (((rain(i) * ((tm - (the_km1_new * exkm1(i))))) * (((the_km1_new * exkm1(i)) - (the_k(i) * exk(i))))) * r_frez_tscale2);
         precip_frez(i) = fmax2(0.0, precip_frez(i));
         precip_limit = ((precip_area * (((tm / exkm1(i)) - the_km1_new))) / ((timestep * factor)));
@@ -1335,22 +1167,22 @@ KOKKOS_INLINE_FUNCTION void chg_phse(int npnts, double* rain_p, double* snow_p, 
       }
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       precip_melt(i) = 0.0;
       precip_frez(i) = 0.0;
-      LFRIC_CDEV_STAGE(__LINE__);      the_km1_new = (the_km1(i) + (timestep * dthbydt_km1(i)));
-      LFRIC_CDEV_STAGE(__LINE__);      bppnwt_k = (the_k(i) > (tm / exk(i)));
-      LFRIC_CDEV_STAGE(__LINE__);      bppnwt_km1 = (the_km1_new > (tm / exkm1(i)));
-      LFRIC_CDEV_STAGE(__LINE__);      factor = ((lf * g) / (((exkm1(i) * cp) * delpkm1(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      precip_area = (precip_area_fac * cca(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!bppnwt_km1 && ((bppnwt_k || (rain(i) > 0.0))))) {
+      the_km1_new = (the_km1(i) + (timestep * dthbydt_km1(i)));
+      bppnwt_k = (the_k(i) > (tm / exk(i)));
+      bppnwt_km1 = (the_km1_new > (tm / exkm1(i)));
+      factor = ((lf * g) / (((exkm1(i) * cp) * delpkm1(i))));
+      precip_area = (precip_area_fac * cca(i));
+      if ((!bppnwt_km1 && ((bppnwt_k || (rain(i) > 0.0))))) {
         precip_frez(i) = fmin2(rain(i), (((precip_area * (((tm / exkm1(i)) - the_km1_new))) / ((timestep * factor)))));
         dthbydt_km1(i) = (dthbydt_km1(i) + (precip_frez(i) * factor));
         snow(i) = (snow(i) + precip_frez(i));
         rain(i) = (rain(i) - precip_frez(i));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((bppnwt_km1 && ((!bppnwt_k || (snow(i) > 0.0))))) {
+      if ((bppnwt_km1 && ((!bppnwt_k || (snow(i) > 0.0))))) {
         precip_melt(i) = fmin2(snow(i), (((precip_area * ((the_km1_new - (tm / exkm1(i))))) / ((timestep * factor)))));
         dthbydt_km1(i) = (dthbydt_km1(i) - (precip_melt(i) * factor));
         rain(i) = (rain(i) + precip_melt(i));
@@ -1358,7 +1190,7 @@ KOKKOS_INLINE_FUNCTION void chg_phse(int npnts, double* rain_p, double* snow_p, 
       }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -1367,7 +1199,6 @@ KOKKOS_INLINE_FUNCTION void chg_phse(int npnts, double* rain_p, double* snow_p, 
 // ---- from science/physics_schemes/um/cloud_w_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void cloud_w_6a(int k, int npnts, int* start_lev_p, double* flxkp1_p, double* qclpk_p, double* qcfpk_p, double* qsekp1_p, double* delpkp1_p, lg* bwkp1_p, lg* bland_p, lg* bterm_p, lg l_q_interact, int* lcbase_p, int* lctop_p, double* qclpkp1_p, double* qcfpkp1_p, double* tcw_p, double* depth_p, double* cclwp_p, double* lcca_p, int* iccb_p, int* icct_p, double* prekp1_p, double* cca_p, double* ccwkp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("cloud_w_6a");
   using planet_constants_mod::g;
   using cv_run_mod::mparwtr;
   using cv_run_mod::qlmin;
@@ -1405,18 +1236,18 @@ KOKKOS_INLINE_FUNCTION void cloud_w_6a(int k, int npnts, int* start_lev_p, doubl
   [[maybe_unused]] A1<double> ccwk(1, npnts);
   [[maybe_unused]] A1<double> xmin(1, npnts);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e1; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e1 = ni;
+  for (m = 1; m <= _e1; ++m) {
+    i = idx(m);
     tmp_ccwkp1(i) = (qclpkp1(i) + qcfpkp1(i));
     ccwk(i) = (qclpk(i) + qcfpk(i));
     prekp1(i) = 0.0;
   } }
   { const auto _c2 = ccw_for_precip_opt;
-  LFRIC_CDEV_STAGE(__LINE__);  if (_c2 == 4) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e3; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+  if (_c2 == 4) {
+    { const int _e3 = ni;
+    for (m = 1; m <= _e3; ++m) {
+      i = idx(m);
       xmin(i) = fmax2(fmin2(mparwtr, (fac_qsat * qsekp1(i))), qlmin);
     } }
   }
@@ -1427,22 +1258,22 @@ KOKKOS_INLINE_FUNCTION void cloud_w_6a(int k, int npnts, int* start_lev_p, doubl
     LFRIC_CDEV_FAIL();
   }
   else if (_c2 == 1) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e4; ++m) {
+    { const int _e4 = ni;
+    for (m = 1; m <= _e4; ++m) {
       LFRIC_CDEV_FAIL();
     } }
   }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e5; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bwkp1(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((qclpkp1(i) > xmin(i))) {
+  { const int _e5 = ni;
+  for (m = 1; m <= _e5; ++m) {
+    i = idx(m);
+    if (bwkp1(i)) {
+      if ((qclpkp1(i) > xmin(i))) {
         prekp1(i) = ((((qclpkp1(i) - xmin(i))) * flxkp1(i)) / g);
         qclpkp1(i) = xmin(i);
       }
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((qcfpkp1(i) > xmin(i))) {
+      if ((qcfpkp1(i) > xmin(i))) {
         prekp1(i) = ((((qcfpkp1(i) - xmin(i))) * flxkp1(i)) / g);
         qcfpkp1(i) = xmin(i);
       }
@@ -1456,7 +1287,6 @@ KOKKOS_INLINE_FUNCTION void cloud_w_6a(int k, int npnts, int* start_lev_p, doubl
 // ---- from science/physics_schemes/um/cmt_heating_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void cmt_heating(int npnts, int nlev, double* z_theta_p, double* z_rho_p, double* exner_layer_centres_p, double* u_p, double* v_p, double* dubydt_p, double* dvbydt_p, double* dthbydt_p) {
-  LFRIC_CDEV_TRACE("cmt_heating");
   using planet_constants_mod::cp;
   V2<double> z_theta{z_theta_p, 1, (npnts), 1};
   V2<double> z_rho{z_rho_p, 1, (npnts), 1};
@@ -1478,17 +1308,17 @@ KOKKOS_INLINE_FUNCTION void cmt_heating(int npnts, int nlev, double* z_theta_p, 
   [[maybe_unused]] double ududt = uninit_value<double>();
   [[maybe_unused]] double vdvdt = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = (nlev - 1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      dzkm14 = (z_theta(i, k) - z_rho(i, k));
-      LFRIC_CDEV_STAGE(__LINE__);      dzkp14 = (z_rho(i, (k + 1)) - z_theta(i, k));
-      LFRIC_CDEV_STAGE(__LINE__);      dzk = (z_rho(i, (k + 1)) - z_rho(i, k));
-      LFRIC_CDEV_STAGE(__LINE__);      uhat = ((((dzkp14 * u(i, k)) + (dzkm14 * u(i, (k + 1))))) / dzk);
-      LFRIC_CDEV_STAGE(__LINE__);      vhat = ((((dzkp14 * v(i, k)) + (dzkm14 * v(i, (k + 1))))) / dzk);
-      LFRIC_CDEV_STAGE(__LINE__);      ududt = ((uhat * (((dzkp14 * dubydt(i, k)) + (dzkm14 * dubydt(i, (k + 1)))))) / dzk);
-      LFRIC_CDEV_STAGE(__LINE__);      vdvdt = ((vhat * (((dzkp14 * dvbydt(i, k)) + (dzkm14 * dvbydt(i, (k + 1)))))) / dzk);
+  { const int _e1 = (nlev - 1);
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
+      dzkm14 = (z_theta(i, k) - z_rho(i, k));
+      dzkp14 = (z_rho(i, (k + 1)) - z_theta(i, k));
+      dzk = (z_rho(i, (k + 1)) - z_rho(i, k));
+      uhat = ((((dzkp14 * u(i, k)) + (dzkm14 * u(i, (k + 1))))) / dzk);
+      vhat = ((((dzkp14 * v(i, k)) + (dzkm14 * v(i, (k + 1))))) / dzk);
+      ududt = ((uhat * (((dzkp14 * dubydt(i, k)) + (dzkm14 * dubydt(i, (k + 1)))))) / dzk);
+      vdvdt = ((vhat * (((dzkp14 * dvbydt(i, k)) + (dzkm14 * dvbydt(i, (k + 1)))))) / dzk);
       dthbydt(i, k) = (dthbydt(i, k) - (((ududt + vdvdt)) / ((cp * exner_layer_centres(i, k)))));
     } }
   } }
@@ -1498,7 +1328,6 @@ KOKKOS_INLINE_FUNCTION void cmt_heating(int npnts, int nlev, double* z_theta_p, 
 // ---- from science/physics_schemes/um/con_rad_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void con_rad_6a(int k, int npnts, int* start_lev_p, double* ccwk_p, double* ccwkp1_p, double* tmp_ccwkp1_p, double* flxkp1_p, double* delpkp1_p, lg l_q_interact, lg* bterm_p, double* tcw_p, double* cclwp_p, double* lcca_p, int* lcbase_p, int* lctop_p, int* iccb_p, int* icct_p, double* cca_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("con_rad_6a");
   using science_fixes_mod::l_fix_ccb_cct;
   using umprintmgr::printstatus;
   using umprintmgr::prstatus_diag;
@@ -1525,17 +1354,17 @@ KOKKOS_INLINE_FUNCTION void con_rad_6a(int k, int npnts, int* start_lev_p, doubl
   [[maybe_unused]] int m = uninit_value<int>();
   [[maybe_unused]] int errorc = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_fix_ccb_cct) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e1; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k == start_lev(i))) {
+  if (l_fix_ccb_cct) {
+    { const int _e1 = ni;
+    for (m = 1; m <= _e1; ++m) {
+      i = idx(m);
+      if ((k == start_lev(i))) {
         iccb(i) = k;
         cclwp(i) = 0.0;
         tcw(i) = 0.0;
         if ((lcbase(i) == 0)) lcbase(i) = iccb(i);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+      if (bterm(i)) {
         icct(i) = (k + 1);
         if ((lctop(i) == 0)) lctop(i) = icct(i);
       }
@@ -1543,21 +1372,21 @@ KOKKOS_INLINE_FUNCTION void con_rad_6a(int k, int npnts, int* start_lev_p, doubl
   } else {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((printstatus == prstatus_diag) || ((!l_fix_ccb_cct)))) {
+  if (((printstatus == prstatus_diag) || ((!l_fix_ccb_cct)))) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e2; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if ((flxkp1(i) > 0.0)) {
+  { const int _e2 = ni;
+  for (m = 1; m <= _e2; ++m) {
+    i = idx(m);
+    if ((flxkp1(i) > 0.0)) {
       tcw(i) = (tcw(i) + ((flxkp1(i) * tmp_ccwkp1(i)) / g));
       cclwp(i) = (cclwp(i) + ((ccwkp1(i) * delpkp1(i)) / g));
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((bterm(i) && (tcw(i) > 0.0))) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((tcw(i) < 2.002e-6)) tcw(i) = 2.002e-6;
+    if ((bterm(i) && (tcw(i) > 0.0))) {
+      if ((tcw(i) < 2.002e-6)) tcw(i) = 2.002e-6;
       cca(i) = (0.7873 + (0.06 * lfric::dlibm::log(tcw(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((cca(i) > 1.0)) cca(i) = 1.0;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((lcca(i) <= 0.0)) {
+      if ((cca(i) > 1.0)) cca(i) = 1.0;
+      if ((lcca(i) <= 0.0)) {
         lcca(i) = (0.7873 + (0.06 * lfric::dlibm::log(tcw(i))));
         if ((lcca(i) > 1.0)) lcca(i) = 1.0;
       }
@@ -1570,7 +1399,6 @@ KOKKOS_INLINE_FUNCTION void con_rad_6a(int k, int npnts, int* start_lev_p, doubl
 // ---- from science/physics_schemes/um/convec2_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void convec2_6a(int k, int npnts, int np_full, int nlev, int ntra, int n_wtrac, int trlev, int ad_on, int new_termc, int* start_lev_p, double timestep, double* pk_p, double* pkp1_p, double* delpk_p, double* delpkp1_p, double* delp_uv_k_p, double* delp_uv_kp1_p, double* exk_p, double* exkp1_p, double* thek_p, double* thekp1_p, double* qek_p, double* qekp1_p, double* qclek_p, double* qclekp1_p, double* qcfek_p, double* qcfekp1_p, double* qsek_p, double* qsekp1_p, double* cflek_p, double* cflekp1_p, double* cffek_p, double* cffekp1_p, double* thpk_p, double* qpk_p, double* qclpk_p, double* qcfpk_p, double* rbuoyk_p, double* rbuoykp1_p, double* rbuoyukp1_p, double* watldek_p, double* watldekp1_p, double* watldpk_p, double* watldpkp1_p, double* qlkp1_p, double* qfkp1_p, double* frezkp1_p, double* ekp14_p, double* ekp34_p, double* amdetk_p, double* flxk_p, double* flx_init_p, double* uek_p, double* uekp1_p, double* vek_p, double* vekp1_p, double* upk_p, double* vpk_p, double* trae_p, double* zk_p, double* zkp12_p, double* zkp1_p, lg l_q_interact, lg l_mom_gk, lg l_mom_gk_stable, lg l_tracer, lg* bgmk_p, lg* bgmkp1_p, lg* bwk_p, lg* bwkp1_p, lg* blowst_p, lg* bland_p, int* lcbase_p, int* lctop_p, double* thpkp1_p, double* qpkp1_p, double* qclpkp1_p, double* qcfpkp1_p, double* dthek_p, double* dqek_p, double* dqclek_p, double* dqcfek_p, double* tcw_p, double* depth_p, double* cclwp_p, double* lcca_p, double* cape_p, double* fcape_p, double* dcpbydt_p, double* relh_p, double* dptot_p, double* deltaktot_p, double* max_cfl_p, double* eflux_u_ud_p, double* eflux_v_ud_p, double* duek_p, double* dvek_p, double* dtrae_p, double* trap_p, void* wtrac_e_p, void* wtrac_p_p, double* w2p_k_p, lg* bterm_p, lg* blatent_p, double* xsbmin_p, int* iccb_p, int* icct_p, double* dcflek_p, double* dcffek_p, double* dbcfek_p, double* dthekp1_p, double* dqekp1_p, double* dqclekp1_p, double* dqcfekp1_p, double* dcflekp1_p, double* dcffekp1_p, double* dbcfekp1_p, double* prekp1_p, double* thrk_p, double* qrk_p, double* deltak_p, double* flxkp12_p, double* flxkp1_p, double* cca_p, double* ccwkp1_p, double* upkp1_p, double* vpkp1_p, double* duekp1_p, double* dvekp1_p, double* w2p_kp1_p, double* tnuc_nlcl_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("convec2_6a");
   using cv_run_mod::cnv_wat_load_opt;
   using cv_stash_flg_mod::flg_w_eqn;
   using planet_constants_mod::c_virtual;
@@ -1709,58 +1537,58 @@ KOKKOS_INLINE_FUNCTION void convec2_6a(int k, int npnts, int np_full, int nlev, 
   [[maybe_unused]] A1<double> prekp1_c(1, ni);
   [[maybe_unused]] A1<double> flxkp1_c(1, ni);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    qrk_wtrac = A2<double>(1, 1, 1, 1);
+    qrk_wtrac = A2<double>(1, 1, 1, 1);
   }
   parcel_6a(k, npnts, np_full, nlev, ntra, trlev, n_wtrac, ad_on, new_termc, ptr(start_lev), ptr(pk), ptr(pkp1), ptr(delpkp1), ptr(exk), ptr(exkp1), ptr(thek), ptr(thekp1), ptr(qek), ptr(qekp1), ptr(qclek), ptr(qclekp1), ptr(qcfek), ptr(qcfekp1), ptr(qsekp1), ptr(thpk), ptr(qpk), ptr(qclpk), ptr(qcfpk), ptr(rbuoyk), ptr(rbuoykp1), ptr(rbuoyukp1), ptr(watldek), ptr(watldekp1), ptr(watldpk), ptr(watldpkp1), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(ekp14), ptr(ekp34), ptr(amdetk), ptr(flxk), ptr(flx_init), ptr(uek), ptr(uekp1), ptr(vek), ptr(vekp1), ptr(upk), ptr(vpk), ptr(trae), nullptr, l_q_interact, l_mom_gk, l_tracer, ptr(bgmk), ptr(bgmkp1), ptr(bwk), ptr(bwkp1), ptr(bland), ptr(lcbase), ptr(lctop), ptr(thpkp1), ptr(qpkp1), ptr(qclpkp1), ptr(qcfpkp1), ptr(tcw), ptr(depth), ptr(cclwp), ptr(lcca), ptr(bterm), ptr(blatent), ptr(xsbmin), ptr(trap), nullptr, ptr(iccb), ptr(icct), ptr(prekp1), ptr(thrk), ptr(qrk), ptr(qrk_wtrac), ptr(deltak), ptr(flxkp1), ptr(flxkp12), ptr(cca), ptr(ccwkp1), ptr(upkp1), ptr(vpkp1), ptr(idx), ni);
-  LFRIC_CDEV_STAGE(__LINE__);  if (((((l_tracer && l_ukca) && l_ukca_plume_scav) && (npnts > 0)) && [&]() { for (int _i1 = 1; _i1 <= npnts; ++_i1) if ((prekp1(_i1) > 1e-30)) return true; return false; }())) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e2; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+  if (((((l_tracer && l_ukca) && l_ukca_plume_scav) && (npnts > 0)) && [&]() { for (int _i1 = 1; _i1 <= npnts; ++_i1) if ((prekp1(_i1) > 1e-30)) return true; return false; }())) {
+    { const int _e2 = ni;
+    for (m = 1; m <= _e2; ++m) {
+      i = idx(m);
       qclpkp1_c(m) = qclpkp1(i);
       prekp1_c(m) = prekp1(i);
       flxkp1_c(m) = flxkp1(i);
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e3 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e3; ++ktra) {
+      { const int _e3 = ntra;
+      for (ktra = 1; ktra <= _e3; ++ktra) {
         trapkp1_c(m, ktra) = trap(i, (k + 1), ktra);
       } }
     } }
     ukca_plume_scav(ntra, ni, ptr(trapkp1_c), ptr(qclpkp1_c), ptr(prekp1_c), ptr(flxkp1_c));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e4; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e5 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e5; ++ktra) {
+    { const int _e4 = ni;
+    for (m = 1; m <= _e4; ++m) {
+      i = idx(m);
+      { const int _e5 = ntra;
+      for (ktra = 1; ktra <= _e5; ++ktra) {
         trap(i, (k + 1), ktra) = trapkp1_c(m, ktra);
       } }
     } }
   }
   environ_6a(k, npnts, np_full, nlev, ntra, trlev, n_wtrac, timestep, ptr(delpk), ptr(delpkp1), ptr(delp_uv_k), ptr(delp_uv_kp1), ptr(exk), ptr(exkp1), ptr(thek), ptr(thekp1), ptr(qek), ptr(qekp1), ptr(qclek), ptr(qclekp1), ptr(qcfek), ptr(qcfekp1), ptr(thpk), ptr(qpk), ptr(qclpk), ptr(qcfpk), ptr(thrk), ptr(qrk), ptr(qrk_wtrac), ptr(ekp14), ptr(amdetk), ptr(deltak), ptr(flxk), ptr(uekp1), ptr(vekp1), ptr(upk), ptr(upkp1), ptr(vpk), ptr(vpkp1), ptr(trae), ptr(trap), l_q_interact, l_mom_gk, l_mom_gk_stable, l_tracer, ptr(blowst), ptr(bterm), nullptr, ptr(dthek), ptr(dqek), ptr(dqclek), ptr(dqcfek), ptr(eflux_u_ud), ptr(eflux_v_ud), ptr(duek), ptr(dvek), ptr(dtrae), nullptr, ptr(dthekp1), ptr(dqekp1), ptr(dqclekp1), ptr(dqcfekp1), ptr(duekp1), ptr(dvekp1), ptr(tnuc_nlcl), ptr(idx), ni);
   pc2_environ(npnts, ptr(qclek), ptr(qclekp1), ptr(qcfek), ptr(qcfekp1), ptr(cflek), ptr(cflekp1), ptr(cffek), ptr(cffekp1), ptr(qclpk), ptr(qcfpk), ptr(dqclek), ptr(dqcfek), ptr(dqclekp1), ptr(dqcfekp1), l_q_interact, ptr(bterm), ptr(dcflek), ptr(dcffek), ptr(dbcfek), ptr(dcflekp1), ptr(dcffekp1), ptr(dbcfekp1), ptr(idx), ni);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e2; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    thvp = (thpk(i) * (((1.0 + (c_virtual * qpk(i))) - watldpk(i))));
-    LFRIC_CDEV_STAGE(__LINE__);    thve = (thek(i) * (((1.0 + (c_virtual * qek(i))) - watldek(i))));
-    LFRIC_CDEV_STAGE(__LINE__);    rho = (pk(i) / (((r * thve) * exk(i))));
+  { const int _e2 = ni;
+  for (m = 1; m <= _e2; ++m) {
+    i = idx(m);
+    thvp = (thpk(i) * (((1.0 + (c_virtual * qpk(i))) - watldpk(i))));
+    thve = (thek(i) * (((1.0 + (c_virtual * qek(i))) - watldek(i))));
+    rho = (pk(i) / (((r * thve) * exk(i))));
     cape(i) = (cape(i) + ((((thvp - thve)) * delpk(i)) / ((rho * thve))));
     relh(i) = (relh(i) + (((qek(i) / qsek(i))) * delpk(i)));
     dptot(i) = (dptot(i) + delpk(i));
     fcape(i) = (fcape(i) + ((flxk(i) * deltak(i)) * cape(i)));
     deltaktot(i) = (deltaktot(i) + (flxk(i) * deltak(i)));
-    LFRIC_CDEV_STAGE(__LINE__);    if ((cnv_wat_load_opt == 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_dcpbydt = ((((dthek(i) * ((1.0 + (c_virtual * qek(i))))) + ((thek(i) * c_virtual) * dqek(i)))) * ((delpk(i) / ((rho * thve)))));
+    if ((cnv_wat_load_opt == 0)) {
+      tmp_dcpbydt = ((((dthek(i) * ((1.0 + (c_virtual * qek(i))))) + ((thek(i) * c_virtual) * dqek(i)))) * ((delpk(i) / ((rho * thve)))));
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_dcpbydt = ((((dthek(i) * (((1.0 + (c_virtual * qek(i))) - watldek(i)))) + (thek(i) * ((((c_virtual * dqek(i)) - dqclek(i)) - dqcfek(i)))))) * ((delpk(i) / ((rho * thve)))));
+      tmp_dcpbydt = ((((dthek(i) * (((1.0 + (c_virtual * qek(i))) - watldek(i)))) + (thek(i) * ((((c_virtual * dqek(i)) - dqclek(i)) - dqcfek(i)))))) * ((delpk(i) / ((rho * thve)))));
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((tmp_dcpbydt > 0.0)) {
+    if ((tmp_dcpbydt > 0.0)) {
       dcpbydt(i) = (dcpbydt(i) + tmp_dcpbydt);
     }
     max_cfl(i) = fmax2(max_cfl(i), ((((flxk(i) / delpk(i)) * ((1 + ekp14(i)))) * ((1.0 - deltak(i)))) * ((1.0 - amdetk(i)))));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_w_eqn) {
+  if (flg_w_eqn) {
     calc_w_eqn(npnts, ptr(bterm), ptr(blowst), ptr(ekp14), ptr(ekp34), ptr(zk), ptr(zkp12), ptr(zkp1), ptr(thek), ptr(thekp1), ptr(thpk), ptr(thpkp1), ptr(qek), ptr(qekp1), ptr(qpk), ptr(qpkp1), ptr(qclek), ptr(qclekp1), ptr(qclpk), ptr(qclpkp1), ptr(qcfek), ptr(qcfekp1), ptr(qcfpk), ptr(qcfpkp1), ptr(w2p_k), ptr(w2p_kp1), ptr(idx), ni);
   }
   return;
@@ -1769,7 +1597,6 @@ KOKKOS_INLINE_FUNCTION void convec2_6a(int k, int npnts, int np_full, int nlev, 
 // ---- from science/physics_schemes/um/cor_engy_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wtrac, int* index1_p, double timestep, double* p_layer_boundaries_p, double* exner_layer_centres_p, double* exner_rho_p, double* r_theta_p, double* r_rho_p, double* rho_dry_p, double* r2rho_p, double* rho_theta_p, double* rho_dry_theta_p, double* dr_across_rh_p, double* dubydt_p, double* dvbydt_p, double* dqclbydt_p, double* dqcfbydt_p, double* rain_p, double* snow_p, double* q_p, double* qcl_p, double* qcf_p, double* u_p, double* v_p, double* dthbydt_p, double* dqbydt_p, void* wtrac_e_p) {
-  LFRIC_CDEV_TRACE("cor_engy_6a");
   const auto& ra2 = planet_constants_mod::recip_a2;
   using planet_constants_mod::cp;
   using gen_phys_inputs_mod::l_mr_physics;
@@ -1846,18 +1673,18 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
   [[maybe_unused]] A1<double> dtscale(1, nconv);
   [[maybe_unused]] A1<double> dmvscale(1, nconv);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if ((cor_method == method_en_mx_rho)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = nconv;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e1; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
+  if ((cor_method == method_en_mx_rho)) {
+    { const int _e1 = nconv;
+    for (j = 1; j <= _e1; ++j) {
+      i = index1(j);
       dqbydt_rho(j, 1) = dqbydt(i, 1);
       dqclbydt_rho(j, 1) = dqclbydt(i, 1);
       dqcfbydt_rho(j, 1) = dqcfbydt(i, 1);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 2; k <= _e2; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e3 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e3; ++j) {
+    { const int _e2 = nlev;
+    for (k = 2; k <= _e2; ++k) {
+      { const int _e3 = nconv;
+      for (j = 1; j <= _e3; ++j) {
         i = index1(j);
         weight1 = (r_theta(i, k) - r_rho(i, k));
         weight2 = (r_rho(i, k) - r_theta(i, (k - 1)));
@@ -1870,19 +1697,19 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_qx_p))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = nconv;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e4; ++j) {
+  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_qx_p))) {
+    { const int _e4 = nconv;
+    for (j = 1; j <= _e4; ++j) {
       dmvscale(j) = 0.0;
       dtcvbydt(j) = 0.0;
       dtcwbydt(j) = 0.0;
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((cor_method == method_en_mx_rho)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e5; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e6; ++j) {
+  if ((cor_method == method_en_mx_rho)) {
+    { const int _e5 = nlev;
+    for (k = 1; k <= _e5; ++k) {
+      { const int _e6 = nconv;
+      for (j = 1; j <= _e6; ++j) {
         i = index1(j);
         r2_rhow_dr = (r2rho(i, k) * dr_across_rh(i, k));
         dtcvbydt(j) = (dtcvbydt(j) + ((ra2 * r2_rhow_dr) * dqbydt_rho(j, k)));
@@ -1892,36 +1719,36 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
   } else if ((cor_method == method_en_qx_p)) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_qx_p))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = nconv;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e7; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
+  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_qx_p))) {
+    { const int _e7 = nconv;
+    for (j = 1; j <= _e7; ++j) {
+      i = index1(j);
       tcwcorr(j) = (((-rain(i)) - snow(i)) - dtcwbydt(j));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((std::abs(dtcvbydt(j)) > (1.0e-6 * std::abs(tcwcorr(j))))) {
+      if ((std::abs(dtcvbydt(j)) > (1.0e-6 * std::abs(tcwcorr(j))))) {
         dmvscale(j) = (1.0 + (tcwcorr(j) / dtcvbydt(j)));
       } else {
         dmvscale(j) = 1.0;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (((dmvscale(j) > 1.25) || (dmvscale(j) < 0.75))) {
+      if (((dmvscale(j) > 1.25) || (dmvscale(j) < 0.75))) {
         dmvscale(j) = 1.0;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e8; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e9 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e9; ++j) {
+    { const int _e8 = nlev;
+    for (k = 1; k <= _e8; ++k) {
+      { const int _e9 = nconv;
+      for (j = 1; j <= _e9; ++j) {
         i = index1(j);
         dqbydt(i, k) = (dqbydt(i, k) * dmvscale(j));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_rho))) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((l_mr_physics || l_improve_cv_cons)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e10; ++k) {
+  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_rho))) {
+    if ((l_mr_physics || l_improve_cv_cons)) {
+      { const int _e10 = nlev;
+      for (k = 1; k <= _e10; ++k) {
         { const int _e11 = nconv;
         for (j = 1; j <= _e11; ++j) {
           i = index1(j);
@@ -1936,9 +1763,9 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
     } else {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e12 = nconv;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e12; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
+    { const int _e12 = nconv;
+    for (j = 1; j <= _e12; ++j) {
+      i = index1(j);
       mv_rho(j, 1) = mv(j, 1);
       mcl_rho(j, 1) = mcl(j, 1);
       mcf_rho(j, 1) = mcf(j, 1);
@@ -1946,10 +1773,10 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
       dmvbydt_rho(j, 1) = dmvbydt(j, 1);
       dmclbydt_rho(j, 1) = dmclbydt(j, 1);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e13 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 2; k <= _e13; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e14 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e14; ++j) {
+    { const int _e13 = nlev;
+    for (k = 2; k <= _e13; ++k) {
+      { const int _e14 = nconv;
+      for (j = 1; j <= _e14; ++j) {
         i = index1(j);
         weight1 = (r_theta(i, k) - r_rho(i, k));
         weight2 = (r_rho(i, k) - r_theta(i, (k - 1)));
@@ -1965,17 +1792,17 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e15 = nconv;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e15; ++j) {
+  { const int _e15 = nconv;
+  for (j = 1; j <= _e15; ++j) {
     dtscale(j) = 0.0;
     dekbydt(j) = 0.0;
     deibydt(j) = 0.0;
     dembydt(j) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_rho))) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_improve_cv_cons) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e16; ++k) {
+  if (((cor_method == method_en_mx_rho) || (cor_method == method_en_rho))) {
+    if (l_improve_cv_cons) {
+      { const int _e16 = nlev;
+      for (k = 1; k <= _e16; ++k) {
         { const int _e17 = nconv;
         for (j = 1; j <= _e17; ++j) {
           i = index1(j);
@@ -1991,26 +1818,26 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
   } else if ((cor_method == method_en_qx_p)) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e18 = nconv;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e18; ++j) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = index1(j);
+  { const int _e18 = nconv;
+  for (j = 1; j <= _e18; ++j) {
+    i = index1(j);
     flux_in(j) = (-(lf * rain(i)));
     debydt(j) = ((dekbydt(j) + dembydt(j)) + deibydt(j));
     corr(j) = (flux_in(j) - debydt(j));
-    LFRIC_CDEV_STAGE(__LINE__);    if ((std::abs(deibydt(j)) > (1.0e-6 * std::abs(corr(j))))) {
+    if ((std::abs(deibydt(j)) > (1.0e-6 * std::abs(corr(j))))) {
       dtscale(j) = (1.0 + (corr(j) / deibydt(j)));
     } else {
       dtscale(j) = 1.0;
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (((dtscale(j) > 1.25) || (dtscale(j) < 0.75))) {
+    if (((dtscale(j) > 1.25) || (dtscale(j) < 0.75))) {
       dtscale(j) = 1.0;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e19 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e19; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e20 = nconv;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e20; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
+  { const int _e19 = nlev;
+  for (k = 1; k <= _e19; ++k) {
+    { const int _e20 = nconv;
+    for (j = 1; j <= _e20; ++j) {
+      i = index1(j);
       dthbydt(i, k) = (dthbydt(i, k) * dtscale(j));
     } }
   } }
@@ -2019,8 +1846,7 @@ KOKKOS_INLINE_FUNCTION void cor_engy_6a(int npnts, int nconv, int nlev, int n_wt
 
 // ---- from science/physics_schemes/um/correct_small_q_conv.cpp
 
-KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, int n_wtrac, int* index1_p, double timestep, double qmin, double* r2rho_th_p, double* dr_across_th_p, double* q_p, std::string field_to_check, std::string conv_type, double* dqbydt_p, void* wtrac_e_p) {
-  LFRIC_CDEV_TRACE("correct_small_q_conv");
+KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, int n_wtrac, int* index1_p, double timestep, double qmin, double* r2rho_th_p, double* dr_across_th_p, double* q_p, Str field_to_check, Str conv_type, double* dqbydt_p, void* wtrac_e_p) {
   using wtrac_conv_mod::l_wtrac_conv;
   using umprintmgr::printstatus;
   using umprintmgr::prstatus_normal;
@@ -2041,33 +1867,33 @@ KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, in
   [[maybe_unused]] A2<double> delta_dqbydt(1, ni, 1, nlev);
   [[maybe_unused]] lg flag_correct = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e1; ++j) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = index1(j);
+  { const int _e1 = ni;
+  for (j = 1; j <= _e1; ++j) {
+    i = index1(j);
     qminincolumn(j) = q(i, nlev);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = (nlev - 1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e2; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e3; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((q(i, k) < qminincolumn(j))) {
+  { const int _e2 = (nlev - 1);
+  for (k = 1; k <= _e2; ++k) {
+    { const int _e3 = ni;
+    for (j = 1; j <= _e3; ++j) {
+      i = index1(j);
+      if ((q(i, k) < qminincolumn(j))) {
         qminincolumn(j) = q(i, k);
       }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e4; ++j) {
+  { const int _e4 = ni;
+  for (j = 1; j <= _e4; ++j) {
     qminincolumn(j) = fmax2(qmin, qminincolumn(j));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  flag_correct = false;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = 2; const int _s6 = (-1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = nlev; _s6 > 0 ? k <= _e5 : k >= _e5; k += _s6) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e7; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
+  flag_correct = false;
+  { const int _e5 = 2; const int _s6 = (-1);
+  for (k = nlev; _s6 > 0 ? k <= _e5 : k >= _e5; k += _s6) {
+    { const int _e7 = ni;
+    for (j = 1; j <= _e7; ++j) {
+      i = index1(j);
       delta_dqbydt(j, k) = 0.0;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((dqbydt(i, k) != 0.0)) {
+      if ((dqbydt(i, k) != 0.0)) {
         temp1(j) = (q(i, k) + (dqbydt(i, k) * timestep));
         if ((temp1(j) < qminincolumn(j))) {
           delta_dqbydt(j, k) = ((((qminincolumn(j) - q(i, k))) / timestep) - dqbydt(i, k));
@@ -2078,16 +1904,16 @@ KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, in
       }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((l_wtrac_conv && (field_to_check == "water")) && flag_correct)) {
+  if (((l_wtrac_conv && (field_to_check == "water")) && flag_correct)) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((field_to_check == "water")) {
-    LFRIC_CDEV_STAGE(__LINE__);    k = 1;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e8; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(j);
+  if ((field_to_check == "water")) {
+    k = 1;
+    { const int _e8 = ni;
+    for (j = 1; j <= _e8; ++j) {
+      i = index1(j);
       temp1(j) = (q(i, k) + (dqbydt(i, k) * timestep));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((temp1(j) < qminincolumn(j)) && (printstatus >= prstatus_normal))) {
+      if (((temp1(j) < qminincolumn(j)) && (printstatus >= prstatus_normal))) {
         LFRIC_CDEV_FAIL();
       }
     } }
@@ -2098,7 +1924,6 @@ KOKKOS_INLINE_FUNCTION void correct_small_q_conv(int ni, int npnts, int nlev, in
 // ---- from science/physics_schemes/um/crs_frzl-crsfrz3c.cpp
 
 KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, double* exkm1_p, double* flx_dd_km1_p, double* thdd_k_p, double* thdd_km1_p, double* rain_p, double* snow_p, void* wtrac_conv_old_p) {
-  LFRIC_CDEV_TRACE("crs_frzl");
   using cv_run_mod::t_melt_snow;
   using cv_run_mod::pr_melt_frz_opt;
   using cv_param_mod::t_frez_rain;
@@ -2129,17 +1954,17 @@ KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, 
   [[maybe_unused]] double frez_tscale = uninit_value<double>();
   [[maybe_unused]] double r_frez_tscale2 = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if (((pr_melt_frz_opt == pr_melt_tdep) || (pr_melt_frz_opt == pr_melt_frz_tdep))) {
-    LFRIC_CDEV_STAGE(__LINE__);    melt_tscale = (t_melt_snow - tm);
-    LFRIC_CDEV_STAGE(__LINE__);    r_melt_tscale2 = (1.0 / fipow(melt_tscale, 2));
-    LFRIC_CDEV_STAGE(__LINE__);    frez_tscale = (t_frez_rain - tm);
-    LFRIC_CDEV_STAGE(__LINE__);    r_frez_tscale2 = (1.0 / fipow(frez_tscale, 2));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e1; ++i) {
+  if (((pr_melt_frz_opt == pr_melt_tdep) || (pr_melt_frz_opt == pr_melt_frz_tdep))) {
+    melt_tscale = (t_melt_snow - tm);
+    r_melt_tscale2 = (1.0 / fipow(melt_tscale, 2));
+    frez_tscale = (t_frez_rain - tm);
+    r_frez_tscale2 = (1.0 / fipow(frez_tscale, 2));
+    { const int _e1 = npnts;
+    for (i = 1; i <= _e1; ++i) {
       precip_melt(i) = 0.0;
       precip_frez(i) = 0.0;
-      LFRIC_CDEV_STAGE(__LINE__);      factor = ((((exkm1(i) * cp) * flx_dd_km1(i))) / ((lf * g)));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((((thdd_km1(i) * exkm1(i)) > tm)) && ((snow(i) > 0.0)))) {
+      factor = ((((exkm1(i) * cp) * flx_dd_km1(i))) / ((lf * g)));
+      if (((((thdd_km1(i) * exkm1(i)) > tm)) && ((snow(i) > 0.0)))) {
         if (((3.0 * melt_tscale) > (((thdd_km1(i) * exkm1(i)) - tm)))) {
           precip_melt(i) = (((snow(i) * (((thdd_km1(i) * exkm1(i)) - tm))) * (((thdd_km1(i) * exkm1(i)) - (thdd_k(i) * exk(i))))) * r_melt_tscale2);
         } else {
@@ -2153,7 +1978,7 @@ KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, 
         rain(i) = (rain(i) + precip_melt(i));
         snow(i) = (snow(i) - precip_melt(i));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((((pr_melt_frz_opt == pr_melt_frz_tdep) && (((thdd_km1(i) * exkm1(i)) < tm))) && ((rain(i) > 0.0)))) {
+      if ((((pr_melt_frz_opt == pr_melt_frz_tdep) && (((thdd_km1(i) * exkm1(i)) < tm))) && ((rain(i) > 0.0)))) {
         precip_frez(i) = (((rain(i) * ((tm - (thdd_km1(i) * exkm1(i))))) * (((thdd_km1(i) * exkm1(i)) - (thdd_k(i) * exk(i))))) * r_frez_tscale2);
         precip_frez(i) = fmax2(0.0, precip_frez(i));
         precip_limit = ((((tm / exkm1(i)) - thdd_km1(i))) * factor);
@@ -2165,12 +1990,12 @@ KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, 
       }
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       precip_melt(i) = 0.0;
       precip_frez(i) = 0.0;
-      LFRIC_CDEV_STAGE(__LINE__);      factor = ((((exkm1(i) * cp) * flx_dd_km1(i))) / ((lf * g)));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((!bddwt_km1(i) && (rain(i) > 0.0)) && (((thdd_km1(i) * exkm1(i)) < tm)))) {
+      factor = ((((exkm1(i) * cp) * flx_dd_km1(i))) / ((lf * g)));
+      if (((!bddwt_km1(i) && (rain(i) > 0.0)) && (((thdd_km1(i) * exkm1(i)) < tm)))) {
         precip_frez(i) = ((((tm / exkm1(i)) - thdd_km1(i))) * factor);
         precip_frez(i) = fmin2(rain(i), precip_frez(i));
         thdd_km1(i) = (thdd_km1(i) + (precip_frez(i) / factor));
@@ -2185,7 +2010,7 @@ KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, 
       }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -2194,7 +2019,6 @@ KOKKOS_INLINE_FUNCTION void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, 
 // ---- from science/physics_schemes/um/dd_all_call-ddacall6a.cpp
 
 KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int nlev, int trlev, int ntra, int n_wtrac, int* kterm_p, int* iccb_p, int* icct_p, int* index1_p, lg l_tracer, lg* bwater_p, double* exner_layer_centres_p, double* exner_layer_boundaries_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* pstar_p, double* recip_pstar_p, double timestep, double* cca_p, double* thp_p, double* qp_p, double* the_p, double* qe_p, double* qse_p, double* trap_p, double* trae_p, double* flx_p, double* precip_p, double* dthbydt_p, double* dqbydt_p, double* dtrabydt_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, void* wtrac_p_p, void* wtrac_e_p, double* dd_flux_p, double* entrain_dwn_p, double* detrain_dwn_p, double* dt_dd_p, double* dq_dd_p) {
-  LFRIC_CDEV_TRACE("dd_all_call_6a");
   using cv_stash_flg_mod::flg_dwn_flx;
   using cv_stash_flg_mod::flg_entr_dwn;
   using cv_stash_flg_mod::flg_detr_dwn;
@@ -2309,35 +2133,35 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
   [[maybe_unused]] A1<double> cca_c(1, npossdd);
   [[maybe_unused]] A1<double> lr_ud_ref(1, npossdd);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  ndd = npossdd;
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+  ndd = npossdd;
+  if (l_wtrac_conv) {
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = klev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 0; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = klev;
+  for (k = 0; k <= _e1; ++k) {
+    { const int _e2 = ndd;
+    for (i = 1; i <= _e2; ++i) {
       p_layer_centres_c(i, k) = p_layer_centres(index1(i), k);
       exner_layer_centres_c(i, k) = exner_layer_centres(index1(i), k);
       p_layer_boundaries_c(i, k) = p_layer_boundaries(index1(i), k);
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
+  { const int _e3 = npnts;
+  for (i = 1; i <= _e3; ++i) {
     bddi(i) = false;
     bdd_start(i) = false;
     bddwt_k(i) = false;
     bddwt_km1(i) = false;
     bdd_on(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = ndd;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i2 = 1; i2 <= _e4; ++i2) {
+  { const int _e4 = ndd;
+  for (i2 = 1; i2 <= _e4; ++i2) {
     bddi(index1(i2)) = true;
   } }
   flx_init_6a(npnts, klev, ptr(iccb), ptr(icct), ptr(flx), ptr(flx_dd_k), ptr(bddi), ptr(flx_strt));
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = ndd;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e5; ++i) {
+  { const int _e5 = ndd;
+  for (i = 1; i <= _e5; ++i) {
     flx_dd_k_c(i) = flx_dd_k(index1(i));
     flx_strt_c(i) = flx_strt(index1(i));
     pstar_c(i) = pstar(index1(i));
@@ -2353,11 +2177,11 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
     lr_ud_ref(i) = 0.0;
     bddi_c(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = n_wtrac;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i_wt = 1; i_wt <= _e6; ++i_wt) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e7 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e7; ++i) {
+  if (l_wtrac_conv) {
+    { const int _e6 = n_wtrac;
+    for (i_wt = 1; i_wt <= _e6; ++i_wt) {
+      { const int _e7 = ndd;
+      for (i = 1; i <= _e7; ++i) {
         /* F2C-UNSUPPORTED (line 402): call of non-name */
         LFRIC_CDEV_FAIL();
         /* F2C-UNSUPPORTED (line 403): call of non-name */
@@ -2365,11 +2189,11 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e8 = 2; const int _s9 = (-1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = klev; _s9 > 0 ? k <= _e8 : k >= _e8; k += _s9) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e10 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e10; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((kterm(index1(i)) == k)) {
+  { const int _e8 = 2; const int _s9 = (-1);
+  for (k = klev; _s9 > 0 ? k <= _e8 : k >= _e8; k += _s9) {
+    { const int _e10 = ndd;
+    for (i = 1; i <= _e10; ++i) {
+      if ((kterm(index1(i)) == k)) {
         bddi_c(i) = true;
       }
       th_k_c(i) = thp(index1(i), k);
@@ -2391,9 +2215,9 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
       flx_ud_k_c(i) = flx(index1(i), k);
       bwater_k_c(i) = bwater(index1(i), k);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e11 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e11; ++ktra) {
+    if (l_tracer) {
+      { const int _e11 = ntra;
+      for (ktra = 1; ktra <= _e11; ++ktra) {
         { const int _e12 = ndd;
         for (i = 1; i <= _e12; ++i) {
           tra_k_c(i, ktra) = trap(index1(i), k, ktra);
@@ -2404,9 +2228,9 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e13 = n_wtrac;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i_wt = 1; i_wt <= _e13; ++i_wt) {
+    if (l_wtrac_conv) {
+      { const int _e13 = n_wtrac;
+      for (i_wt = 1; i_wt <= _e13; ++i_wt) {
         { const int _e14 = ndd;
         for (i = 1; i <= _e14; ++i) {
           /* F2C-UNSUPPORTED (line 463): call of non-name */
@@ -2424,44 +2248,44 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e15 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e15; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k < iccb_c(i))) bddi_c(i) = false;
+    { const int _e15 = ndd;
+    for (i = 1; i <= _e15; ++i) {
+      if ((k < iccb_c(i))) bddi_c(i) = false;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k != klev)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e16; ++i) {
+    if ((k != klev)) {
+      { const int _e16 = ndd;
+      for (i = 1; i <= _e16; ++i) {
         if ((kterm(index1(i)) == k)) {
           kmin(i) = (klev + 1);
         }
       } }
     }
     layer_dd_6a(ndd, k, klev, ptr(the_k_c), ptr(the_km1_c), ptr(flx_strt_c), ptr(p_layer_centres_c), ptr(p_layer_boundaries_c), ptr(exner_layer_centres_c), ptr(exner_km12_c), ptr(pstar_c), ptr(pk), ptr(p_km1), ptr(delpk), ptr(delpkm1), ptr(exk), ptr(exkm1), ptr(amdetk), ptr(ekm14), ptr(ekm34), ptr(kmin), ptr(bddi_c), ptr(recip_pstar_c));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e17 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e17; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((pk(i) > ((pstar_c(i) - 15000.0)))) bddi_c(i) = false;
+    { const int _e17 = ndd;
+    for (i = 1; i <= _e17; ++i) {
+      if ((pk(i) > ((pstar_c(i) - 15000.0)))) bddi_c(i) = false;
     } }
     dd_init_6a(ndd, npossdd, n_wtrac, ptr(th_k_c), ptr(q_k_c), ptr(the_k_c), ptr(qe_k_c), ptr(qse_k_c), ptr(pk), ptr(exk), ptr(thdd_k), ptr(qdd_k), ptr(deltd), ptr(delqd), ptr(bdd_start_c), k, ptr(bddi_c), ptr(bdd_on_c), l_tracer, ntra, ptr(tra_k_c), ptr(trae_k_c), ptr(tradd_k), ptr(deltrad), nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e18 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e18; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((bdd_start_c(i) || bdd_on_c(i))) bdd_on_c(i) = true;
+    { const int _e18 = ndd;
+    for (i = 1; i <= _e18; ++i) {
+      if ((bdd_start_c(i) || bdd_on_c(i))) bdd_on_c(i) = true;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dwn_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e19 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e19; ++i) {
+    if (flg_dwn_flx) {
+      { const int _e19 = ndd;
+      for (i = 1; i <= _e19; ++i) {
         if (bdd_start_c(i)) dd_flux(index1(i), k) = flx_dd_k(index1(i));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nddon_tmp = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e20 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e20; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bdd_on_c(i)) {
+    nddon_tmp = 0;
+    { const int _e20 = ndd;
+    for (i = 1; i <= _e20; ++i) {
+      if (bdd_on_c(i)) {
         nddon_tmp = (nddon_tmp + 1);
       }
     } }
     downd_6a(ndd, npossdd, k, klev, ntra, n_wtrac, nddon_tmp, ptr(iccb_c), l_tracer, ptr(bwater_k_c), timestep, ptr(the_k_c), ptr(the_km1_c), ptr(qe_k_c), ptr(qe_km1_c), ptr(qse_km1_c), ptr(p_km1), ptr(delpk), ptr(delpkm1), ptr(exk), ptr(exkm1), ptr(deltd), ptr(delqd), ptr(amdetk), ptr(ekm14), ptr(ekm34), ptr(flx_ud_k_c), ptr(cca_c), ptr(trae_k_c), ptr(trae_km1_c), ptr(deltrad), ptr(bdd_start_c), ptr(bddwt_k_c), ptr(bddwt_km1_c), ptr(bdd_on_c), ptr(thdd_k), ptr(qdd_k), ptr(dthbydt_k_c), ptr(dthbydt_km1_c), ptr(dqbydt_k_c), ptr(dqbydt_km1_c), ptr(rain_c), ptr(snow_c), ptr(precip_k_c), ptr(rain_env), ptr(snow_env), ptr(rain_dd), ptr(snow_dd), ptr(flx_dd_k_c), ptr(tradd_k), ptr(dtra_k_c), ptr(dtra_km1_c), nullptr, nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e21 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e21; ++i) {
+    { const int _e21 = ndd;
+    for (i = 1; i <= _e21; ++i) {
       dt_dd(index1(i), k) = (dt_dd(index1(i), k) + (((dthbydt_k_c(i) - dthbydt(index1(i), k))) * exner_layer_centres(index1(i), k)));
       dt_dd(index1(i), (k - 1)) = (dt_dd(index1(i), (k - 1)) + (((dthbydt_km1_c(i) - dthbydt(index1(i), (k - 1)))) * exner_layer_centres(index1(i), (k - 1))));
       dq_dd(index1(i), k) = (dq_dd(index1(i), k) + ((dqbydt_k_c(i) - dqbydt(index1(i), k))));
@@ -2471,46 +2295,46 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
       dqbydt(index1(i), k) = dqbydt_k_c(i);
       dqbydt(index1(i), (k - 1)) = dqbydt_km1_c(i);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dwn_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e22 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e22; ++i) {
+    if (flg_dwn_flx) {
+      { const int _e22 = ndd;
+      for (i = 1; i <= _e22; ++i) {
         if (bdd_on_c(i)) {
           dd_flux(index1(i), (k - 1)) = flx_dd_k_c(i);
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_entr_dwn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e23 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e23; ++i) {
+    if (flg_entr_dwn) {
+      { const int _e23 = ndd;
+      for (i = 1; i <= _e23; ++i) {
         if (bdd_on_c(i)) {
           entrain_dwn(index1(i), k) = ((((1.0 - amdetk(i))) * ((ekm14(i) + (ekm34(i) * ((1.0 + ekm14(i))))))) * dd_flux(index1(i), k));
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_detr_dwn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e24 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e24; ++i) {
+    if (flg_detr_dwn) {
+      { const int _e24 = ndd;
+      for (i = 1; i <= _e24; ++i) {
         if (bdd_on_c(i)) {
           detrain_dwn(index1(i), k) = (-(amdetk(i) * dd_flux(index1(i), k)));
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == 2)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e25 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e25; ++i) {
+    if ((k == 2)) {
+      { const int _e25 = ndd;
+      for (i = 1; i <= _e25; ++i) {
         rain(index1(i)) = rain_c(i);
         snow(index1(i)) = snow_c(i);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e26 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e26; ++i) {
+    { const int _e26 = ndd;
+    for (i = 1; i <= _e26; ++i) {
       precip(index1(i), k) = precip_k_c(i);
       rain_3d(index1(i), (k - 1)) = ((rain_3d(index1(i), (k - 1)) + rain_dd(i)) + rain_env(i));
       snow_3d(index1(i), (k - 1)) = ((snow_3d(index1(i), (k - 1)) + snow_dd(i)) + snow_env(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e27 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e27; ++ktra) {
+    if (l_tracer) {
+      { const int _e27 = ntra;
+      for (ktra = 1; ktra <= _e27; ++ktra) {
         { const int _e28 = ndd;
         for (i = 1; i <= _e28; ++i) {
           dtrabydt(index1(i), k, ktra) = dtra_k_c(i, ktra);
@@ -2518,9 +2342,9 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e29 = n_wtrac;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i_wt = 1; i_wt <= _e29; ++i_wt) {
+    if (l_wtrac_conv) {
+      { const int _e29 = n_wtrac;
+      for (i_wt = 1; i_wt <= _e29; ++i_wt) {
         { const int _e30 = ndd;
         for (i = 1; i <= _e30; ++i) {
           /* F2C-UNSUPPORTED (line 650): call of non-name */
@@ -2539,9 +2363,9 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
       } }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+  if (l_wtrac_conv) {
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
   }
   return;
 }
@@ -2549,7 +2373,6 @@ KOKKOS_INLINE_FUNCTION void dd_all_call_6a(int npnts, int npossdd, int klev, int
 // ---- from science/physics_schemes/um/dd_call-ddcall6a.cpp
 
 KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, int trlev, int ntra, int n_wtrac, int* iccb_p, int* icct_p, int* index1_p, lg l_tracer, lg* bwater_p, double* exner_layer_centres_p, double* exner_layer_boundaries_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* pstar_p, double* recip_pstar_p, double timestep, double* cca_p, double* thp_p, double* qp_p, double* the_p, double* qe_p, double* qse_p, double* trap_p, double* trae_p, double* flx_p, double* precip_p, double* dthbydt_p, double* dqbydt_p, double* dtrabydt_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, void* wtrac_p_p, void* wtrac_e_p, double* dd_flux_p, double* entrain_dwn_p, double* detrain_dwn_p, double* dt_dd_p, double* dq_dd_p) {
-  LFRIC_CDEV_TRACE("dd_call_6a");
   using cv_stash_flg_mod::flg_dwn_flx;
   using cv_stash_flg_mod::flg_entr_dwn;
   using cv_stash_flg_mod::flg_detr_dwn;
@@ -2663,36 +2486,36 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
   [[maybe_unused]] A1<double> cca_c(1, nterm);
   [[maybe_unused]] A1<double> lr_ud_ref(1, nterm);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  ndd = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  ndd = nterm;
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = kct;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 0; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = kct;
+  for (k = 0; k <= _e1; ++k) {
+    { const int _e2 = ndd;
+    for (i = 1; i <= _e2; ++i) {
       p_layer_centres_c(i, k) = p_layer_centres(index1(i), k);
       exner_layer_centres_c(i, k) = exner_layer_centres(index1(i), k);
       p_layer_boundaries_c(i, k) = p_layer_boundaries(index1(i), k);
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
+  { const int _e3 = npnts;
+  for (i = 1; i <= _e3; ++i) {
     bddi(i) = false;
     bdd_start(i) = false;
     bddwt_k(i) = false;
     bddwt_km1(i) = false;
     bdd_on(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = ndd;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i2 = 1; i2 <= _e4; ++i2) {
+  { const int _e4 = ndd;
+  for (i2 = 1; i2 <= _e4; ++i2) {
     bddi(index1(i2)) = true;
   } }
   flx_init_6a(npnts, kct, ptr(iccb), ptr(icct), ptr(flx), ptr(flx_dd_k), ptr(bddi), ptr(flx_strt));
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = 2; const int _s6 = (-1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = kct; _s6 > 0 ? k <= _e5 : k >= _e5; k += _s6) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e7; ++i) {
+  { const int _e5 = 2; const int _s6 = (-1);
+  for (k = kct; _s6 > 0 ? k <= _e5 : k >= _e5; k += _s6) {
+    { const int _e7 = ndd;
+    for (i = 1; i <= _e7; ++i) {
       th_k_c(i) = thp(index1(i), k);
       q_k_c(i) = qp(index1(i), k);
       the_k_c(i) = the(index1(i), k);
@@ -2712,9 +2535,9 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
       flx_ud_k_c(i) = flx(index1(i), k);
       bwater_k_c(i) = bwater(index1(i), k);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e8; ++ktra) {
+    if (l_tracer) {
+      { const int _e8 = ntra;
+      for (ktra = 1; ktra <= _e8; ++ktra) {
         { const int _e9 = ndd;
         for (i = 1; i <= _e9; ++i) {
           tra_k_c(i, ktra) = trap(index1(i), k, ktra);
@@ -2725,12 +2548,12 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == kct)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e8; ++i) {
+    if ((k == kct)) {
+      { const int _e8 = ndd;
+      for (i = 1; i <= _e8; ++i) {
         flx_dd_k_c(i) = flx_dd_k(index1(i));
         flx_strt_c(i) = flx_strt(index1(i));
         pstar_c(i) = pstar(index1(i));
@@ -2746,40 +2569,40 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
         cca_c(i) = cca(index1(i));
         lr_ud_ref(i) = 0.0;
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_wtrac_conv) {
+      if (l_wtrac_conv) {
         LFRIC_CDEV_FAIL();
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e9; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k < iccb_c(i))) bddi_c(i) = false;
+    { const int _e9 = ndd;
+    for (i = 1; i <= _e9; ++i) {
+      if ((k < iccb_c(i))) bddi_c(i) = false;
     } }
     layer_dd_6a(ndd, k, kct, ptr(the_k_c), ptr(the_km1_c), ptr(flx_strt_c), ptr(p_layer_centres_c), ptr(p_layer_boundaries_c), ptr(exner_layer_centres_c), ptr(exner_km12_c), ptr(pstar_c), ptr(pk), ptr(p_km1), ptr(delpk), ptr(delpkm1), ptr(exk), ptr(exkm1), ptr(amdetk), ptr(ekm14), ptr(ekm34), ptr(kmin), ptr(bddi_c), ptr(recip_pstar_c));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e10 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e10; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((pk(i) > ((pstar_c(i) - 15000.0)))) bddi_c(i) = false;
+    { const int _e10 = ndd;
+    for (i = 1; i <= _e10; ++i) {
+      if ((pk(i) > ((pstar_c(i) - 15000.0)))) bddi_c(i) = false;
     } }
     dd_init_6a(ndd, nterm, n_wtrac, ptr(th_k_c), ptr(q_k_c), ptr(the_k_c), ptr(qe_k_c), ptr(qse_k_c), ptr(pk), ptr(exk), ptr(thdd_k), ptr(qdd_k), ptr(deltd), ptr(delqd), ptr(bdd_start_c), k, ptr(bddi_c), ptr(bdd_on_c), l_tracer, ntra, ptr(tra_k_c), ptr(trae_k_c), ptr(tradd_k), ptr(deltrad), nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e11; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((bdd_start_c(i) || bdd_on_c(i))) bdd_on_c(i) = true;
+    { const int _e11 = ndd;
+    for (i = 1; i <= _e11; ++i) {
+      if ((bdd_start_c(i) || bdd_on_c(i))) bdd_on_c(i) = true;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dwn_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e12 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e12; ++i) {
+    if (flg_dwn_flx) {
+      { const int _e12 = ndd;
+      for (i = 1; i <= _e12; ++i) {
         if (bdd_start_c(i)) dd_flux(index1(i), k) = flx_dd_k(index1(i));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nddon_tmp = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e13 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e13; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bdd_on_c(i)) {
+    nddon_tmp = 0;
+    { const int _e13 = ndd;
+    for (i = 1; i <= _e13; ++i) {
+      if (bdd_on_c(i)) {
         nddon_tmp = (nddon_tmp + 1);
       }
     } }
     downd_6a(ndd, nterm, k, kct, ntra, n_wtrac, nddon_tmp, ptr(iccb_c), l_tracer, ptr(bwater_k_c), timestep, ptr(the_k_c), ptr(the_km1_c), ptr(qe_k_c), ptr(qe_km1_c), ptr(qse_km1_c), ptr(p_km1), ptr(delpk), ptr(delpkm1), ptr(exk), ptr(exkm1), ptr(deltd), ptr(delqd), ptr(amdetk), ptr(ekm14), ptr(ekm34), ptr(flx_ud_k_c), ptr(cca_c), ptr(trae_k_c), ptr(trae_km1_c), ptr(deltrad), ptr(bdd_start_c), ptr(bddwt_k_c), ptr(bddwt_km1_c), ptr(bdd_on_c), ptr(thdd_k), ptr(qdd_k), ptr(dthbydt_k_c), ptr(dthbydt_km1_c), ptr(dqbydt_k_c), ptr(dqbydt_km1_c), ptr(rain_c), ptr(snow_c), ptr(precip_k_c), ptr(rain_env), ptr(snow_env), ptr(rain_dd), ptr(snow_dd), ptr(flx_dd_k_c), ptr(tradd_k), ptr(dtra_k_c), ptr(dtra_km1_c), nullptr, nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e14 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e14; ++i) {
+    { const int _e14 = ndd;
+    for (i = 1; i <= _e14; ++i) {
       dt_dd(index1(i), k) = (dt_dd(index1(i), k) + (((dthbydt_k_c(i) - dthbydt(index1(i), k))) * exner_layer_centres(index1(i), k)));
       dt_dd(index1(i), (k - 1)) = (dt_dd(index1(i), (k - 1)) + (((dthbydt_km1_c(i) - dthbydt(index1(i), (k - 1)))) * exner_layer_centres(index1(i), (k - 1))));
       dq_dd(index1(i), k) = (dq_dd(index1(i), k) + ((dqbydt_k_c(i) - dqbydt(index1(i), k))));
@@ -2789,46 +2612,46 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
       dqbydt(index1(i), k) = dqbydt_k_c(i);
       dqbydt(index1(i), (k - 1)) = dqbydt_km1_c(i);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dwn_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e15 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e15; ++i) {
+    if (flg_dwn_flx) {
+      { const int _e15 = ndd;
+      for (i = 1; i <= _e15; ++i) {
         if (bdd_on_c(i)) {
           dd_flux(index1(i), (k - 1)) = flx_dd_k_c(i);
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_entr_dwn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e16; ++i) {
+    if (flg_entr_dwn) {
+      { const int _e16 = ndd;
+      for (i = 1; i <= _e16; ++i) {
         if (bdd_on_c(i)) {
           entrain_dwn(index1(i), k) = ((((1.0 - amdetk(i))) * ((ekm14(i) + (ekm34(i) * ((1.0 + ekm14(i))))))) * dd_flux(index1(i), k));
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_detr_dwn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e17 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e17; ++i) {
+    if (flg_detr_dwn) {
+      { const int _e17 = ndd;
+      for (i = 1; i <= _e17; ++i) {
         if (bdd_on_c(i)) {
           detrain_dwn(index1(i), k) = (-(amdetk(i) * dd_flux(index1(i), k)));
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == 2)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e18 = ndd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e18; ++i) {
+    if ((k == 2)) {
+      { const int _e18 = ndd;
+      for (i = 1; i <= _e18; ++i) {
         rain(index1(i)) = rain_c(i);
         snow(index1(i)) = snow_c(i);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e19 = ndd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e19; ++i) {
+    { const int _e19 = ndd;
+    for (i = 1; i <= _e19; ++i) {
       precip(index1(i), k) = precip_k_c(i);
       rain_3d(index1(i), (k - 1)) = ((rain_3d(index1(i), (k - 1)) + rain_dd(i)) + rain_env(i));
       snow_3d(index1(i), (k - 1)) = ((snow_3d(index1(i), (k - 1)) + snow_dd(i)) + snow_env(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e22 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e22; ++ktra) {
+    if (l_tracer) {
+      { const int _e22 = ntra;
+      for (ktra = 1; ktra <= _e22; ++ktra) {
         { const int _e23 = ndd;
         for (i = 1; i <= _e23; ++i) {
           dtrabydt(index1(i), k, ktra) = dtra_k_c(i, ktra);
@@ -2836,11 +2659,11 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -2849,7 +2672,6 @@ KOKKOS_INLINE_FUNCTION void dd_call_6a(int npnts, int nterm, int kct, int nlev, 
 // ---- from science/physics_schemes/um/dd_env-ddenv6a.cpp
 
 KOKKOS_INLINE_FUNCTION void dd_env_6a(int npnts, int np_full, int ntra, int n_wtrac, lg l_tracer, lg* b_dd_end_p, lg* bdd_start_p, lg* bdd_on_p, double* thdd_k_p, double* thdd_km1_p, double* qdd_k_p, double* qdd_km1_p, double* the_k_p, double* the_km1_p, double* qe_k_p, double* qe_km1_p, double* flx_dd_k_p, double* flx_dd_km1_p, double* delpk_p, double* delpkm1_p, double* deltd_p, double* delqd_p, double* amdetk_p, double* ekm14_p, double* tradd_k_p, double* tradd_km1_p, double* trae_k_p, double* trae_km1_p, double* deltrad_p, double* qdd_km1_wtrac_p, double* dthbydt_k_p, double* dthbydt_km1_p, double* dqbydt_k_p, double* dqbydt_km1_p, double* dtrabydt_k_p, double* dtrabydt_km1_p, void* wtrac_dd2_p) {
-  LFRIC_CDEV_TRACE("dd_env_6a");
   using wtrac_conv_mod::l_wtrac_conv;
   V1<lg> b_dd_end{b_dd_end_p, 1};
   V1<lg> bdd_start{bdd_start_p, 1};
@@ -2889,28 +2711,28 @@ KOKKOS_INLINE_FUNCTION void dd_env_6a(int npnts, int np_full, int ntra, int n_wt
   [[maybe_unused]] int i_wt = uninit_value<int>();
   [[maybe_unused]] double tempry = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bdd_on(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      tempry = (flx_dd_k(i) / delpk(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if (bdd_start(i)) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
+    if (bdd_on(i)) {
+      tempry = (flx_dd_k(i) / delpk(i));
+      if (bdd_start(i)) {
         dthbydt_k(i) = (dthbydt_k(i) - (tempry * deltd(i)));
         dqbydt_k(i) = (dqbydt_k(i) - (tempry * delqd(i)));
       }
       dthbydt_k(i) = (dthbydt_k(i) + (tempry * ((((((1.0 + ekm14(i))) * ((1.0 - amdetk(i)))) * ((the_km1(i) - the_k(i)))) + (amdetk(i) * ((thdd_k(i) - the_k(i))))))));
       dqbydt_k(i) = (dqbydt_k(i) + (tempry * ((((((1.0 + ekm14(i))) * ((1.0 - amdetk(i)))) * ((qe_km1(i) - qe_k(i)))) + (amdetk(i) * ((qdd_k(i) - qe_k(i))))))));
-      LFRIC_CDEV_STAGE(__LINE__);      if (b_dd_end(i)) {
+      if (b_dd_end(i)) {
         tempry = (flx_dd_km1(i) / delpkm1(i));
         dthbydt_km1(i) = (dthbydt_km1(i) + (tempry * ((thdd_km1(i) - the_km1(i)))));
         dqbydt_km1(i) = (dqbydt_km1(i) + (tempry * ((qdd_km1(i) - qe_km1(i)))));
       }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e2; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e3 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e3; ++i) {
+  if (l_tracer) {
+    { const int _e2 = ntra;
+    for (ktra = 1; ktra <= _e2; ++ktra) {
+      { const int _e3 = npnts;
+      for (i = 1; i <= _e3; ++i) {
         if (bdd_on(i)) {
           tempry = (flx_dd_k(i) / delpk(i));
           if (bdd_start(i)) {
@@ -2925,7 +2747,7 @@ KOKKOS_INLINE_FUNCTION void dd_env_6a(int npnts, int np_full, int ntra, int n_wt
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -2934,7 +2756,6 @@ KOKKOS_INLINE_FUNCTION void dd_env_6a(int npnts, int np_full, int ntra, int n_wt
 // ---- from science/physics_schemes/um/dd_init-ddinit6a.cpp
 
 KOKKOS_INLINE_FUNCTION void dd_init_6a(int npnts, int np_full, int n_wtrac, double* th_ud_k_p, double* q_ud_k_p, double* the_k_p, double* qe_k_p, double* qse_k_p, double* pk_p, double* exk_p, double* thdd_k_p, double* qdd_k_p, double* deltd_p, double* delqd_p, lg* bdd_start_p, int k, lg* bddi_p, lg* bdd_on_p, lg l_tracer, int ntra, double* tra_ud_k_p, double* trae_k_p, double* tradd_k_p, double* deltrad_p, void* wtrac_dd_p) {
-  LFRIC_CDEV_TRACE("dd_init_6a");
   using planet_constants_mod::c_virtual;
   using wtrac_conv_mod::l_wtrac_conv;
   V1<double> th_ud_k{th_ud_k_p, 1};
@@ -2971,20 +2792,20 @@ KOKKOS_INLINE_FUNCTION void dd_init_6a(int npnts, int np_full, int n_wtrac, doub
   [[maybe_unused]] double q_mean_wtrac = uninit_value<double>();
   [[maybe_unused]] double ratio_wtrac = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     th_mean(i) = (((the_k(i) + th_ud_k(i))) * 0.5);
     q_mean(i) = (((qe_k(i) + q_ud_k(i))) * 0.5);
     t_mean(i) = (th_mean(i) * exk(i));
   } }
   satcal(npnts, ptr(th_mean), ptr(pk), ptr(exk), ptr(q_mean), ptr(the_k), ptr(qse_k), ptr(qdds), ptr(thdds));
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e2; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (((!bdd_on(i)) && bddi(i))) {
-      LFRIC_CDEV_STAGE(__LINE__);      thdd_v = (thdds(i) * ((1.0 + (c_virtual * qdds(i)))));
-      LFRIC_CDEV_STAGE(__LINE__);      the_v = (the_k(i) * ((1.0 + (c_virtual * qe_k(i)))));
+  { const int _e2 = npnts;
+  for (i = 1; i <= _e2; ++i) {
+    if (((!bdd_on(i)) && bddi(i))) {
+      thdd_v = (thdds(i) * ((1.0 + (c_virtual * qdds(i)))));
+      the_v = (the_k(i) * ((1.0 + (c_virtual * qe_k(i)))));
       buoy(i) = (thdd_v - the_v);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((buoy(i) < 0.5)) {
+      if ((buoy(i) < 0.5)) {
         thdd_k(i) = thdds(i);
         qdd_k(i) = qdds(i);
         bdd_start(i) = true;
@@ -2993,11 +2814,11 @@ KOKKOS_INLINE_FUNCTION void dd_init_6a(int npnts, int np_full, int n_wtrac, doub
       }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_tracer && (k >= 4))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e3; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e4 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e4; ++i) {
+  if ((l_tracer && (k >= 4))) {
+    { const int _e3 = ntra;
+    for (ktra = 1; ktra <= _e3; ++ktra) {
+      { const int _e4 = npnts;
+      for (i = 1; i <= _e4; ++i) {
         if (((!bdd_on(i)) && bddi(i))) {
           if ((buoy(i) < 0.5)) {
             tradd_k(i, ktra) = (((trae_k(i, ktra) + tra_ud_k(i, ktra))) * 0.5);
@@ -3007,7 +2828,7 @@ KOKKOS_INLINE_FUNCTION void dd_init_6a(int npnts, int np_full, int n_wtrac, doub
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -3016,7 +2837,6 @@ KOKKOS_INLINE_FUNCTION void dd_init_6a(int npnts, int np_full, int n_wtrac, doub
 // ---- from science/physics_schemes/um/ddraught-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void ddraught_6a(int npnts, int np_full, int k, int kct, int ntra, int n_wtrac, lg l_tracer, double* thdd_k_p, double* qdd_k_p, double* the_k_p, double* the_km1_p, double* qe_k_p, double* qe_km1_p, double* qse_km1_p, double* dthbydt_k_p, double* dthbydt_km1_p, double* dqbydt_k_p, double* dqbydt_km1_p, double* flx_dd_k_p, double* p_km1_p, double* delpk_p, double* delpkm1_p, double* exk_p, double* exkm1_p, double* deltd_p, double* delqd_p, double* amdetk_p, double* ekm14_p, double* ekm34_p, double* rain_p, double* snow_p, lg* bdd_start_p, lg* bddwt_k_p, lg* bddwt_km1_p, lg* bdd_on_p, lg* b_dd_end_p, double* deltrad_p, double* cca_p, double* ppn_mix_dd_p, double* tradd_k_p, double* trae_k_p, double* trae_km1_p, double* dtrabydt_k_p, double* dtrabydt_km1_p, void* wtrac_dd2_p) {
-  LFRIC_CDEV_TRACE("ddraught_6a");
   using water_constants_mod::tm;
   using cv_run_mod::pr_melt_frz_opt;
   using cv_param_mod::pr_melt_tdep;
@@ -3082,91 +2902,91 @@ KOKKOS_INLINE_FUNCTION void ddraught_6a(int npnts, int np_full, int k, int kct, 
   [[maybe_unused]] double dnom = uninit_value<double>();
   [[maybe_unused]] double rdnom = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (((k == kct) || bdd_start(i))) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
+    if (((k == kct) || bdd_start(i))) {
       bddwt_k(i) = ((thdd_k(i) * exk(i)) > tm);
     } else {
       bddwt_k(i) = bddwt_km1(i);
     }
     rain_tmp(i) = rain(i);
     snow_tmp(i) = snow(i);
-    LFRIC_CDEV_STAGE(__LINE__);    ekm14_plus1 = (1.0 + ekm14(i));
-    LFRIC_CDEV_STAGE(__LINE__);    ekm34_plus1 = (1.0 + ekm34(i));
-    LFRIC_CDEV_STAGE(__LINE__);    dnom = (ekm14_plus1 * ekm34_plus1);
-    LFRIC_CDEV_STAGE(__LINE__);    rdnom = (1.0 / dnom);
+    ekm14_plus1 = (1.0 + ekm14(i));
+    ekm34_plus1 = (1.0 + ekm34(i));
+    dnom = (ekm14_plus1 * ekm34_plus1);
+    rdnom = (1.0 / dnom);
     thdd_km1(i) = ((((thdd_k(i) + ((ekm14(i) * the_k(i)))) + ((ekm14_plus1 * ekm34(i)) * the_km1(i)))) * rdnom);
     qdd_km1(i) = ((((qdd_k(i) + ((ekm14(i) * qe_k(i)))) + ((ekm14_plus1 * ekm34(i)) * qe_km1(i)))) * rdnom);
     flx_dd_km1(i) = ((flx_dd_k(i) * dnom) * ((1.0 - amdetk(i))));
     tdd_km1(i) = (thdd_km1(i) * exkm1(i));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e2; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e3 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e3; ++i) {
+  if (l_tracer) {
+    { const int _e2 = ntra;
+    for (ktra = 1; ktra <= _e2; ++ktra) {
+      { const int _e3 = npnts;
+      for (i = 1; i <= _e3; ++i) {
         ekm14_plus1 = (1.0 + ekm14(i));
         dnom = (ekm14_plus1 * ((1.0 + ekm34(i))));
         tradd_km1(i, ktra) = ((((tradd_k(i, ktra) + ((ekm14(i) * trae_k(i, ktra)))) + ((ekm14_plus1 * ekm34(i)) * trae_km1(i, ktra)))) / dnom);
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    qdd_km1_wtrac = A2<double>(1, 1, 1, 1);
+    qdd_km1_wtrac = A2<double>(1, 1, 1, 1);
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((pr_melt_frz_opt == pr_melt_tdep) || (pr_melt_frz_opt == pr_melt_frz_tdep))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  if (((pr_melt_frz_opt == pr_melt_tdep) || (pr_melt_frz_opt == pr_melt_frz_tdep))) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       bddwt_km1(i) = ((thdd_km1(i) * exkm1(i)) > tm);
     } }
   } else {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   crs_frzl(npnts, ptr(bddwt_km1), ptr(exk), ptr(exkm1), ptr(flx_dd_km1), ptr(thdd_k), ptr(thdd_km1), ptr(rain), ptr(snow), nullptr);
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
+  { const int _e3 = npnts;
+  for (i = 1; i <= _e3; ++i) {
     tdd_km1(i) = (thdd_km1(i) * exkm1(i));
   } }
   satcal(npnts, ptr(thdd_km1), ptr(p_km1), ptr(exkm1), ptr(qdd_km1), ptr(the_km1), ptr(qse_km1), ptr(qdds), ptr(thdds));
   qsat(ptr(qsatdd), ptr(tdd_km1), ptr(p_km1), npnts);
   devap(npnts, ptr(bddwt_km1), ptr(thdd_k), ptr(thdds), ptr(qdds), ptr(flx_dd_km1), ptr(exk), ptr(exkm1), ptr(qsatdd), ptr(delpkm1), ptr(cca), ptr(p_km1), ptr(thdd_km1), ptr(qdd_km1), ptr(rain), ptr(snow));
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   termdd(npnts, k, ptr(bdd_start), ptr(thdd_km1), ptr(qdd_km1), ptr(the_km1), ptr(qe_km1), ptr(ppn_mix_dd), ptr(b_dd_end), ptr(bdd_on));
   dd_env_6a(npnts, np_full, ntra, n_wtrac, l_tracer, ptr(b_dd_end), ptr(bdd_start), ptr(bdd_on), ptr(thdd_k), ptr(thdd_km1), ptr(qdd_k), ptr(qdd_km1), ptr(the_k), ptr(the_km1), ptr(qe_k), ptr(qe_km1), ptr(flx_dd_k), ptr(flx_dd_km1), ptr(delpk), ptr(delpkm1), ptr(deltd), ptr(delqd), ptr(amdetk), ptr(ekm14), ptr(tradd_k), ptr(tradd_km1), ptr(trae_k), ptr(trae_km1), ptr(deltrad), ptr(qdd_km1_wtrac), ptr(dthbydt_k), ptr(dthbydt_km1), ptr(dqbydt_k), ptr(dqbydt_km1), ptr(dtrabydt_k), ptr(dtrabydt_km1), nullptr);
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e4; ++i) {
+  { const int _e4 = npnts;
+  for (i = 1; i <= _e4; ++i) {
     bdd_start(i) = false;
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!bdd_on(i))) {
+    if ((!bdd_on(i))) {
       rain(i) = rain_tmp(i);
       snow(i) = snow_tmp(i);
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (b_dd_end(i)) bdd_on(i) = false;
+    if (b_dd_end(i)) bdd_on(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((k > 2)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e5; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bdd_on(i)) {
+  if ((k > 2)) {
+    { const int _e5 = npnts;
+    for (i = 1; i <= _e5; ++i) {
+      if (bdd_on(i)) {
         thdd_k(i) = thdd_km1(i);
         qdd_k(i) = qdd_km1(i);
         flx_dd_k(i) = flx_dd_km1(i);
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e8; ++ktra) {
+    if (l_tracer) {
+      { const int _e8 = ntra;
+      for (ktra = 1; ktra <= _e8; ++ktra) {
         { const int _e9 = npnts;
         for (i = 1; i <= _e9; ++i) {
           if (bdd_on(i)) {
@@ -3175,11 +2995,11 @@ KOKKOS_INLINE_FUNCTION void ddraught_6a(int npnts, int np_full, int k, int kct, 
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
   }
   return;
 }
@@ -3187,7 +3007,6 @@ KOKKOS_INLINE_FUNCTION void ddraught_6a(int npnts, int np_full, int k, int kct, 
 // ---- from science/physics_schemes/um/det_rate_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void det_rate_6a(int npnts, double* exkp1_p, double* thek_p, double* thekp1_p, double* thpk_p, double* thpkp1_p, double* thrk_p, double* qek_p, double* qekp1_p, double* qpk_p, double* qpkp1_p, double* qrk_p, double* qlkp1_p, double* qfkp1_p, double* frezkp1_p, double* ekp14_p, double* ekp34_p, double* deltak_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("det_rate_6a");
   using water_constants_mod::lc;
   using water_constants_mod::lf;
   using planet_constants_mod::cp;
@@ -3223,48 +3042,48 @@ KOKKOS_INLINE_FUNCTION void det_rate_6a(int npnts, double* exkp1_p, double* thek
   [[maybe_unused]] double denom = uninit_value<double>();
   [[maybe_unused]] double numer = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e1; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    factor = (((ekp14(i) * qek(i)) + ((((1.0 + ekp14(i))) * ekp34(i)) * qekp1(i))) - ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i)))) * (((qpkp1(i) + qlkp1(i)) + qfkp1(i)))));
-    LFRIC_CDEV_STAGE(__LINE__);    numer = (qpk(i) + factor);
-    LFRIC_CDEV_STAGE(__LINE__);    denom = (qrk(i) + factor);
-    LFRIC_CDEV_STAGE(__LINE__);    if ((std::abs(denom) <= (eps * std::abs(numer)))) {
+  { const int _e1 = ni;
+  for (m = 1; m <= _e1; ++m) {
+    i = idx(m);
+    factor = (((ekp14(i) * qek(i)) + ((((1.0 + ekp14(i))) * ekp34(i)) * qekp1(i))) - ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i)))) * (((qpkp1(i) + qlkp1(i)) + qfkp1(i)))));
+    numer = (qpk(i) + factor);
+    denom = (qrk(i) + factor);
+    if ((std::abs(denom) <= (eps * std::abs(numer)))) {
       deltaqk(i) = 1.1;
     } else {
       deltaqk(i) = (numer / denom);
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e2; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    factor = (((ekp14(i) * thek(i)) + ((((1.0 + ekp14(i))) * ekp34(i)) * thekp1(i))) - ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i)))) * ((thpkp1(i) - (((((lc * qlkp1(i)) + (ls * qfkp1(i))) + (lf * frezkp1(i)))) / ((cp * exkp1(i))))))));
-    LFRIC_CDEV_STAGE(__LINE__);    numer = (thpk(i) + factor);
-    LFRIC_CDEV_STAGE(__LINE__);    denom = (thrk(i) + factor);
-    LFRIC_CDEV_STAGE(__LINE__);    if ((std::abs(denom) <= (eps * std::abs(numer)))) {
+  { const int _e2 = ni;
+  for (m = 1; m <= _e2; ++m) {
+    i = idx(m);
+    factor = (((ekp14(i) * thek(i)) + ((((1.0 + ekp14(i))) * ekp34(i)) * thekp1(i))) - ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i)))) * ((thpkp1(i) - (((((lc * qlkp1(i)) + (ls * qfkp1(i))) + (lf * frezkp1(i)))) / ((cp * exkp1(i))))))));
+    numer = (thpk(i) + factor);
+    denom = (thrk(i) + factor);
+    if ((std::abs(denom) <= (eps * std::abs(numer)))) {
       deltathk(i) = 1.1;
     } else {
       deltathk(i) = (numer / denom);
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((fdet_opt == 0)) {
+  if ((fdet_opt == 0)) {
     LFRIC_CDEV_FAIL();
   } else if ((((fdet_opt == 1) || (fdet_opt == 2)) || (fdet_opt == 3))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e3; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+    { const int _e3 = ni;
+    for (m = 1; m <= _e3; ++m) {
+      i = idx(m);
       deltak(i) = deltathk(i);
     } }
   } else {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((fdet_opt == 0) || (fdet_opt == 1))) {
+  if (((fdet_opt == 0) || (fdet_opt == 1))) {
     LFRIC_CDEV_FAIL();
   } else if (((fdet_opt == 2) || (fdet_opt == 3))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e4; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((deltathk(i) <= 0.0)) {
+    { const int _e4 = ni;
+    for (m = 1; m <= _e4; ++m) {
+      i = idx(m);
+      if ((deltathk(i) <= 0.0)) {
         deltak(i) = 0.0;
       } else if ((deltaqk(i) >= 1.0)) {
         deltak(i) = 1.0;
@@ -3277,7 +3096,6 @@ KOKKOS_INLINE_FUNCTION void det_rate_6a(int npnts, double* exkp1_p, double* thek
 // ---- from science/physics_schemes/um/devap-devap3a.cpp
 
 KOKKOS_INLINE_FUNCTION void devap(int npnts, lg* bddwt_km1_p, double* thdd_k_p, double* thdds_p, double* qdds_p, double* flx_dd_km1_p, double* exk_p, double* exkm1_p, double* qsatdd_p, double* delpkm1_p, double* cca_p, double* pkm1_p, double* thdd_km1_p, double* qdd_km1_p, double* rain_p, double* snow_p) {
-  LFRIC_CDEV_TRACE("devap");
   using planet_constants_mod::g;
   using planet_constants_mod::cp;
   using planet_constants_mod::r;
@@ -3318,28 +3136,28 @@ KOKKOS_INLINE_FUNCTION void devap(int npnts, lg* bddwt_km1_p, double* thdd_k_p, 
   [[maybe_unused]] double factor = uninit_value<double>();
   [[maybe_unused]] double pincr = uninit_value<double>();
   [[maybe_unused]] A1<double> rho(1, npnts);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     delq(i) = (qsatdd(i) - qdd_km1(i));
     bevap(i) = (((((rain(i) > 0.0)) || ((snow(i) > 0.0)))) && ((delq(i) > 0.0)));
     bsat(i) = (delq(i) < 0.0);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bevap(i)) {
+    if (bevap(i)) {
       tevp(i) = (((((thdd_k(i) * exk(i))) + ((thdd_km1(i) * exkm1(i))))) * 0.5);
       rho(i) = (pkm1(i) / ((r * tevp(i))));
     }
   } }
   evp(npnts, 1, ptr(bevap), dd_area_fac, ptr(rain), ptr(tevp), ptr(cca), ptr(rho), ptr(delq), ptr(delpkm1), ptr(pkm1), ptr(evap_rain), ptr(full_evap_rain));
   evp(npnts, 2, ptr(bevap), dd_area_fac, ptr(snow), ptr(tevp), ptr(cca), ptr(rho), ptr(delq), ptr(delpkm1), ptr(pkm1), ptr(sub_snow), ptr(full_evap_snow));
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e2; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bevap(i)) {
+  { const int _e2 = npnts;
+  for (i = 1; i <= _e2; ++i) {
+    if (bevap(i)) {
       evap_rain(i) = ((evap_rain(i) * cca(i)) * dd_area_fac);
       sub_snow(i) = ((sub_snow(i) * cca(i)) * dd_area_fac);
       delth(i) = (-((((((lc * evap_rain(i))) + ((((lc + lf)) * sub_snow(i))))) * g) / (((cp * exkm1(i)) * flx_dd_km1(i)))));
-      LFRIC_CDEV_STAGE(__LINE__);      delqe = ((((evap_rain(i) + sub_snow(i))) * g) / flx_dd_km1(i));
-      LFRIC_CDEV_STAGE(__LINE__);      delths = (thdds(i) - thdd_km1(i));
-      LFRIC_CDEV_STAGE(__LINE__);      l_rates_adjusted = false;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((delth(i) < delths)) {
+      delqe = ((((evap_rain(i) + sub_snow(i))) * g) / flx_dd_km1(i));
+      delths = (thdds(i) - thdd_km1(i));
+      l_rates_adjusted = false;
+      if ((delth(i) < delths)) {
         l_rates_adjusted = true;
         factor = (delths / delth(i));
         delth(i) = delths;
@@ -3348,20 +3166,20 @@ KOKKOS_INLINE_FUNCTION void devap(int npnts, lg* bddwt_km1_p, double* thdd_k_p, 
         sub_snow(i) = (sub_snow(i) * factor);
       }
       rain(i) = (rain(i) - evap_rain(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((rain(i) < 0.0)) rain(i) = 0.0;
+      if ((rain(i) < 0.0)) rain(i) = 0.0;
       snow(i) = (snow(i) - sub_snow(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((snow(i) < 0.0)) snow(i) = 0.0;
+      if ((snow(i) < 0.0)) snow(i) = 0.0;
       thdd_km1(i) = (thdd_km1(i) + delth(i));
       qdd_km1(i) = (qdd_km1(i) + delqe);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!l_rates_adjusted)) {
+      if ((!l_rates_adjusted)) {
         if (full_evap_rain(i)) rain(i) = 0.0;
         if (full_evap_snow(i)) snow(i) = 0.0;
       }
     } else if (bsat(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      pincr = (((qdd_km1(i) - qdds(i)) * flx_dd_km1(i)) / g);
+      pincr = (((qdd_km1(i) - qdds(i)) * flx_dd_km1(i)) / g);
       qdd_km1(i) = qdds(i);
       thdd_km1(i) = thdds(i);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bddwt_km1(i)) {
+      if (bddwt_km1(i)) {
         rain(i) = (rain(i) + pincr);
       } else {
         snow(i) = (snow(i) + pincr);
@@ -3374,7 +3192,6 @@ KOKKOS_INLINE_FUNCTION void devap(int npnts, lg* bddwt_km1_p, double* thdd_k_p, 
 // ---- from science/physics_schemes/um/downd-downd6a.cpp
 
 KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int ntra, int n_wtrac, int nddon_a, int* iccb_p, lg l_tracer, lg* bwater_k_p, double timestep, double* the_k_p, double* the_km1_p, double* qe_k_p, double* qe_km1_p, double* qse_km1_p, double* p_km1_p, double* delpk_p, double* delpkm1_p, double* exk_p, double* exkm1_p, double* deltd_p, double* delqd_p, double* amdetk_p, double* ekm14_p, double* ekm34_p, double* flx_ud_k_p, double* cca_p, double* trae_k_p, double* trae_km1_p, double* deltrad_p, lg* bdd_start_p, lg* bddwt_k_p, lg* bddwt_km1_p, lg* bdd_on_p, double* thdd_k_p, double* qdd_k_p, double* dthbydt_k_p, double* dthbydt_km1_p, double* dqbydt_k_p, double* dqbydt_km1_p, double* rain_p, double* snow_p, double* precip_k_p, double* rain_env_p, double* snow_env_p, double* rain_dd_p, double* snow_dd_p, double* flx_dd_k_p, double* tradd_k_p, double* dtrabydt_k_p, double* dtrabydt_km1_p, void* wtrac_dd_p, void* wtrac_ev_p) {
-  LFRIC_CDEV_TRACE("downd_6a");
   using planet_constants_mod::g;
   using cv_param_mod::ddptef;
   using wtrac_conv_mod::l_wtrac_conv;
@@ -3442,44 +3259,44 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
   [[maybe_unused]] double factor_env = uninit_value<double>();
   [[maybe_unused]] A2<double> qe_km1_wtrac;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     b_dd_end(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((k == kct)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  if ((k == kct)) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       rain_dd(i) = 0.0;
       rain_env(i) = 0.0;
       snow_dd(i) = 0.0;
       snow_env(i) = 0.0;
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bwater_k(i)) {
+  { const int _e3 = npnts;
+  for (i = 1; i <= _e3; ++i) {
+    if (bwater_k(i)) {
       rain_env(i) = (rain_env(i) + precip_k(i));
     } else {
       snow_env(i) = (snow_env(i) + precip_k(i));
     }
     precip_k(i) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e4; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bdd_on(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((flx_ud_k(i) > 0.0)) {
+  { const int _e4 = npnts;
+  for (i = 1; i <= _e4; ++i) {
+    if (bdd_on(i)) {
+      if ((flx_ud_k(i) > 0.0)) {
         factor_env = ((((ddptef * flx_dd_k(i)) / flx_ud_k(i)) * delpk(i)) / 5000.0);
       } else {
         factor_env = ((1.0 * delpk(i)) / 5000.0);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      factor_env = fmin2(factor_env, 1.0);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((factor_env > 0.0)) {
+      factor_env = fmin2(factor_env, 1.0);
+      if ((factor_env > 0.0)) {
         rain_dd(i) = (rain_dd(i) + (rain_env(i) * factor_env));
         rain_env(i) = (rain_env(i) * ((1.0 - factor_env)));
         snow_dd(i) = (snow_dd(i) + (snow_env(i) * factor_env));
@@ -3490,22 +3307,22 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
         snow_env(i) = (snow_env(i) - (snow_dd(i) * factor_env));
         snow_dd(i) = (snow_dd(i) * ((1.0 + factor_env)));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_wtrac_conv) {
+      if (l_wtrac_conv) {
         LFRIC_CDEV_FAIL();
       }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  nddon = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e5; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bdd_on(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      nddon = (nddon + 1);
+  nddon = 0;
+  { const int _e5 = npnts;
+  for (i = 1; i <= _e5; ++i) {
+    if (bdd_on(i)) {
+      nddon = (nddon + 1);
       index1(nddon) = i;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((nddon > 0)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = nddon;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e6; ++i) {
+  if ((nddon > 0)) {
+    { const int _e6 = nddon;
+    for (i = 1; i <= _e6; ++i) {
       work(i, 1) = thdd_k(index1(i));
       work(i, 2) = qdd_k(index1(i));
       work(i, 3) = the_k(index1(i));
@@ -3537,13 +3354,13 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
       bwork(i, 4) = bdd_on(index1(i));
       bwork(i, 5) = b_dd_end(index1(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = nddon;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e7; ++i) {
+    { const int _e7 = nddon;
+    for (i = 1; i <= _e7; ++i) {
       ppn_mix_dd_c(i) = ((g * ((rain_dd(index1(i)) + snow_dd(index1(i))))) / flx_dd_k(index1(i)));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e8; ++ktra) {
+    if (l_tracer) {
+      { const int _e8 = ntra;
+      for (ktra = 1; ktra <= _e8; ++ktra) {
         { const int _e9 = nddon;
         for (i = 1; i <= _e9; ++i) {
           tradd_k_c(i, ktra) = tradd_k(index1(i), ktra);
@@ -3555,12 +3372,12 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
     ddraught_6a(nddon, nddon_a, k, kct, ntra, n_wtrac, l_tracer, &work(1, 1), &work(1, 2), &work(1, 3), &work(1, 4), &work(1, 5), &work(1, 6), ptr(qse_km1_c), &work(1, 7), &work(1, 8), &work(1, 9), &work(1, 10), &work(1, 11), &work(1, 12), &work(1, 13), &work(1, 14), &work(1, 15), &work(1, 16), &work(1, 17), &work(1, 18), &work(1, 19), &work(1, 20), &work(1, 21), &work(1, 22), &work(1, 23), &bwork(1, 1), &bwork(1, 2), &bwork(1, 3), &bwork(1, 4), &bwork(1, 5), ptr(deltrad_c), &work(1, 24), ptr(ppn_mix_dd_c), ptr(tradd_k_c), ptr(trae_k_c), ptr(trae_km1_c), ptr(dtra_k_c), ptr(dtra_km1_c), nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = nddon;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e8; ++i) {
+    { const int _e8 = nddon;
+    for (i = 1; i <= _e8; ++i) {
       thdd_k(index1(i)) = work(i, 1);
       qdd_k(index1(i)) = work(i, 2);
       dthbydt_k(index1(i)) = work(i, 7);
@@ -3576,9 +3393,9 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
       bdd_on(index1(i)) = bwork(i, 4);
       b_dd_end(index1(i)) = bwork(i, 5);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e11 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e11; ++ktra) {
+    if (l_tracer) {
+      { const int _e11 = ntra;
+      for (ktra = 1; ktra <= _e11; ++ktra) {
         { const int _e12 = nddon;
         for (i = 1; i <= _e12; ++i) {
           tradd_k(index1(i), ktra) = tradd_k_c(i, ktra);
@@ -3587,53 +3404,53 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e9 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e9; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (((!bdd_on(i)) && (!b_dd_end(i)))) {
+  { const int _e9 = npnts;
+  for (i = 1; i <= _e9; ++i) {
+    if (((!bdd_on(i)) && (!b_dd_end(i)))) {
       rain_env(i) = (rain_env(i) + rain_dd(i));
       snow_env(i) = (snow_env(i) + snow_dd(i));
       rain_dd(i) = 0.0;
       snow_dd(i) = 0.0;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   chg_phse(npnts, ptr(rain_env), ptr(snow_env), ptr(dthbydt_km1), ptr(exk), ptr(exkm1), ptr(delpkm1), ptr(the_k), ptr(the_km1), timestep, ptr(cca), nullptr);
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   pevp_bcb(npnts, (k - 1), ptr(iccb), ptr(the_km1), ptr(p_km1), ptr(qe_km1), ptr(qse_km1), ptr(delpkm1), ptr(rain_env), ptr(snow_env), ptr(dthbydt_km1), ptr(dqbydt_km1), ptr(exkm1), timestep, ptr(cca));
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e10 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e10; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (b_dd_end(i)) {
+  { const int _e10 = npnts;
+  for (i = 1; i <= _e10; ++i) {
+    if (b_dd_end(i)) {
       rain_env(i) = (rain_env(i) + rain_dd(i));
       snow_env(i) = (snow_env(i) + snow_dd(i));
       rain_dd(i) = 0.0;
       snow_dd(i) = 0.0;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((k == 2)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e11; ++i) {
+  if ((k == 2)) {
+    { const int _e11 = npnts;
+    for (i = 1; i <= _e11; ++i) {
       rain(i) = ((rain(i) + rain_dd(i)) + rain_env(i));
       snow(i) = ((snow(i) + snow_dd(i)) + snow_env(i));
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((k == 2) && l_wtrac_conv)) {
+  if (((k == 2) && l_wtrac_conv)) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -3642,7 +3459,6 @@ KOKKOS_INLINE_FUNCTION void downd_6a(int npnts, int np_full, int k, int kct, int
 // ---- from science/physics_schemes/um/environ_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, int n_wtrac, double timestep, double* delpk_p, double* delpkp1_p, double* delp_uv_k_p, double* delp_uv_kp1_p, double* exk_p, double* exkp1_p, double* thek_p, double* thekp1_p, double* qek_p, double* qekp1_p, double* qclek_p, double* qclekp1_p, double* qcfek_p, double* qcfekp1_p, double* thpk_p, double* qpk_p, double* qclpk_p, double* qcfpk_p, double* thrk_p, double* qrk_p, double* qrk_wtrac_p, double* ekp14_p, double* amdetk_p, double* deltak_p, double* flxk_p, double* uekp1_p, double* vekp1_p, double* upk_p, double* upkp1_p, double* vpk_p, double* vpkp1_p, double* trae_p, double* trap_p, lg l_q_interact, lg l_mom_gk, lg l_mom_gk_stable, lg l_tracer, lg* blowst_p, lg* bterm_p, void* wtrac_p_p, double* dthek_p, double* dqek_p, double* dqclek_p, double* dqcfek_p, double* eflux_u_ud_p, double* eflux_v_ud_p, double* duek_p, double* dvek_p, double* dtrae_p, void* wtrac_e_p, double* dthekp1_p, double* dqekp1_p, double* dqclekp1_p, double* dqcfekp1_p, double* duekp1_p, double* dvekp1_p, double* tnuc_nlcl_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("environ_6a");
   using water_constants_mod::lf;
   using water_constants_mod::tm;
   using planet_constants_mod::lfrcp;
@@ -3744,58 +3560,58 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
   [[maybe_unused]] A1<double> dqcfekp1_mlt;
   [[maybe_unused]] A1<double> qclek_temp;
   [[maybe_unused]] A1<double> qcfek_temp;
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_q_interact) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e1; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+  if (l_q_interact) {
+    { const int _e1 = ni;
+    for (m = 1; m <= _e1; ++m) {
+      i = idx(m);
       dth_detcond(i) = 0.0;
       dq_detcond(i) = 0.0;
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _enp = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _enp; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
       dth_detcond(i) = (((planet_constants_mod::lcrcp * qclpk(i)) + (planet_constants_mod::lsrcp * qcfpk(i))) / exk(i));
       dq_detcond(i) = (qclpk(i) + qcfpk(i));
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e2; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e2 = ni;
+  for (m = 1; m <= _e2; ++m) {
+    i = idx(m);
     flxbydpk(i) = (flxk(i) / delpk(i));
-    LFRIC_CDEV_STAGE(__LINE__);    tmp_fd_dthek = ((deltak(i) * ((1.0 - amdetk(i)))) * (((thrk(i) - thek(i)) - dth_detcond(i))));
+    tmp_fd_dthek = ((deltak(i) * ((1.0 - amdetk(i)))) * (((thrk(i) - thek(i)) - dth_detcond(i))));
     dthek(i) = (dthek(i) + (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((thekp1(i) - thek(i)))) + (a_smth * tmp_fd_dthek)) + (amdetk(i) * (((thpk(i) - thek(i)) - dth_detcond(i))))))));
     dthekp1(i) = ((((((flxbydpk(i) * ((1.0 - a_smth))) * exk(i)) / exkp1(i)) * delpk(i)) / delpkp1(i)) * tmp_fd_dthek);
-    LFRIC_CDEV_STAGE(__LINE__);    tmp_fd_dqek = ((deltak(i) * ((1.0 - amdetk(i)))) * (((qrk(i) - qek(i)) + dq_detcond(i))));
+    tmp_fd_dqek = ((deltak(i) * ((1.0 - amdetk(i)))) * (((qrk(i) - qek(i)) + dq_detcond(i))));
     dqek(i) = (dqek(i) + (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((qekp1(i) - qek(i)))) + (a_smth * tmp_fd_dqek)) + (amdetk(i) * (((qpk(i) - qek(i)) + dq_detcond(i))))))));
     dqekp1(i) = ((((flxbydpk(i) * ((1.0 - a_smth))) * delpk(i)) / delpkp1(i)) * tmp_fd_dqek);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_q_interact) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e3; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_progn_tnuc) {
+  if (l_q_interact) {
+    { const int _e3 = ni;
+    for (m = 1; m <= _e3; ++m) {
+      i = idx(m);
+      if (l_progn_tnuc) {
         n_starticetk = ((tnuc_nlcl(i) + zerodegc));
         n_allicedegc = ((tnuc_nlcl(i) - bridge_temp));
       } else {
         n_starticetk = starticetkelvin;
         n_allicedegc = allicetdegc;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      frac_icekp1 = ((((thekp1(i) * exkp1(i)) - n_starticetk)) / ((n_allicedegc - ((n_starticetk - tm)))));
-      LFRIC_CDEV_STAGE(__LINE__);      frac_icekp1 = fmin2(fmax2(0.0, frac_icekp1), 1.0);
-      LFRIC_CDEV_STAGE(__LINE__);      frac_liqkp1 = (1.0 - frac_icekp1);
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_fd_dqclek = ((deltak(i) * ((1.0 - amdetk(i)))) * ((qclpk(i) - qclek(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_dqclek = (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((qclekp1(i) - qclek(i)))) + (a_smth * tmp_fd_dqclek)) + (amdetk(i) * ((qclpk(i) - qclek(i)))))));
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_wtrac_conv) qclek_temp(i) = (qclek(i) + (tmp_dqclek * timestep));
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_fd_dqcfek = ((deltak(i) * ((1.0 - amdetk(i)))) * ((qcfpk(i) - qcfek(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_dqcfek = (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((qcfekp1(i) - qcfek(i)))) + (a_smth * tmp_fd_dqcfek)) + (amdetk(i) * ((qcfpk(i) - qcfek(i)))))));
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_wtrac_conv) qcfek_temp(i) = (qcfek(i) + (tmp_dqcfek * timestep));
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_dqclekp1 = ((((flxbydpk(i) * ((1.0 - a_smth))) * delpk(i)) / delpkp1(i)) * tmp_fd_dqclek);
-      LFRIC_CDEV_STAGE(__LINE__);      tmp_dqcfekp1 = ((((flxbydpk(i) * ((1.0 - a_smth))) * delpk(i)) / delpkp1(i)) * tmp_fd_dqcfek);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((tmp_dqclekp1 > 0.0)) {
+      frac_icekp1 = ((((thekp1(i) * exkp1(i)) - n_starticetk)) / ((n_allicedegc - ((n_starticetk - tm)))));
+      frac_icekp1 = fmin2(fmax2(0.0, frac_icekp1), 1.0);
+      frac_liqkp1 = (1.0 - frac_icekp1);
+      tmp_fd_dqclek = ((deltak(i) * ((1.0 - amdetk(i)))) * ((qclpk(i) - qclek(i))));
+      tmp_dqclek = (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((qclekp1(i) - qclek(i)))) + (a_smth * tmp_fd_dqclek)) + (amdetk(i) * ((qclpk(i) - qclek(i)))))));
+      if (l_wtrac_conv) qclek_temp(i) = (qclek(i) + (tmp_dqclek * timestep));
+      tmp_fd_dqcfek = ((deltak(i) * ((1.0 - amdetk(i)))) * ((qcfpk(i) - qcfek(i))));
+      tmp_dqcfek = (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((qcfekp1(i) - qcfek(i)))) + (a_smth * tmp_fd_dqcfek)) + (amdetk(i) * ((qcfpk(i) - qcfek(i)))))));
+      if (l_wtrac_conv) qcfek_temp(i) = (qcfek(i) + (tmp_dqcfek * timestep));
+      tmp_dqclekp1 = ((((flxbydpk(i) * ((1.0 - a_smth))) * delpk(i)) / delpkp1(i)) * tmp_fd_dqclek);
+      tmp_dqcfekp1 = ((((flxbydpk(i) * ((1.0 - a_smth))) * delpk(i)) / delpkp1(i)) * tmp_fd_dqcfek);
+      if ((tmp_dqclekp1 > 0.0)) {
         dqcfekp1(i) = (frac_icekp1 * tmp_dqclekp1);
         dthekp1(i) = (dthekp1(i) + (((frac_icekp1 * tmp_dqclekp1) * lf) / ((exkp1(i) * cp))));
         dqclekp1(i) = (frac_liqkp1 * tmp_dqclekp1);
@@ -3804,7 +3620,7 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
         dqclekp1(i) = tmp_dqclekp1;
         dqcfekp1(i) = 0.0;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_fix_pc2_cnv_mix_phase) {
+      if (l_fix_pc2_cnv_mix_phase) {
         if ((tmp_dqcfekp1 > 0.0)) {
           dqclekp1(i) = (dqclekp1(i) + (frac_liqkp1 * tmp_dqcfekp1));
           dthekp1(i) = (dthekp1(i) - (((frac_liqkp1 * tmp_dqcfekp1) * lf) / ((exkp1(i) * cp))));
@@ -3823,7 +3639,7 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
           dqcfekp1(i) = tmp_dqcfekp1;
         }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (((i_pc2_conv_coupling == pc2_conv_original) || (i_pc2_conv_coupling == pc2_conv_maxincldqc))) {
+      if (((i_pc2_conv_coupling == pc2_conv_original) || (i_pc2_conv_coupling == pc2_conv_maxincldqc))) {
         dqclek(i) = (dqclek(i) + tmp_dqclek);
         dqcfek(i) = (dqcfek(i) + tmp_dqcfek);
       } else {
@@ -3849,21 +3665,21 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
       }
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _enp = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _enp; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
       dqclek(i) = 0.0;
       dqclekp1(i) = 0.0;
       dqcfek(i) = 0.0;
       dqcfekp1(i) = 0.0;
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom_gk) {
-    LFRIC_CDEV_STAGE(__LINE__);    up_ref = A1<double>(1, npnts);
-    LFRIC_CDEV_STAGE(__LINE__);    vp_ref = A1<double>(1, npnts);
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mom_gk_stable) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e4 = ni;
-      LFRIC_CDEV_STAGE(__LINE__);      for (m = 1; m <= _e4; ++m) {
+  if (l_mom_gk) {
+    up_ref = A1<double>(1, npnts);
+    vp_ref = A1<double>(1, npnts);
+    if (l_mom_gk_stable) {
+      { const int _e4 = ni;
+      for (m = 1; m <= _e4; ++m) {
         i = idx(m);
         up_ref(i) = upkp1(i);
         vp_ref(i) = vpkp1(i);
@@ -3871,12 +3687,12 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
     } else {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e5; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      flx_u_kp0p5 = ((((flxk(i) * ((1.0 - amdetk(i)))) * ((1.0 - deltak(i)))) * ((1.0 + ekp14(i)))) * ((up_ref(i) - uekp1(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      flx_v_kp0p5 = ((((flxk(i) * ((1.0 - amdetk(i)))) * ((1.0 - deltak(i)))) * ((1.0 + ekp14(i)))) * ((vp_ref(i) - vekp1(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      if (blowst(i)) {
+    { const int _e5 = ni;
+    for (m = 1; m <= _e5; ++m) {
+      i = idx(m);
+      flx_u_kp0p5 = ((((flxk(i) * ((1.0 - amdetk(i)))) * ((1.0 - deltak(i)))) * ((1.0 + ekp14(i)))) * ((up_ref(i) - uekp1(i))));
+      flx_v_kp0p5 = ((((flxk(i) * ((1.0 - amdetk(i)))) * ((1.0 - deltak(i)))) * ((1.0 + ekp14(i)))) * ((vp_ref(i) - vekp1(i))));
+      if (blowst(i)) {
         duek(i) = (duek(i) - (flx_u_kp0p5 / delp_uv_k(i)));
         dvek(i) = (dvek(i) - (flx_v_kp0p5 / delp_uv_k(i)));
         eflux_u_ud(i) = flx_u_kp0p5;
@@ -3887,7 +3703,7 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
         eflux_u_ud(i) = flx_u_kp0p5;
         eflux_v_ud(i) = flx_v_kp0p5;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+      if (bterm(i)) {
         duekp1(i) = (eflux_u_ud(i) / delp_uv_kp1(i));
         dvekp1(i) = (eflux_v_ud(i) / delp_uv_kp1(i));
         eflux_u_ud(i) = 0.0;
@@ -3898,11 +3714,11 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
       }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e6; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e7 = ni;
-      LFRIC_CDEV_STAGE(__LINE__);      for (m = 1; m <= _e7; ++m) {
+  if (l_tracer) {
+    { const int _e6 = ntra;
+    for (ktra = 1; ktra <= _e6; ++ktra) {
+      { const int _e7 = ni;
+      for (m = 1; m <= _e7; ++m) {
         i = idx(m);
         tmp_fd_dtraek = ((deltak(i) * ((1.0 - amdetk(i)))) * ((trap(i, k, ktra) - trae(i, k, ktra))));
         dtrae(i, k, ktra) = (dtrae(i, k, ktra) + (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((trae(i, (k + 1), ktra) - trae(i, k, ktra)))) + (a_smth * tmp_fd_dtraek)) + (amdetk(i) * ((trap(i, k, ktra) - trae(i, k, ktra))))))));
@@ -3910,7 +3726,7 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -3919,7 +3735,6 @@ KOKKOS_INLINE_FUNCTION void environ_6a(int k, int npnts, int np_full, int nlev, 
 // ---- from science/physics_schemes/um/evap_bcb_nodd_all-evpuda6a.cpp
 
 KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_all_6a(int npnts, int n_nodd, int n_wtrac, int klev, int* kterm_p, int* iccb_p, int* index1_p, lg* bwater_p, double* exner_layer_centres_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double timestep, double* cca_p, double* the_p, double* qe_p, double* qse_p, double* precip_p, double* dthbydt_p, double* dqbydt_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, double* dt_dd_p, double* dq_dd_p, void* wtrac_p_p, void* wtrac_e_p) {
-  LFRIC_CDEV_TRACE("evap_bcb_nodd_all_6a");
   using wtrac_conv_mod::l_wtrac_conv;
   V1<int> kterm{kterm_p, 1};
   V1<int> iccb{iccb_p, 1};
@@ -3964,18 +3779,18 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_all_6a(int npnts, int n_nodd, int n_wt
   [[maybe_unused]] A1<double> cca_c(1, n_nodd);
   [[maybe_unused]] A2<double> qe_km1_c_wtrac;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = 2; const int _s2 = (-1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = (klev + 1); _s2 > 0 ? k <= _e1 : k >= _e1; k += _s2) {
-    LFRIC_CDEV_STAGE(__LINE__);    nsofar = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = n_nodd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (((kterm(index1(i)) + 1) >= k)) {
+  { const int _e1 = 2; const int _s2 = (-1);
+  for (k = (klev + 1); _s2 > 0 ? k <= _e1 : k >= _e1; k += _s2) {
+    nsofar = 0;
+    { const int _e3 = n_nodd;
+    for (i = 1; i <= _e3; ++i) {
+      if (((kterm(index1(i)) + 1) >= k)) {
         nsofar = (nsofar + 1);
         index2(nsofar) = index1(i);
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = nsofar;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e4; ++i) {
+    { const int _e4 = nsofar;
+    for (i = 1; i <= _e4; ++i) {
       the_k_c(i) = the(index2(i), k);
       the_km1_c(i) = the(index2(i), (k - 1));
       qe_km1_c(i) = qe(index2(i), (k - 1));
@@ -3991,33 +3806,33 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_all_6a(int npnts, int n_nodd, int n_wt
       exk_c(i) = exner_layer_centres(index2(i), k);
       exkm1_c(i) = exner_layer_centres(index2(i), (k - 1));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = nsofar;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e5; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bwater(index2(i), k)) {
+    { const int _e5 = nsofar;
+    for (i = 1; i <= _e5; ++i) {
+      if (bwater(index2(i), k)) {
         rain_c(i) = (rain_c(i) + precip(index2(i), k));
       } else {
         snow_c(i) = (snow_c(i) + precip(index2(i), k));
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
     chg_phse(nsofar, ptr(rain_c), ptr(snow_c), ptr(dthbydt_km1_c), ptr(exk_c), ptr(exkm1_c), ptr(delpkm1_c), ptr(the_k_c), ptr(the_km1_c), timestep, ptr(cca_c), nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
     pevp_bcb(nsofar, (k - 1), ptr(iccb_c), ptr(the_km1_c), ptr(pkm1_c), ptr(qe_km1_c), ptr(qse_km1_c), ptr(delpkm1_c), ptr(rain_c), ptr(snow_c), ptr(dthbydt_km1_c), ptr(dqbydt_km1_c), ptr(exkm1_c), timestep, ptr(cca_c));
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = nsofar;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e6; ++i) {
+    { const int _e6 = nsofar;
+    for (i = 1; i <= _e6; ++i) {
       dt_dd(index2(i), (k - 1)) = (dt_dd(index2(i), (k - 1)) + (((dthbydt_km1_c(i) - dthbydt(index2(i), (k - 1)))) * exner_layer_centres(index2(i), (k - 1))));
       dq_dd(index2(i), (k - 1)) = (dq_dd(index2(i), (k - 1)) + ((dqbydt_km1_c(i) - dqbydt(index2(i), (k - 1)))));
       dthbydt(index2(i), (k - 1)) = dthbydt_km1_c(i);
@@ -4026,15 +3841,15 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_all_6a(int npnts, int n_nodd, int n_wt
       rain(index2(i)) = rain_c(i);
       snow(index2(i)) = snow_c(i);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = nsofar;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e7; ++i) {
+    { const int _e7 = nsofar;
+    for (i = 1; i <= _e7; ++i) {
       rain_3d(index2(i), (k - 1)) = (rain_3d(index2(i), (k - 1)) + rain_c(i));
       snow_3d(index2(i), (k - 1)) = (snow_3d(index2(i), (k - 1)) + snow_c(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
   } }
@@ -4044,7 +3859,6 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_all_6a(int npnts, int n_nodd, int n_wt
 // ---- from science/physics_schemes/um/evap_bcb_nodd-evapud6a.cpp
 
 KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_6a(int npnts, int n_nodd, int n_wtrac, int kct, int* iccb_p, int* index1_p, lg* bwater_p, double timestep, double* p_layer_centres_p, double* p_layer_boundaries_p, double* exner_layer_centres_p, double* the_p, double* qe_p, double* qse_p, double* cca_p, double* precip_p, double* dthbydt_p, double* dqbydt_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, double* dt_dd_p, double* dq_dd_p, void* wtrac_p_p, void* wtrac_e_p) {
-  LFRIC_CDEV_TRACE("evap_bcb_nodd_6a");
   using wtrac_conv_mod::l_wtrac_conv;
   V1<int> iccb{iccb_p, 1};
   V1<int> index1{index1_p, 1};
@@ -4086,13 +3900,13 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_6a(int npnts, int n_nodd, int n_wtrac,
   [[maybe_unused]] A1<double> cca_c(1, n_nodd);
   [[maybe_unused]] A2<double> qe_km1_c_wtrac;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = 2; const int _s2 = (-1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = (kct + 1); _s2 > 0 ? k <= _e1 : k >= _e1; k += _s2) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = n_nodd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
+  { const int _e1 = 2; const int _s2 = (-1);
+  for (k = (kct + 1); _s2 > 0 ? k <= _e1 : k >= _e1; k += _s2) {
+    { const int _e3 = n_nodd;
+    for (i = 1; i <= _e3; ++i) {
       the_k_c(i) = the(index1(i), k);
       the_km1_c(i) = the(index1(i), (k - 1));
       qe_km1_c(i) = qe(index1(i), (k - 1));
@@ -4100,85 +3914,85 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_6a(int npnts, int n_nodd, int n_wtrac,
       dthbydt_km1_c(i) = dthbydt(index1(i), (k - 1));
       dqbydt_km1_c(i) = dqbydt(index1(i), (k - 1));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == (kct + 1))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e4 = n_nodd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e4; ++i) {
+    if ((k == (kct + 1))) {
+      { const int _e4 = n_nodd;
+      for (i = 1; i <= _e4; ++i) {
         rain_c(i) = 0.0;
         snow_c(i) = 0.0;
         iccb_c(i) = iccb(index1(i));
         cca_c(i) = cca(index1(i));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == (kct + 1))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e5 = n_nodd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e5; ++i) {
+    if ((k == (kct + 1))) {
+      { const int _e5 = n_nodd;
+      for (i = 1; i <= _e5; ++i) {
         exk_c(i) = exner_layer_centres(index1(i), k);
       } }
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = n_nodd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e6; ++i) {
+      { const int _e6 = n_nodd;
+      for (i = 1; i <= _e6; ++i) {
         exk_c(i) = exkm1_c(i);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = n_nodd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e7; ++i) {
+    { const int _e7 = n_nodd;
+    for (i = 1; i <= _e7; ++i) {
       pkm1_c(i) = p_layer_centres(index1(i), (k - 1));
       delpkm1_c(i) = (p_layer_boundaries(index1(i), (k - 2)) - p_layer_boundaries(index1(i), (k - 1)));
       exkm1_c(i) = exner_layer_centres(index1(i), (k - 1));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = n_nodd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e8; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bwater(index1(i), k)) {
+    { const int _e8 = n_nodd;
+    for (i = 1; i <= _e8; ++i) {
+      if (bwater(index1(i), k)) {
         rain_c(i) = (rain_c(i) + precip(index1(i), k));
       } else {
         snow_c(i) = (snow_c(i) + precip(index1(i), k));
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
     chg_phse(n_nodd, ptr(rain_c), ptr(snow_c), ptr(dthbydt_km1_c), ptr(exk_c), ptr(exkm1_c), ptr(delpkm1_c), ptr(the_k_c), ptr(the_km1_c), timestep, ptr(cca_c), nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
     pevp_bcb(n_nodd, (k - 1), ptr(iccb_c), ptr(the_km1_c), ptr(pkm1_c), ptr(qe_km1_c), ptr(qse_km1_c), ptr(delpkm1_c), ptr(rain_c), ptr(snow_c), ptr(dthbydt_km1_c), ptr(dqbydt_km1_c), ptr(exkm1_c), timestep, ptr(cca_c));
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = n_nodd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e9; ++i) {
+    { const int _e9 = n_nodd;
+    for (i = 1; i <= _e9; ++i) {
       dt_dd(index1(i), (k - 1)) = (dt_dd(index1(i), (k - 1)) + (((dthbydt_km1_c(i) - dthbydt(index1(i), (k - 1)))) * exner_layer_centres(index1(i), (k - 1))));
       dq_dd(index1(i), (k - 1)) = (dq_dd(index1(i), (k - 1)) + ((dqbydt_km1_c(i) - dqbydt(index1(i), (k - 1)))));
       dthbydt(index1(i), (k - 1)) = dthbydt_km1_c(i);
       dqbydt(index1(i), (k - 1)) = dqbydt_km1_c(i);
       precip(index1(i), k) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == 2)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = n_nodd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e10; ++i) {
+    if ((k == 2)) {
+      { const int _e10 = n_nodd;
+      for (i = 1; i <= _e10; ++i) {
         rain(index1(i)) = (rain(index1(i)) + rain_c(i));
         snow(index1(i)) = (snow(index1(i)) + snow_c(i));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = n_nodd;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e11; ++i) {
+    { const int _e11 = n_nodd;
+    for (i = 1; i <= _e11; ++i) {
       rain_3d(index1(i), (k - 1)) = (rain_3d(index1(i), (k - 1)) + rain_c(i));
       snow_3d(index1(i), (k - 1)) = (snow_3d(index1(i), (k - 1)) + snow_c(i));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -4187,7 +4001,6 @@ KOKKOS_INLINE_FUNCTION void evap_bcb_nodd_6a(int npnts, int n_nodd, int n_wtrac,
 // ---- from science/physics_schemes/um/evp-evp3a.cpp
 
 KOKKOS_INLINE_FUNCTION void evp(int npnts, int iphase, lg* bevap_p, double area_fac, double* precip_p, double* tevp_p, double* cca_p, double* rho_p, double* delq_p, double* delpkm1_p, double* pkm1_p, double* evap_p, lg* full_evap_p) {
-  LFRIC_CDEV_TRACE("evp");
   using planet_constants_mod::g;
   using cv_param_mod::p_lq1;
   using cv_param_mod::p_lq2;
@@ -4228,14 +4041,14 @@ KOKKOS_INLINE_FUNCTION void evp(int npnts, int iphase, lg* bevap_p, double area_
   [[maybe_unused]] double tl1 = uninit_value<double>();
   [[maybe_unused]] double ti1 = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  for (int _i1 = 1; _i1 <= npnts; ++_i1)
+  for (int _i1 = 1; _i1 <= npnts; ++_i1)
     full_evap(_i1) = false;
-  LFRIC_CDEV_STAGE(__LINE__);  tl1 = (0.5 * p_lq1);
-  LFRIC_CDEV_STAGE(__LINE__);  ti1 = (0.5 * p_ice1);
-  LFRIC_CDEV_STAGE(__LINE__);  if ((iphase == 1)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bevap(i)) {
+  tl1 = (0.5 * p_lq1);
+  ti1 = (0.5 * p_ice1);
+  if ((iphase == 1)) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
+      if (bevap(i)) {
         if ((precip(i) > 0.0)) {
           econ = (((((((lq_a * tevp(i)) + lq_b)) * tevp(i)) + lq_c)) * ((100000.0 / pkm1(i))));
           area = (area_fac * cca(i));
@@ -4260,9 +4073,9 @@ KOKKOS_INLINE_FUNCTION void evp(int npnts, int iphase, lg* bevap_p, double area_
       }
     } }
   } else if ((iphase == 2)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bevap(i)) {
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) {
+      if (bevap(i)) {
         if ((precip(i) > 0.0)) {
           if ((tevp(i) <= 243.58)) {
             econ = ((ice_d * ((100000.0 / pkm1(i)))));
@@ -4299,7 +4112,6 @@ KOKKOS_INLINE_FUNCTION void evp(int npnts, int iphase, lg* bevap_p, double area_
 // ---- from science/physics_schemes/um/flag_wet-flagw3c.cpp
 
 KOKKOS_INLINE_FUNCTION void flag_wet(int np_field, int npnts, int nlev, double* th_p, double* exner_layer_centres_p, lg* bwater_p) {
-  LFRIC_CDEV_TRACE("flag_wet");
   using cv_run_mod::tice;
   V2<double> th{th_p, 1, (np_field), 1};
   V2<double> exner_layer_centres{exner_layer_centres_p, 1, (np_field), 0};
@@ -4309,10 +4121,10 @@ KOKKOS_INLINE_FUNCTION void flag_wet(int np_field, int npnts, int nlev, double* 
   [[maybe_unused]] int i = uninit_value<int>();
   [[maybe_unused]] int k = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = (nlev - 1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = (nlev - 1);
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       bwater(i, (k + 1)) = ((0.5 * (((th(i, k) * exner_layer_centres(i, k)) + (th(i, (k + 1)) * exner_layer_centres(i, (k + 1)))))) > tice);
     } }
   } }
@@ -4322,7 +4134,6 @@ KOKKOS_INLINE_FUNCTION void flag_wet(int np_field, int npnts, int nlev, double* 
 // ---- from science/physics_schemes/um/flx_init-flxini6a.cpp
 
 KOKKOS_INLINE_FUNCTION void flx_init_6a(int npnts, int kct, int* iccb_p, int* icct_p, double* flx_p, double* flx_dd_k_p, lg* bddi_p, double* flx_strt_p) {
-  LFRIC_CDEV_TRACE("flx_init_6a");
   V1<int> iccb{iccb_p, 1};
   V1<int> icct{icct_p, 1};
   V2<double> flx{flx_p, 1, (npnts), 1};
@@ -4335,12 +4146,12 @@ KOKKOS_INLINE_FUNCTION void flx_init_6a(int npnts, int kct, int* iccb_p, int* ic
   [[maybe_unused]] int kddref = uninit_value<int>();
   [[maybe_unused]] double flxscale = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  flxscale = 0.1;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bddi(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      kddref = static_cast<int>((iccb(i) + (0.75 * ((icct(i) - iccb(i))))));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((kddref >= (icct(i) - 1))) {
+  flxscale = 0.1;
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
+    if (bddi(i)) {
+      kddref = static_cast<int>((iccb(i) + (0.75 * ((icct(i) - iccb(i))))));
+      if ((kddref >= (icct(i) - 1))) {
         kddref = (icct(i) - 1);
       }
       flx_strt(i) = flx(i, kddref);
@@ -4353,7 +4164,6 @@ KOKKOS_INLINE_FUNCTION void flx_init_6a(int npnts, int kct, int* iccb_p, int* ic
 // ---- from science/physics_schemes/um/glue_conv-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int n_wtrac, int nbl, int call_number, int seg_num, double* th_p, double* q_p, double* qcl_p, double* qcf_p, double* q_wtrac_p, double* qcl_wtrac_p, double* qcf_wtrac_p, double* cf_liquid_p, double* cf_frozen_p, double* bulk_cf_p, double* pstar_p, lg* bland_p, double* u_p, double* v_p, double* w_p, double* tracer_p, double* dthbydt_p, double* dqbydt_p, double* dqclbydt_p, double* dqcfbydt_p, double* dcflbydt_p, double* dcffbydt_p, double* dbcfbydt_p, double* dubydt_p, double* dvbydt_p, double* dqbydt_wtrac_p, double* dqclbydt_wtrac_p, double* dqcfbydt_wtrac_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, double* rain_wtrac_p, double* snow_wtrac_p, double* cca0_dp_p, double* cca0_md_p, double* cca0_sh_p, double* cca0_p, int* iccb0_p, int* icct0_p, double* cclwp0_p, double* ccw0_p, int* lcbase0_p, int* lctop_p, double* lcca_p, double* cca_p, int* iccb_p, int* icct_p, double* cclwp_p, double* ccw_p, int* lcbase_p, double* cca_2d_p, int* freeze_lev_p, double* deep_cfl_limited_p, double* mid_cfl_limited_p, lg* l_mid_all_p, int* kterm_deep_p, int* kterm_shall_p, double* precip_deep_p, double* precip_shall_p, double* precip_mid_p, double* precip_cong_p, double* wstar_dn_p, double* wstar_up_p, double* mb1_p, double* mb2_p, int* kterm_congest_p, double* uw0_p, double* vw0_p, double* w_max_p, double* zlcl_p, double* zlcl_uv_p, double* tnuc_new_p, double* tnuc_nlcl_p, double* ztop_uv_p, double* entrain_coef_p, double* conv_prog_precip_p, double* conv_prog_flx_p, double* deep_flag_p, double* past_conv_ht_p, double* cape_out_p, int n_dp, int n_cg, int n_sh, int n_md, double* r_rho_p, double* r_theta_p, double* rho_p, double* rho_theta_p, double* rho_dry_p, double* rho_dry_theta_p, double* delta_smag_p, double* exner_rho_levels_p, double* exner_layer_boundaries_p, double* exner_layer_centres_p, double* p_layer_boundaries_p, double* p_layer_centres_p, double* z_theta_p, double* z_rho_p, double timestep, double* t1_sd_p, double* q1_sd_p, int* ntml_p, int* ntpar_p, int* conv_type_p, lg* l_shallow_bl_p, lg* l_congestus_p, lg* l_mid_p, lg* cumulus_bl_p, double* wstar_p, double* wthvs_p, double* delthvu_bl_p, double* ql_ad_p, double* qsat_lcl_p, double* ftl_p, double* fqt_p, lg l_tracer, int ntra, int trlev, int n_cca_lev, lg l_calc_dxek, lg l_q_interact, double* up_flux_half_p, double* up_flux_p, double* dwn_flux_p, double* entrain_up_p, double* detrain_up_p, double* entrain_dwn_p, double* detrain_dwn_p, double* uw_deep_p, double* vw_deep_p, double* uw_shall_p, double* vw_shall_p, double* uw_mid_p, double* vw_mid_p, double* wqt_flux_sh_p, double* wthetal_flux_sh_p, double* wthetav_flux_sh_p, double* wql_flux_sh_p, double* mf_deep_p, double* mf_congest_p, double* mf_shall_p, double* mf_midlev_p, double* dt_deep_p, double* dt_congest_p, double* dt_shall_p, double* dt_midlev_p, double* dq_deep_p, double* dq_congest_p, double* dq_shall_p, double* dq_midlev_p, double* du_deep_p, double* du_congest_p, double* du_shall_p, double* du_midlev_p, double* dv_deep_p, double* dv_congest_p, double* dv_shall_p, double* dv_midlev_p, double* ind_cape_reduced_p, double* cape_ts_used_p, double* ind_deep_p, double* ind_shall_p, double* w2p_p, double* dt_dd_p, double* dq_dd_p, double* du_dd_p, double* dv_dd_p, double* area_ud_p, double* area_dd_p, void* scm_convss_dg_p, lg l_scm_convss_dg, double* g_ccp_p, double* h_ccp_p, double* ccp_strength_p) {
-  LFRIC_CDEV_TRACE("glue_conv_6a");
   using cv_run_mod::l_mom;
   using cv_run_mod::iconv_shallow;
   using cv_run_mod::iconv_congestus;
@@ -4939,55 +4749,55 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
   [[maybe_unused]] int ierror = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
   init_6a_rain(seg_size, nlev, n_sh, n_dp, n_cg, n_md, ptr(rain_3d_sh), ptr(snow_3d_sh), ptr(rain_3d_dp), ptr(snow_3d_dp), ptr(rain_3d_cg), ptr(snow_3d_cg), ptr(rain_3d_md), ptr(snow_3d_md), ptr(ind_cape_reduced), ptr(cape_ts_used), ptr(ind_deep), ptr(ind_shall), ptr(kterm_deep), ptr(kterm_shall), ptr(kterm_congest));
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_w_eqn) {
+  if (flg_w_eqn) {
     init_6a_w2p(nlev, n_sh, n_dp, n_cg, n_md, ptr(w2p_sh), ptr(w2p_cg), ptr(w2p_md), ptr(w2p_dp));
   }
   init_6a_npnts(seg_size, nlev, n_cca_lev, ncells, n_wtrac, ptr(dqbydt), ptr(dthbydt), ptr(dqclbydt), ptr(dqcfbydt), ptr(dcflbydt), ptr(dcffbydt), ptr(dbcfbydt), ptr(dqbydt_wtrac), ptr(dqclbydt_wtrac), ptr(dqcfbydt_wtrac), ptr(ccw), ptr(cca), ptr(dt_dd), ptr(dq_dd), ptr(du_dd), ptr(dv_dd), ptr(area_ud), ptr(area_dd), ptr(up_flux), ptr(up_flux_half), ptr(dwn_flux), ptr(entrain_up), ptr(detrain_up), ptr(entrain_dwn), ptr(detrain_dwn), ptr(mf_deep), ptr(mf_congest), ptr(mf_shall), ptr(mf_midlev), ptr(dt_deep), ptr(dt_congest), ptr(dt_shall), ptr(dt_midlev), ptr(dq_deep), ptr(dq_congest), ptr(dq_shall), ptr(dq_midlev), ptr(du_deep), ptr(du_congest), ptr(du_shall), ptr(du_midlev), ptr(dv_deep), ptr(dv_congest), ptr(dv_shall), ptr(dv_midlev), ptr(wqt_flux_sh), ptr(wql_flux_sh), ptr(wthetal_flux_sh), ptr(wthetav_flux_sh), ptr(uw_deep), ptr(vw_deep), ptr(uw_shall), ptr(vw_shall), ptr(uw_mid), ptr(vw_mid));
   init_6a_moist(seg_size, nlev, ncells, ntra, ptr(rho_theta), ptr(rho_dry_theta), ptr(mt), ptr(dubydt), ptr(dvbydt), ptr(dtrabydt), l_tracer);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = seg_size;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = nlev;
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = seg_size;
+    for (i = 1; i <= _e2; ++i) {
       dr_across_rh(i, k) = (r_theta(i, k) - r_theta(i, (k - 1)));
       r2rho(i, k) = ((r_rho(i, k) * r_rho(i, k)) * rho(i, k));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  k = 1;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = seg_size;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
+  k = 1;
+  { const int _e3 = seg_size;
+  for (i = 1; i <= _e3; ++i) {
     dr_across_th(i, k) = (r_rho(i, (k + 1)) - r_theta(i, 0));
     r2rho_th(i, k) = ((r_theta(i, k) * r_theta(i, k)) * rho_theta(i, k));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = (nlev - 1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 2; k <= _e4; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = seg_size;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e5; ++i) {
+  { const int _e4 = (nlev - 1);
+  for (k = 2; k <= _e4; ++k) {
+    { const int _e5 = seg_size;
+    for (i = 1; i <= _e5; ++i) {
       dr_across_th(i, k) = (r_rho(i, (k + 1)) - r_rho(i, k));
       r2rho_th(i, k) = ((r_theta(i, k) * r_theta(i, k)) * rho_theta(i, k));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  k = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e6 = seg_size;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e6; ++i) {
+  k = nlev;
+  { const int _e6 = seg_size;
+  for (i = 1; i <= _e6; ++i) {
     dr_across_th(i, k) = (r_theta(i, nlev) - r_rho(i, k));
     r2rho_th(i, k) = ((r_theta(i, k) * r_theta(i, k)) * rho_theta(i, (k - 1)));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e7 = seg_size;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e7; ++i) {
+  { const int _e7 = seg_size;
+  for (i = 1; i <= _e7; ++i) {
     recip_pstar(i) = (1.0 / pstar(i));
     freeze_lev(i) = 1;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e8 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e8; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e9 = seg_size;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e9; ++i) {
+  { const int _e8 = nlev;
+  for (k = 1; k <= _e8; ++k) {
+    if ((k == 1)) {
+      { const int _e9 = seg_size;
+      for (i = 1; i <= _e9; ++i) {
         tt(i) = (th(i, k) * exner_layer_centres(i, k));
         pt(i) = p_layer_centres(i, k);
       } }
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = seg_size;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e10; ++i) {
+      { const int _e10 = seg_size;
+      for (i = 1; i <= _e10; ++i) {
         ttkm1(i) = tt(i);
         tt(i) = (th(i, k) * exner_layer_centres(i, k));
         pt(i) = p_layer_centres(i, k);
@@ -4999,31 +4809,31 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
       } }
     }
     qsat(&qse(1, k), ptr(tt), ptr(pt), seg_size);
-    LFRIC_CDEV_STAGE(__LINE__);    if (((iconv_deep == 2) || ((iconv_shallow >= 2)))) {
+    if (((iconv_deep == 2) || ((iconv_shallow >= 2)))) {
       LFRIC_CDEV_FAIL();
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((std::max<int>(std::max<int>(n_dp, n_sh), n_md) > 0)) {
+  if ((std::max<int>(std::max<int>(n_dp, n_sh), n_md) > 0)) {
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((n_dp > 0) && (iconv_deep > 0))) {
+  if (((n_dp > 0) && (iconv_deep > 0))) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_conv_hist) {
+  if (l_conv_hist) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((n_sh > 0) && (iconv_shallow > 0))) {
-    LFRIC_CDEV_STAGE(__LINE__);    rho_dry_temp = A2<double>(1, n_sh, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    rho_dry_theta_temp = A2<double>(1, n_sh, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    j = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = seg_size;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e11; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((cumulus_bl(i) && l_shallow_bl(i))) {
+  if (((n_sh > 0) && (iconv_shallow > 0))) {
+    rho_dry_temp = A2<double>(1, n_sh, 1, nlev);
+    rho_dry_theta_temp = A2<double>(1, n_sh, 1, nlev);
+    j = 0;
+    { const int _e11 = seg_size;
+    for (i = 1; i <= _e11; ++i) {
+      if ((cumulus_bl(i) && l_shallow_bl(i))) {
         j = (j + 1);
         shi(j) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e12 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e12; ++j) {
+    { const int _e12 = n_sh;
+    for (j = 1; j <= _e12; ++j) {
       bland_sh(j) = bland(shi(j));
       delthvu_sh(j) = delthvu_bl(shi(j));
       ql_ad_sh(j) = ql_ad(shi(j));
@@ -5046,10 +4856,10 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
       mb1_sh(j) = 0.0;
       mb2_sh(j) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e13 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 0; k <= _e13; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e14 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e14; ++j) {
+    { const int _e13 = nlev;
+    for (k = 0; k <= _e13; ++k) {
+      { const int _e14 = n_sh;
+      for (j = 1; j <= _e14; ++j) {
         p_layer_centres_sh(j, k) = p_layer_centres(shi(j), k);
         p_layer_boundaries_sh(j, k) = p_layer_boundaries(shi(j), k);
         exner_layer_centres_sh(j, k) = exner_layer_centres(shi(j), k);
@@ -5057,10 +4867,10 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         r_theta_sh(j, k) = r_theta(shi(j), k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e15 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e15; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e16; ++j) {
+    { const int _e15 = nlev;
+    for (k = 1; k <= _e15; ++k) {
+      { const int _e16 = n_sh;
+      for (j = 1; j <= _e16; ++j) {
         u_sh(j, k) = u(shi(j), k);
         v_sh(j, k) = v(shi(j), k);
         w_sh(j, k) = w(shi(j), k);
@@ -5079,26 +4889,26 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         dr_across_th_sh(j, k) = dr_across_th(shi(j), k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_progn_tnuc) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e17 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e17; ++j) {
+    if (l_progn_tnuc) {
+      { const int _e17 = n_sh;
+      for (j = 1; j <= _e17; ++j) {
         tnuc_nlcl_sh(j) = tnuc_nlcl(shi(j));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_prog_precip) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e17 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e17; ++k) {
+    if (l_conv_prog_precip) {
+      { const int _e17 = nlev;
+      for (k = 1; k <= _e17; ++k) {
         { const int _e18 = n_sh;
         for (j = 1; j <= _e18; ++j) {
           conv_prog_precip_sh(j, k) = conv_prog_precip(shi(j), k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_prog_flx) {
+    if (l_conv_prog_flx) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_shallow == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mr_physics) {
+    if ((iconv_shallow == 1)) {
+      if (l_mr_physics) {
         { const int _e19 = nlev;
         for (k = 1; k <= _e19; ++k) {
           { const int _e20 = n_sh;
@@ -5114,21 +4924,21 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         LFRIC_CDEV_FAIL();
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e21 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e21; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e22 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e22; ++j) {
+    { const int _e21 = nlev;
+    for (k = 1; k <= _e21; ++k) {
+      { const int _e22 = n_sh;
+      for (j = 1; j <= _e22; ++j) {
         cf_liquid_sh(j, k) = cf_liquid(shi(j), k);
         cf_frozen_sh(j, k) = cf_frozen(shi(j), k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e24 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e24; ++ktra) {
+    if (l_tracer) {
+      { const int _e24 = ntra;
+      for (ktra = 1; ktra <= _e24; ++ktra) {
         { const int _e25 = trlev;
         for (k = 1; k <= _e25; ++k) {
           { const int _e26 = n_sh;
@@ -5145,14 +4955,14 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    dt_dd_temp = A2<double>(1, n_sh, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    dq_dd_temp = A2<double>(1, n_sh, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    area_ud_temp = A2<double>(1, n_sh, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_shallow == 1)) {
+    dt_dd_temp = A2<double>(1, n_sh, 1, nlev);
+    dq_dd_temp = A2<double>(1, n_sh, 1, nlev);
+    area_ud_temp = A2<double>(1, n_sh, 1, nlev);
+    if ((iconv_shallow == 1)) {
       shallow_conv_6a(nbl, nlev, ntra, n_wtrac, n_cca_lev, n_sh, trlev, ptr(bland_sh), ptr(delthvu_sh), ptr(exner_rho_levels_sh), ptr(exner_layer_centres_sh), ptr(exner_layer_boundaries_sh), l_q_interact, l_tracer, ptr(ntml_sh), ptr(ntpar_sh), ptr(pstar_sh), ptr(p_layer_centres_sh), ptr(p_layer_boundaries_sh), ptr(z_theta_sh), ptr(z_rho_sh), ptr(r_theta_sh), ptr(r_rho_sh), ptr(rho_theta_sh), ptr(rho_dry_theta_temp), ptr(rho_dry_temp), ptr(r2rho_th_sh), ptr(r2rho_sh), ptr(dr_across_th_sh), ptr(dr_across_rh_sh), ptr(conv_prog_precip_sh), ptr(q_sh), ptr(th_sh), timestep, ptr(u_sh), ptr(v_sh), ptr(uw0_sh), ptr(vw0_sh), ptr(wstar_sh), ptr(wthvs_sh), ptr(entrain_coef_sh), ptr(delta_smag_sh), ptr(zlcl_uv_sh), ptr(tnuc_nlcl_sh), ptr(ztop_uv_sh), ptr(freeze_lev_sh), ptr(recip_pstar_sh), ptr(qse_sh), l_scm_convss_dg, ptr(ccp_strength_sh), ptr(cf_frozen_sh), ptr(cf_liquid_sh), ptr(qcf_sh), ptr(qcl_sh), ptr(tracer_sh), nullptr, ptr(w2p_sh), ptr(conv_prog_flx_sh), nullptr, ptr(cape_out_sh), ptr(cclwp_sh), ptr(ccw_sh), ptr(cca_sh), ptr(dbcfbydt_sh), ptr(dcffbydt_sh), ptr(dcflbydt_sh), ptr(dqbydt_sh), ptr(dqcfbydt_sh), ptr(dqclbydt_sh), ptr(dthbydt_sh), ptr(dubydt_sh), ptr(dvbydt_sh), ptr(dtrabydt_sh), ptr(detrain_up_sh), ptr(detrain_dwn_sh), ptr(entrain_up_sh), ptr(entrain_dwn_sh), ptr(iccb_sh), ptr(icct_sh), ptr(lcca_sh), ptr(lcbase_sh), ptr(lctop_sh), ptr(rain_sh), ptr(snow_sh), ptr(rain_3d_sh), ptr(snow_3d_sh), ptr(up_flux_sh), ptr(up_flux_half_sh), ptr(dwn_flux_sh), ptr(uw_shall_sh), ptr(vw_shall_sh), ptr(tcw_sh), ptr(cca_2d_sh), ptr(kterm_sh), ptr(ind_shall_sh), ptr(dt_dd_temp), ptr(dq_dd_temp), ptr(area_ud_temp));
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e23 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e23; ++i) {
+    { const int _e23 = n_sh;
+    for (i = 1; i <= _e23; ++i) {
       cape_out(shi(i)) = cape_out_sh(i);
       cclwp(shi(i)) = cclwp_sh(i);
       iccb(shi(i)) = iccb_sh(i);
@@ -5171,12 +4981,12 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
       kterm_shall(shi(i)) = kterm_sh(i);
       cca_2d(shi(i)) = cca_2d_sh(i);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mom) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e24 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e24; ++k) {
+    if (l_mom) {
+      { const int _e24 = nlev;
+      for (k = 1; k <= _e24; ++k) {
         { const int _e25 = n_sh;
         for (i = 1; i <= _e25; ++i) {
           dubydt(shi(i), k) = dubydt_sh(i, k);
@@ -5184,31 +4994,31 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_w_eqn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e26 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e26; ++k) {
+    if (flg_w_eqn) {
+      { const int _e26 = nlev;
+      for (k = 1; k <= _e26; ++k) {
         { const int _e27 = n_sh;
         for (i = 1; i <= _e27; ++i) {
           w2p(shi(i), k) = w2p_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_prog_flx) {
+    if (l_conv_prog_flx) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_area_ud) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e28 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e28; ++k) {
+    if (flg_area_ud) {
+      { const int _e28 = nlev;
+      for (k = 1; k <= _e28; ++k) {
         { const int _e29 = n_sh;
         for (i = 1; i <= _e29; ++i) {
           area_ud(shi(i), k) = area_ud_temp(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e30 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e30; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e31 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e31; ++i) {
+    { const int _e30 = nlev;
+    for (k = 1; k <= _e30; ++k) {
+      { const int _e31 = n_sh;
+      for (i = 1; i <= _e31; ++i) {
         dthbydt(shi(i), k) = dthbydt_sh(i, k);
         dcflbydt(shi(i), k) = dcflbydt_sh(i, k);
         dcffbydt(shi(i), k) = dcffbydt_sh(i, k);
@@ -5217,42 +5027,42 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         dt_dd(shi(i), k) = dt_dd_temp(i, k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e32 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e32; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e33 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e33; ++i) {
+    { const int _e32 = n_cca_lev;
+    for (k = 1; k <= _e32; ++k) {
+      { const int _e33 = n_sh;
+      for (i = 1; i <= _e33; ++i) {
         cca(shi(i), k) = cca_sh(i, k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e34 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e34; ++i) {
+    { const int _e34 = n_sh;
+    for (i = 1; i <= _e34; ++i) {
       iccb0(shi(i)) = iccb(shi(i));
       icct0(shi(i)) = icct(shi(i));
       cclwp0(shi(i)) = cclwp(shi(i));
       lcbase0(shi(i)) = lcbase(shi(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e35 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e35; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e36 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e36; ++i) {
+    { const int _e35 = nlev;
+    for (k = 1; k <= _e35; ++k) {
+      { const int _e36 = n_sh;
+      for (i = 1; i <= _e36; ++i) {
         ccw0(shi(i), k) = (ccw_sh(i, k) * ccw_sh_knob);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e37 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e37; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e38 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e38; ++i) {
+    { const int _e37 = n_cca_lev;
+    for (k = 1; k <= _e37; ++k) {
+      { const int _e38 = n_sh;
+      for (i = 1; i <= _e38; ++i) {
         cca0(shi(i), k) = (cca_sh(i, k) * cca_sh_knob);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_cca_sh_prog) {
+    if (l_cca_sh_prog) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_hist) {
+    if (l_conv_hist) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_shallow == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mr_physics) {
+    if ((iconv_shallow == 1)) {
+      if (l_mr_physics) {
         { const int _e39 = nlev;
         for (k = 1; k <= _e39; ++k) {
           { const int _e40 = n_sh;
@@ -5270,56 +5080,56 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
     } else {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_up_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e41 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e41; ++k) {
+    if (flg_up_flx) {
+      { const int _e41 = nlev;
+      for (k = 1; k <= _e41; ++k) {
         { const int _e42 = n_sh;
         for (i = 1; i <= _e42; ++i) {
           up_flux(shi(i), k) = up_flux_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((flg_up_flx_half && (iconv_shallow == 1))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e43 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e43; ++k) {
+    if ((flg_up_flx_half && (iconv_shallow == 1))) {
+      { const int _e43 = nlev;
+      for (k = 1; k <= _e43; ++k) {
         { const int _e44 = n_sh;
         for (i = 1; i <= _e44; ++i) {
           up_flux_half(shi(i), k) = up_flux_half_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_uw_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e45 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e45; ++k) {
+    if (flg_uw_shall) {
+      { const int _e45 = nlev;
+      for (k = 1; k <= _e45; ++k) {
         { const int _e46 = n_sh;
         for (i = 1; i <= _e46; ++i) {
           uw_shall(shi(i), k) = uw_shall_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_vw_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e47 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e47; ++k) {
+    if (flg_vw_shall) {
+      { const int _e47 = nlev;
+      for (k = 1; k <= _e47; ++k) {
         { const int _e48 = n_sh;
         for (i = 1; i <= _e48; ++i) {
           vw_shall(shi(i), k) = vw_shall_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_mf_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e49 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e49; ++k) {
+    if (flg_mf_shall) {
+      { const int _e49 = nlev;
+      for (k = 1; k <= _e49; ++k) {
         { const int _e50 = n_sh;
         for (i = 1; i <= _e50; ++i) {
           mf_shall(shi(i), k) = up_flux_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_shallow == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_entr_up) {
+    if ((iconv_shallow == 1)) {
+      if (flg_entr_up) {
         { const int _e51 = nlev;
         for (k = 1; k <= _e51; ++k) {
           { const int _e52 = n_sh;
@@ -5328,7 +5138,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_detr_up) {
+      if (flg_detr_up) {
         { const int _e53 = nlev;
         for (k = 1; k <= _e53; ++k) {
           { const int _e54 = n_sh;
@@ -5337,7 +5147,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_entr_dwn) {
+      if (flg_entr_dwn) {
         { const int _e55 = nlev;
         for (k = 1; k <= _e55; ++k) {
           { const int _e56 = n_sh;
@@ -5346,7 +5156,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_detr_dwn) {
+      if (flg_detr_dwn) {
         { const int _e57 = nlev;
         for (k = 1; k <= _e57; ++k) {
           { const int _e58 = n_sh;
@@ -5356,26 +5166,26 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dt_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e59 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e59; ++k) {
+    if (flg_dt_shall) {
+      { const int _e59 = nlev;
+      for (k = 1; k <= _e59; ++k) {
         { const int _e60 = n_sh;
         for (i = 1; i <= _e60; ++i) {
           dt_shall(shi(i), k) = dthbydt_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dq_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e61 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e61; ++k) {
+    if (flg_dq_shall) {
+      { const int _e61 = nlev;
+      for (k = 1; k <= _e61; ++k) {
         { const int _e62 = n_sh;
         for (i = 1; i <= _e62; ++i) {
           dq_shall(shi(i), k) = dqbydt_sh(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mom) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_du_shall) {
+    if (l_mom) {
+      if (flg_du_shall) {
         { const int _e63 = nlev;
         for (k = 1; k <= _e63; ++k) {
           { const int _e64 = n_sh;
@@ -5384,7 +5194,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_dv_shall) {
+      if (flg_dv_shall) {
         { const int _e65 = nlev;
         for (k = 1; k <= _e65; ++k) {
           { const int _e66 = n_sh;
@@ -5394,9 +5204,9 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e73 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e73; ++ktra) {
+    if (l_tracer) {
+      { const int _e73 = ntra;
+      for (ktra = 1; ktra <= _e73; ++ktra) {
         { const int _e74 = nlev;
         for (k = 1; k <= _e74; ++k) {
           { const int _e75 = n_sh;
@@ -5406,56 +5216,56 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e67 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e67; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e68 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e68; ++i) {
+    { const int _e67 = nlev;
+    for (k = 1; k <= _e67; ++k) {
+      { const int _e68 = n_sh;
+      for (i = 1; i <= _e68; ++i) {
         rain_3d(shi(i), k) = rain_3d_sh(i, k);
         snow_3d(shi(i), k) = snow_3d_sh(i, k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((iconv_congestus == 1)) {
+  if ((iconv_congestus == 1)) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (((iconv_mid > 0) && (n_md > 0))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e69 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e69; ++i) {
+  if (((iconv_mid > 0) && (n_md > 0))) {
+    { const int _e69 = n_md;
+    for (i = 1; i <= _e69; ++i) {
       cca_2d_md(i) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    rho_dry_temp = A2<double>(1, n_md, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    rho_dry_theta_temp = A2<double>(1, n_md, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    j = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e70 = seg_size;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e70; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mid(i)) {
+    rho_dry_temp = A2<double>(1, n_md, 1, nlev);
+    rho_dry_theta_temp = A2<double>(1, n_md, 1, nlev);
+    j = 0;
+    { const int _e70 = seg_size;
+    for (i = 1; i <= _e70; ++i) {
+      if (l_mid(i)) {
         j = (j + 1);
         mdi(j) = i;
       }
     } }
     { const auto _c71 = midtrig_opt;
-    LFRIC_CDEV_STAGE(__LINE__);    if (_c71 == mtrig_ntmlplus2) {
+    if (_c71 == mtrig_ntmlplus2) {
       LFRIC_CDEV_FAIL();
     }
     else if (_c71 == mtrig_ntmlplus1) {
       LFRIC_CDEV_FAIL();
     }
     else if (_c71 == mtrig_ntml) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e72 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e72; ++i) {
+      { const int _e72 = n_md;
+      for (i = 1; i <= _e72; ++i) {
         midtrig(i) = std::max<int>(std::max<int>(std::max<int>(ntml(mdi(i)), (kterm_shall(mdi(i)) + 1)), (kterm_congest(mdi(i)) + 1)), (kterm_deep(mdi(i)) + 1));
       } }
     }
     else if (_c71 == mtrig_surface) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e73 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e73; ++i) {
+      { const int _e73 = n_md;
+      for (i = 1; i <= _e73; ++i) {
         midtrig(i) = std::max<int>(std::max<int>(std::max<int>(1, (kterm_shall(mdi(i)) + 1)), (kterm_congest(mdi(i)) + 1)), (kterm_deep(mdi(i)) + 1));
       } }
     }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e74 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e74; ++j) {
+    { const int _e74 = n_md;
+    for (j = 1; j <= _e74; ++j) {
       bland_md(j) = bland(mdi(j));
       ntml_md(j) = ntml(mdi(j));
       ntpar_md(j) = ntpar(mdi(j));
@@ -5469,10 +5279,10 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
       ftl_md(j) = ftl(mdi(j));
       fqt_md(j) = fqt(mdi(j));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e75 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 0; k <= _e75; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e76 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e76; ++i) {
+    { const int _e75 = nlev;
+    for (k = 0; k <= _e75; ++k) {
+      { const int _e76 = n_md;
+      for (i = 1; i <= _e76; ++i) {
         p_layer_centres_md(i, k) = p_layer_centres(mdi(i), k);
         p_layer_boundaries_md(i, k) = p_layer_boundaries(mdi(i), k);
         exner_layer_centres_md(i, k) = exner_layer_centres(mdi(i), k);
@@ -5480,10 +5290,10 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         r_theta_md(i, k) = r_theta(mdi(i), k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e77 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e77; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e78 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e78; ++i) {
+    { const int _e77 = nlev;
+    for (k = 1; k <= _e77; ++k) {
+      { const int _e78 = n_md;
+      for (i = 1; i <= _e78; ++i) {
         u_md(i, k) = u(mdi(i), k);
         v_md(i, k) = v(mdi(i), k);
         w_md(i, k) = w(mdi(i), k);
@@ -5504,34 +5314,34 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         dr_across_rh_md(i, k) = dr_across_rh(mdi(i), k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_progn_tnuc) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e21 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e21; ++k) {
+    if (l_progn_tnuc) {
+      { const int _e21 = nlev;
+      for (k = 1; k <= _e21; ++k) {
         { const int _e22 = n_md;
         for (j = 1; j <= _e22; ++j) {
           tnuc_new_md(j, k) = tnuc_new(mdi(j), k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_prog_precip) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e79 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e79; ++k) {
+    if (l_conv_prog_precip) {
+      { const int _e79 = nlev;
+      for (k = 1; k <= _e79; ++k) {
         { const int _e80 = n_md;
         for (j = 1; j <= _e80; ++j) {
           conv_prog_precip_md(j, k) = conv_prog_precip(mdi(j), k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_prog_flx) {
+    if (l_conv_prog_flx) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e81 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e81; ++i) {
+    { const int _e81 = n_md;
+    for (i = 1; i <= _e81; ++i) {
       iccb_md(i) = iccb(mdi(i));
       icct_md(i) = icct(mdi(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_mid == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mr_physics) {
+    if ((iconv_mid == 1)) {
+      if (l_mr_physics) {
         { const int _e82 = nlev;
         for (k = 1; k <= _e82; ++k) {
           { const int _e83 = n_md;
@@ -5549,13 +5359,13 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
     } else {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e28 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e28; ++ktra) {
+    if (l_tracer) {
+      { const int _e28 = ntra;
+      for (ktra = 1; ktra <= _e28; ++ktra) {
         { const int _e29 = trlev;
         for (k = 1; k <= _e29; ++k) {
           { const int _e30 = n_md;
@@ -5572,31 +5382,31 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    dt_dd_temp = A2<double>(1, n_md, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    dq_dd_temp = A2<double>(1, n_md, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    area_ud_temp = A2<double>(1, n_md, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_mid == 1)) {
+    dt_dd_temp = A2<double>(1, n_md, 1, nlev);
+    dq_dd_temp = A2<double>(1, n_md, 1, nlev);
+    area_ud_temp = A2<double>(1, n_md, 1, nlev);
+    if ((iconv_mid == 1)) {
       mid_conv_6a(nbl, nlev, ntra, n_wtrac, n_cca_lev, n_md, trlev, ptr(bland_md), ptr(w_max_md), ptr(exner_rho_levels_md), ptr(exner_layer_centres_md), ptr(exner_layer_boundaries_md), l_q_interact, l_tracer, ptr(midtrig), ptr(ntml_md), ptr(ntpar_md), ptr(freeze_lev_md), ptr(pstar_md), ptr(p_layer_centres_md), ptr(p_layer_boundaries_md), ptr(z_theta_md), ptr(z_rho_md), ptr(r_theta_md), ptr(r_rho_md), ptr(rho_theta_md), ptr(rho_md), ptr(rho_dry_theta_temp), ptr(rho_dry_temp), ptr(r2rho_th_md), ptr(r2rho_md), ptr(dr_across_th_md), ptr(dr_across_rh_md), ptr(conv_prog_precip_md), ptr(q_md), ptr(th_md), timestep, ptr(ftl_md), ptr(fqt_md), ptr(u_md), ptr(v_md), ptr(w_md), ptr(recip_pstar_md), ptr(qse_md), l_scm_convss_dg, ptr(g_ccp_md), ptr(h_ccp_md), ptr(ccp_strength_md), ptr(cf_frozen_md), ptr(cf_liquid_md), ptr(qcf_md), ptr(qcl_md), ptr(tracer_md), nullptr, ptr(w2p_md), ptr(conv_prog_flx_md), nullptr, ptr(cape_out_md), ptr(cclwp_md), ptr(ccw_md), ptr(cca_md), ptr(dbcfbydt_md), ptr(dcffbydt_md), ptr(dcflbydt_md), ptr(dqbydt_md), ptr(dqcfbydt_md), ptr(dqclbydt_md), ptr(dthbydt_md), ptr(dubydt_md), ptr(dvbydt_md), ptr(dtrabydt_md), ptr(detrain_up_md), ptr(detrain_dwn_md), ptr(entrain_up_md), ptr(entrain_dwn_md), ptr(iccb_md), ptr(icct_md), ptr(lcca_md), ptr(lcbase_md), ptr(lctop_md), ptr(rain_md), ptr(snow_md), ptr(rain_3d_md), ptr(snow_3d_md), ptr(up_flux_md), ptr(up_flux_half_md), ptr(dwn_flux_md), ptr(l_mid_md), ptr(cca_2d_md), ptr(uw_mid_md), ptr(vw_mid_md), ptr(cfl_limited_md), ptr(dt_dd_temp), ptr(dq_dd_temp), ptr(area_ud_temp), error_point, ptr(tnuc_new_md));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((error_point != 0)) {
+      if ((error_point != 0)) {
         LFRIC_CDEV_FAIL();
       }
     } else {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e84 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e84; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (((iccb_md(i) > 0) && (icct_md(i) > 0))) {
+    { const int _e84 = n_md;
+    for (i = 1; i <= _e84; ++i) {
+      if (((iccb_md(i) > 0) && (icct_md(i) > 0))) {
         iccb(mdi(i)) = iccb_md(i);
         icct(mdi(i)) = icct_md(i);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!cumulus_bl(mdi(i)))) {
+      if ((!cumulus_bl(mdi(i)))) {
         lcca(mdi(i)) = lcca_md(i);
         lcbase(mdi(i)) = lcbase_md(i);
         lctop(mdi(i)) = lctop_md(i);
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e85 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e85; ++i) {
+    { const int _e85 = n_md;
+    for (i = 1; i <= _e85; ++i) {
       cape_out(mdi(i)) = (cape_out(mdi(i)) + cape_out_md(i));
       cclwp(mdi(i)) = (cclwp(mdi(i)) + cclwp_md(i));
       rain(mdi(i)) = (rain(mdi(i)) + rain_md(i));
@@ -5605,19 +5415,19 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
       mid_cfl_limited(mdi(i)) = cfl_limited_md(i);
       l_mid_all(mdi(i)) = l_mid_md(i);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e86 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e86; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e87 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e87; ++i) {
+    { const int _e86 = nlev;
+    for (k = 1; k <= _e86; ++k) {
+      { const int _e87 = n_md;
+      for (i = 1; i <= _e87; ++i) {
         rain_3d(mdi(i), k) = (rain_3d(mdi(i), k) + rain_3d_md(i, k));
         snow_3d(mdi(i), k) = (snow_3d(mdi(i), k) + snow_3d_md(i, k));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mom) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_uw_mid) {
+    if (l_mom) {
+      if (flg_uw_mid) {
         { const int _e88 = nlev;
         for (k = 1; k <= _e88; ++k) {
           { const int _e89 = n_md;
@@ -5626,7 +5436,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_vw_mid) {
+      if (flg_vw_mid) {
         { const int _e90 = nlev;
         for (k = 1; k <= _e90; ++k) {
           { const int _e91 = n_md;
@@ -5635,8 +5445,8 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e92 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e92; ++k) {
+      { const int _e92 = nlev;
+      for (k = 1; k <= _e92; ++k) {
         { const int _e93 = n_md;
         for (i = 1; i <= _e93; ++i) {
           dubydt(mdi(i), k) = (dubydt(mdi(i), k) + dubydt_md(i, k));
@@ -5644,10 +5454,10 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e94 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e94; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e95 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e95; ++i) {
+    { const int _e94 = nlev;
+    for (k = 1; k <= _e94; ++k) {
+      { const int _e95 = n_md;
+      for (i = 1; i <= _e95; ++i) {
         dthbydt(mdi(i), k) = (dthbydt(mdi(i), k) + dthbydt_md(i, k));
         dcflbydt(mdi(i), k) = (dcflbydt(mdi(i), k) + dcflbydt_md(i, k));
         dcffbydt(mdi(i), k) = (dcffbydt(mdi(i), k) + dcffbydt_md(i, k));
@@ -5656,64 +5466,64 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         dt_dd(mdi(i), k) = (dt_dd(mdi(i), k) + dt_dd_temp(i, k));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e96 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e96; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e97 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e97; ++i) {
+    { const int _e96 = n_cca_lev;
+    for (k = 1; k <= _e96; ++k) {
+      { const int _e97 = n_md;
+      for (i = 1; i <= _e97; ++i) {
         cca(mdi(i), k) = (cca(mdi(i), k) + cca_md(i, k));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_w_eqn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e98 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e98; ++k) {
+    if (flg_w_eqn) {
+      { const int _e98 = nlev;
+      for (k = 1; k <= _e98; ++k) {
         { const int _e99 = n_md;
         for (i = 1; i <= _e99; ++i) {
           w2p(mdi(i), k) = (w2p(mdi(i), k) + w2p_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_conv_prog_flx) {
+    if (l_conv_prog_flx) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_area_ud) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e100 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e100; ++k) {
+    if (flg_area_ud) {
+      { const int _e100 = nlev;
+      for (k = 1; k <= _e100; ++k) {
         { const int _e101 = n_md;
         for (i = 1; i <= _e101; ++i) {
           area_ud(mdi(i), k) = (area_ud(mdi(i), k) + area_ud_temp(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e102 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e102; ++i) {
+    { const int _e102 = n_md;
+    for (i = 1; i <= _e102; ++i) {
       cclwp0(mdi(i)) = cclwp(mdi(i));
       iccb0(mdi(i)) = iccb(mdi(i));
       icct0(mdi(i)) = icct(mdi(i));
       lcbase0(mdi(i)) = lcbase(mdi(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e103 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e103; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e104 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e104; ++i) {
+    { const int _e103 = nlev;
+    for (k = 1; k <= _e103; ++k) {
+      { const int _e104 = n_md;
+      for (i = 1; i <= _e104; ++i) {
         ccw0(mdi(i), k) = (ccw0(mdi(i), k) + (ccw_md(i, k) * ccw_md_knob));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e105 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e105; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e106 = n_md;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e106; ++i) {
+    { const int _e105 = n_cca_lev;
+    for (k = 1; k <= _e105; ++k) {
+      { const int _e106 = n_md;
+      for (i = 1; i <= _e106; ++i) {
         cca0(mdi(i), k) = (cca0(mdi(i), k) + (cca_md(i, k) * cca_md_knob));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e107 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e107; ++i) {
+    { const int _e107 = n_md;
+    for (i = 1; i <= _e107; ++i) {
       cca_2d(mdi(i)) = (cca_2d(mdi(i)) + cca_2d_md(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_cca_md_prog) {
+    if (l_cca_md_prog) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iconv_mid == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mr_physics) {
+    if ((iconv_mid == 1)) {
+      if (l_mr_physics) {
         { const int _e108 = nlev;
         for (k = 1; k <= _e108; ++k) {
           { const int _e109 = n_md;
@@ -5731,101 +5541,101 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
     } else {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_up_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e110 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e110; ++k) {
+    if (flg_up_flx) {
+      { const int _e110 = nlev;
+      for (k = 1; k <= _e110; ++k) {
         { const int _e111 = n_md;
         for (i = 1; i <= _e111; ++i) {
           up_flux(mdi(i), k) = (up_flux(mdi(i), k) + up_flux_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_up_flx_half) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e112 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e112; ++k) {
+    if (flg_up_flx_half) {
+      { const int _e112 = nlev;
+      for (k = 1; k <= _e112; ++k) {
         { const int _e113 = n_md;
         for (i = 1; i <= _e113; ++i) {
           up_flux_half(mdi(i), k) = (up_flux_half(mdi(i), k) + up_flux_half_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dwn_flx) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e114 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e114; ++k) {
+    if (flg_dwn_flx) {
+      { const int _e114 = nlev;
+      for (k = 1; k <= _e114; ++k) {
         { const int _e115 = n_md;
         for (i = 1; i <= _e115; ++i) {
           dwn_flux(mdi(i), k) = (dwn_flux(mdi(i), k) + dwn_flux_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_entr_up) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e116 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e116; ++k) {
+    if (flg_entr_up) {
+      { const int _e116 = nlev;
+      for (k = 1; k <= _e116; ++k) {
         { const int _e117 = n_md;
         for (i = 1; i <= _e117; ++i) {
           entrain_up(mdi(i), k) = (entrain_up(mdi(i), k) + entrain_up_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_detr_up) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e118 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e118; ++k) {
+    if (flg_detr_up) {
+      { const int _e118 = nlev;
+      for (k = 1; k <= _e118; ++k) {
         { const int _e119 = n_md;
         for (i = 1; i <= _e119; ++i) {
           detrain_up(mdi(i), k) = (detrain_up(mdi(i), k) + detrain_up_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_entr_dwn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e120 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e120; ++k) {
+    if (flg_entr_dwn) {
+      { const int _e120 = nlev;
+      for (k = 1; k <= _e120; ++k) {
         { const int _e121 = n_md;
         for (i = 1; i <= _e121; ++i) {
           entrain_dwn(mdi(i), k) = (entrain_dwn(mdi(i), k) + entrain_dwn_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_detr_dwn) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e122 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e122; ++k) {
+    if (flg_detr_dwn) {
+      { const int _e122 = nlev;
+      for (k = 1; k <= _e122; ++k) {
         { const int _e123 = n_md;
         for (i = 1; i <= _e123; ++i) {
           detrain_dwn(mdi(i), k) = (detrain_dwn(mdi(i), k) + detrain_dwn_md(i, k));
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_mf_midlev) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e124 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e124; ++k) {
+    if (flg_mf_midlev) {
+      { const int _e124 = nlev;
+      for (k = 1; k <= _e124; ++k) {
         { const int _e125 = n_md;
         for (i = 1; i <= _e125; ++i) {
           mf_midlev(mdi(i), k) = up_flux_md(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dt_midlev) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e126 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e126; ++k) {
+    if (flg_dt_midlev) {
+      { const int _e126 = nlev;
+      for (k = 1; k <= _e126; ++k) {
         { const int _e127 = n_md;
         for (i = 1; i <= _e127; ++i) {
           dt_midlev(mdi(i), k) = dthbydt_md(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_dq_midlev) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e128 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e128; ++k) {
+    if (flg_dq_midlev) {
+      { const int _e128 = nlev;
+      for (k = 1; k <= _e128; ++k) {
         { const int _e129 = n_md;
         for (i = 1; i <= _e129; ++i) {
           dq_midlev(mdi(i), k) = dqbydt_md(i, k);
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mom) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_du_midlev) {
+    if (l_mom) {
+      if (flg_du_midlev) {
         { const int _e130 = nlev;
         for (k = 1; k <= _e130; ++k) {
           { const int _e131 = n_md;
@@ -5834,7 +5644,7 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (flg_dv_midlev) {
+      if (flg_dv_midlev) {
         { const int _e132 = nlev;
         for (k = 1; k <= _e132; ++k) {
           { const int _e133 = n_md;
@@ -5844,9 +5654,9 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e83 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e83; ++ktra) {
+    if (l_tracer) {
+      { const int _e83 = ntra;
+      for (ktra = 1; ktra <= _e83; ++ktra) {
         { const int _e84 = nlev;
         for (k = 1; k <= _e84; ++k) {
           { const int _e85 = n_md;
@@ -5856,25 +5666,25 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+    if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  nconv_all = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e134 = seg_size;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e134; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((cumulus_bl(i) || l_mid_all(i))) {
-      LFRIC_CDEV_STAGE(__LINE__);      nconv_all = (nconv_all + 1);
+  nconv_all = 0;
+  { const int _e134 = seg_size;
+  for (i = 1; i <= _e134; ++i) {
+    if ((cumulus_bl(i) || l_mid_all(i))) {
+      nconv_all = (nconv_all + 1);
       index1(nconv_all) = i;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_tracer && ((nconv_all > 0)))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e87 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e87; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e88 = nconv_all;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e88; ++i) {
+  if ((l_tracer && ((nconv_all > 0)))) {
+    { const int _e87 = ntra;
+    for (ktra = 1; ktra <= _e87; ++ktra) {
+      { const int _e88 = nconv_all;
+      for (i = 1; i <= _e88; ++i) {
         limited_step(i) = timestep;
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e89 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e89; ++k) {
+      { const int _e89 = nlev;
+      for (k = 1; k <= _e89; ++k) {
         { const int _e90 = nconv_all;
         for (j = 1; j <= _e90; ++j) {
           i = index1(j);
@@ -5886,8 +5696,8 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
           }
         } }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e91 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e91; ++k) {
+      { const int _e91 = nlev;
+      for (k = 1; k <= _e91; ++k) {
         { const int _e92 = nconv_all;
         for (j = 1; j <= _e92; ++j) {
           i = index1(j);
@@ -5896,12 +5706,12 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e135 = seg_size;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e135; ++i) {
+  { const int _e135 = seg_size;
+  for (i = 1; i <= _e135; ++i) {
     cca(i, n_cca_lev) = 0.0;
     cca0(i, n_cca_lev) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((std::max<int>(std::max<int>(n_dp, n_sh), n_md) > 0)) {
+  if ((std::max<int>(std::max<int>(n_dp, n_sh), n_md) > 0)) {
   }
   return;
 }
@@ -5909,7 +5719,6 @@ KOKKOS_INLINE_FUNCTION void glue_conv_6a(int ncells, int seg_size, int nlev, int
 // ---- from science/physics_schemes/um/init_conv6a_mod.cpp
 
 KOKKOS_INLINE_FUNCTION void init_6a_rain(int npnts, int nlev, int n_sh, int n_dp, int n_cg, int n_md, double* rain_3d_sh_p, double* snow_3d_sh_p, double* rain_3d_dp_p, double* snow_3d_dp_p, double* rain_3d_cg_p, double* snow_3d_cg_p, double* rain_3d_md_p, double* snow_3d_md_p, double* ind_cape_reduced_p, double* cape_ts_used_p, double* ind_deep_p, double* ind_shall_p, int* kterm_deep_p, int* kterm_shall_p, int* kterm_congest_p) {
-  LFRIC_CDEV_TRACE("init_6a_rain");
   V2<double> rain_3d_sh{rain_3d_sh_p, 1, (n_sh), 1};
   V2<double> snow_3d_sh{snow_3d_sh_p, 1, (n_sh), 1};
   V2<double> rain_3d_dp{rain_3d_dp_p, 1, (n_dp), 1};
@@ -5930,40 +5739,40 @@ KOKKOS_INLINE_FUNCTION void init_6a_rain(int npnts, int nlev, int n_sh, int n_dp
   [[maybe_unused]] int i = uninit_value<int>();
   [[maybe_unused]] int k = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = nlev;
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = n_sh;
+    for (i = 1; i <= _e2; ++i) {
       rain_3d_sh(i, k) = 0.0;
       snow_3d_sh(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e3; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = n_dp;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e4; ++i) {
+  { const int _e3 = nlev;
+  for (k = 1; k <= _e3; ++k) {
+    { const int _e4 = n_dp;
+    for (i = 1; i <= _e4; ++i) {
       rain_3d_dp(i, k) = 0.0;
       snow_3d_dp(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e5; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = n_cg;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e6; ++i) {
+  { const int _e5 = nlev;
+  for (k = 1; k <= _e5; ++k) {
+    { const int _e6 = n_cg;
+    for (i = 1; i <= _e6; ++i) {
       rain_3d_cg(i, k) = 0.0;
       snow_3d_cg(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e7 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e7; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e8; ++i) {
+  { const int _e7 = nlev;
+  for (k = 1; k <= _e7; ++k) {
+    { const int _e8 = n_md;
+    for (i = 1; i <= _e8; ++i) {
       rain_3d_md(i, k) = 0.0;
       snow_3d_md(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e9 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e9; ++i) {
+  { const int _e9 = npnts;
+  for (i = 1; i <= _e9; ++i) {
     ind_cape_reduced(i) = 0.0;
     cape_ts_used(i) = 0.0;
     ind_deep(i) = 0.0;
@@ -5976,7 +5785,6 @@ KOKKOS_INLINE_FUNCTION void init_6a_rain(int npnts, int nlev, int n_sh, int n_dp
 }
 
 KOKKOS_INLINE_FUNCTION void init_6a_w2p(int nlev, int n_sh, int n_dp, int n_cg, int n_md, double* w2p_sh_p, double* w2p_cg_p, double* w2p_md_p, double* w2p_dp_p) {
-  LFRIC_CDEV_TRACE("init_6a_w2p");
   V2<double> w2p_sh{w2p_sh_p, 1, (n_sh), 1};
   V2<double> w2p_cg{w2p_cg_p, 1, (n_cg), 1};
   V2<double> w2p_md{w2p_md_p, 1, (n_md), 1};
@@ -5986,22 +5794,22 @@ KOKKOS_INLINE_FUNCTION void init_6a_w2p(int nlev, int n_sh, int n_dp, int n_cg, 
   [[maybe_unused]] int i = uninit_value<int>();
   [[maybe_unused]] int k = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = nlev;
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = n_sh;
+    for (i = 1; i <= _e2; ++i) {
       w2p_sh(i, k) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = n_md;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
+    { const int _e3 = n_md;
+    for (i = 1; i <= _e3; ++i) {
       w2p_md(i, k) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = n_dp;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e4; ++i) {
+    { const int _e4 = n_dp;
+    for (i = 1; i <= _e4; ++i) {
       w2p_dp(i, k) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = n_cg;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e5; ++i) {
+    { const int _e5 = n_cg;
+    for (i = 1; i <= _e5; ++i) {
       w2p_cg(i, k) = 0.0;
     } }
   } }
@@ -6009,7 +5817,6 @@ KOKKOS_INLINE_FUNCTION void init_6a_w2p(int nlev, int n_sh, int n_dp, int n_cg, 
 }
 
 KOKKOS_INLINE_FUNCTION void init_6a_npnts(int npnts, int nlev, int n_cca_lev, int np_field, int n_wtrac, double* dqbydt_p, double* dthbydt_p, double* dqclbydt_p, double* dqcfbydt_p, double* dcflbydt_p, double* dcffbydt_p, double* dbcfbydt_p, double* dqbydt_wtrac_p, double* dqclbydt_wtrac_p, double* dqcfbydt_wtrac_p, double* ccw_p, double* cca_p, double* dt_dd_p, double* dq_dd_p, double* du_dd_p, double* dv_dd_p, double* area_ud_p, double* area_dd_p, double* up_flux_p, double* up_flux_half_p, double* dwn_flux_p, double* entrain_up_p, double* detrain_up_p, double* entrain_dwn_p, double* detrain_dwn_p, double* mf_deep_p, double* mf_congest_p, double* mf_shall_p, double* mf_midlev_p, double* dt_deep_p, double* dt_congest_p, double* dt_shall_p, double* dt_midlev_p, double* dq_deep_p, double* dq_congest_p, double* dq_shall_p, double* dq_midlev_p, double* du_deep_p, double* du_congest_p, double* du_shall_p, double* du_midlev_p, double* dv_deep_p, double* dv_congest_p, double* dv_shall_p, double* dv_midlev_p, double* wqt_flux_sh_p, double* wql_flux_sh_p, double* wthetal_flux_sh_p, double* wthetav_flux_sh_p, double* uw_deep_p, double* vw_deep_p, double* uw_shall_p, double* vw_shall_p, double* uw_mid_p, double* vw_mid_p) {
-  LFRIC_CDEV_TRACE("init_6a_npnts");
   using cv_stash_flg_mod::flg_up_flx;
   using cv_stash_flg_mod::flg_up_flx_half;
   using cv_stash_flg_mod::flg_dwn_flx;
@@ -6109,10 +5916,10 @@ KOKKOS_INLINE_FUNCTION void init_6a_npnts(int npnts, int nlev, int n_cca_lev, in
   [[maybe_unused]] int k = uninit_value<int>();
   [[maybe_unused]] int i_wt = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = nlev;
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       dqbydt(i, k) = 0.0;
       dthbydt(i, k) = 0.0;
       dqclbydt(i, k) = 0.0;
@@ -6129,345 +5936,345 @@ KOKKOS_INLINE_FUNCTION void init_6a_npnts(int npnts, int nlev, int n_cca_lev, in
       area_dd(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = n_cca_lev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e3; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e4; ++i) {
+  { const int _e3 = n_cca_lev;
+  for (k = 1; k <= _e3; ++k) {
+    { const int _e4 = npnts;
+    for (i = 1; i <= _e4; ++i) {
       cca(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_up_flx) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e5; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e6; ++i) {
+  if (flg_up_flx) {
+    { const int _e5 = nlev;
+    for (k = 1; k <= _e5; ++k) {
+      { const int _e6 = npnts;
+      for (i = 1; i <= _e6; ++i) {
         up_flux(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_up_flx_half) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e7; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e8; ++i) {
+  if (flg_up_flx_half) {
+    { const int _e7 = nlev;
+    for (k = 1; k <= _e7; ++k) {
+      { const int _e8 = npnts;
+      for (i = 1; i <= _e8; ++i) {
         up_flux_half(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dwn_flx) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e9; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e10; ++i) {
+  if (flg_dwn_flx) {
+    { const int _e9 = nlev;
+    for (k = 1; k <= _e9; ++k) {
+      { const int _e10 = npnts;
+      for (i = 1; i <= _e10; ++i) {
         dwn_flux(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e11; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e12 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e12; ++i) {
+  if (flg_entr_up) {
+    { const int _e11 = nlev;
+    for (k = 1; k <= _e11; ++k) {
+      { const int _e12 = npnts;
+      for (i = 1; i <= _e12; ++i) {
         entrain_up(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e13 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e13; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e14 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e14; ++i) {
+  if (flg_detr_up) {
+    { const int _e13 = nlev;
+    for (k = 1; k <= _e13; ++k) {
+      { const int _e14 = npnts;
+      for (i = 1; i <= _e14; ++i) {
         detrain_up(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_dwn) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e15 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e15; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e16; ++i) {
+  if (flg_entr_dwn) {
+    { const int _e15 = nlev;
+    for (k = 1; k <= _e15; ++k) {
+      { const int _e16 = npnts;
+      for (i = 1; i <= _e16; ++i) {
         entrain_dwn(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_dwn) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e17 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e17; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e18 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e18; ++i) {
+  if (flg_detr_dwn) {
+    { const int _e17 = nlev;
+    for (k = 1; k <= _e17; ++k) {
+      { const int _e18 = npnts;
+      for (i = 1; i <= _e18; ++i) {
         detrain_dwn(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_mf_deep) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e19 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e19; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e20 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e20; ++i) {
+  if (flg_mf_deep) {
+    { const int _e19 = nlev;
+    for (k = 1; k <= _e19; ++k) {
+      { const int _e20 = npnts;
+      for (i = 1; i <= _e20; ++i) {
         mf_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_mf_congest) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e21 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e21; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e22 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e22; ++i) {
+  if (flg_mf_congest) {
+    { const int _e21 = nlev;
+    for (k = 1; k <= _e21; ++k) {
+      { const int _e22 = npnts;
+      for (i = 1; i <= _e22; ++i) {
         mf_congest(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_mf_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e23 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e23; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e24 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e24; ++i) {
+  if (flg_mf_shall) {
+    { const int _e23 = nlev;
+    for (k = 1; k <= _e23; ++k) {
+      { const int _e24 = npnts;
+      for (i = 1; i <= _e24; ++i) {
         mf_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_mf_midlev) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e25 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e25; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e26 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e26; ++i) {
+  if (flg_mf_midlev) {
+    { const int _e25 = nlev;
+    for (k = 1; k <= _e25; ++k) {
+      { const int _e26 = npnts;
+      for (i = 1; i <= _e26; ++i) {
         mf_midlev(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dt_deep) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e27 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e27; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e28 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e28; ++i) {
+  if (flg_dt_deep) {
+    { const int _e27 = nlev;
+    for (k = 1; k <= _e27; ++k) {
+      { const int _e28 = npnts;
+      for (i = 1; i <= _e28; ++i) {
         dt_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dt_congest) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e29 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e29; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e30 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e30; ++i) {
+  if (flg_dt_congest) {
+    { const int _e29 = nlev;
+    for (k = 1; k <= _e29; ++k) {
+      { const int _e30 = npnts;
+      for (i = 1; i <= _e30; ++i) {
         dt_congest(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dt_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e31 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e31; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e32 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e32; ++i) {
+  if (flg_dt_shall) {
+    { const int _e31 = nlev;
+    for (k = 1; k <= _e31; ++k) {
+      { const int _e32 = npnts;
+      for (i = 1; i <= _e32; ++i) {
         dt_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dt_midlev) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e33 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e33; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e34 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e34; ++i) {
+  if (flg_dt_midlev) {
+    { const int _e33 = nlev;
+    for (k = 1; k <= _e33; ++k) {
+      { const int _e34 = npnts;
+      for (i = 1; i <= _e34; ++i) {
         dt_midlev(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dq_deep) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e35 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e35; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e36 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e36; ++i) {
+  if (flg_dq_deep) {
+    { const int _e35 = nlev;
+    for (k = 1; k <= _e35; ++k) {
+      { const int _e36 = npnts;
+      for (i = 1; i <= _e36; ++i) {
         dq_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dq_congest) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e37 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e37; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e38 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e38; ++i) {
+  if (flg_dq_congest) {
+    { const int _e37 = nlev;
+    for (k = 1; k <= _e37; ++k) {
+      { const int _e38 = npnts;
+      for (i = 1; i <= _e38; ++i) {
         dq_congest(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dq_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e39 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e39; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e40 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e40; ++i) {
+  if (flg_dq_shall) {
+    { const int _e39 = nlev;
+    for (k = 1; k <= _e39; ++k) {
+      { const int _e40 = npnts;
+      for (i = 1; i <= _e40; ++i) {
         dq_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dq_midlev) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e41 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e41; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e42 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e42; ++i) {
+  if (flg_dq_midlev) {
+    { const int _e41 = nlev;
+    for (k = 1; k <= _e41; ++k) {
+      { const int _e42 = npnts;
+      for (i = 1; i <= _e42; ++i) {
         dq_midlev(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_du_deep) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e43 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e43; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e44 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e44; ++i) {
+  if (flg_du_deep) {
+    { const int _e43 = (nlev + 1);
+    for (k = 1; k <= _e43; ++k) {
+      { const int _e44 = npnts;
+      for (i = 1; i <= _e44; ++i) {
         du_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_du_congest) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e45 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e45; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e46 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e46; ++i) {
+  if (flg_du_congest) {
+    { const int _e45 = (nlev + 1);
+    for (k = 1; k <= _e45; ++k) {
+      { const int _e46 = npnts;
+      for (i = 1; i <= _e46; ++i) {
         du_congest(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_du_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e47 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e47; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e48 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e48; ++i) {
+  if (flg_du_shall) {
+    { const int _e47 = (nlev + 1);
+    for (k = 1; k <= _e47; ++k) {
+      { const int _e48 = npnts;
+      for (i = 1; i <= _e48; ++i) {
         du_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_du_midlev) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e49 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e49; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e50 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e50; ++i) {
+  if (flg_du_midlev) {
+    { const int _e49 = (nlev + 1);
+    for (k = 1; k <= _e49; ++k) {
+      { const int _e50 = npnts;
+      for (i = 1; i <= _e50; ++i) {
         du_midlev(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dv_deep) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e51 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e51; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e52 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e52; ++i) {
+  if (flg_dv_deep) {
+    { const int _e51 = (nlev + 1);
+    for (k = 1; k <= _e51; ++k) {
+      { const int _e52 = npnts;
+      for (i = 1; i <= _e52; ++i) {
         dv_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dv_congest) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e53 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e53; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e54 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e54; ++i) {
+  if (flg_dv_congest) {
+    { const int _e53 = (nlev + 1);
+    for (k = 1; k <= _e53; ++k) {
+      { const int _e54 = npnts;
+      for (i = 1; i <= _e54; ++i) {
         dv_congest(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dv_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e55 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e55; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e56 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e56; ++i) {
+  if (flg_dv_shall) {
+    { const int _e55 = (nlev + 1);
+    for (k = 1; k <= _e55; ++k) {
+      { const int _e56 = npnts;
+      for (i = 1; i <= _e56; ++i) {
         dv_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dv_midlev) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e57 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e57; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e58 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e58; ++i) {
+  if (flg_dv_midlev) {
+    { const int _e57 = (nlev + 1);
+    for (k = 1; k <= _e57; ++k) {
+      { const int _e58 = npnts;
+      for (i = 1; i <= _e58; ++i) {
         dv_midlev(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_wqt_flux) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e59 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e59; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e60 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e60; ++i) {
+  if (flg_wqt_flux) {
+    { const int _e59 = nlev;
+    for (k = 1; k <= _e59; ++k) {
+      { const int _e60 = npnts;
+      for (i = 1; i <= _e60; ++i) {
         wqt_flux_sh(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_wql_flux) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e61 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e61; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e62 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e62; ++i) {
+  if (flg_wql_flux) {
+    { const int _e61 = nlev;
+    for (k = 1; k <= _e61; ++k) {
+      { const int _e62 = npnts;
+      for (i = 1; i <= _e62; ++i) {
         wql_flux_sh(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_wthetal_flux) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e63 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e63; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e64 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e64; ++i) {
+  if (flg_wthetal_flux) {
+    { const int _e63 = nlev;
+    for (k = 1; k <= _e63; ++k) {
+      { const int _e64 = npnts;
+      for (i = 1; i <= _e64; ++i) {
         wthetal_flux_sh(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_wthetav_flux) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e65 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e65; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e66 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e66; ++i) {
+  if (flg_wthetav_flux) {
+    { const int _e65 = nlev;
+    for (k = 1; k <= _e65; ++k) {
+      { const int _e66 = npnts;
+      for (i = 1; i <= _e66; ++i) {
         wthetav_flux_sh(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_uw_dp) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e67 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e67; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e68 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e68; ++i) {
+  if (flg_uw_dp) {
+    { const int _e67 = nlev;
+    for (k = 1; k <= _e67; ++k) {
+      { const int _e68 = npnts;
+      for (i = 1; i <= _e68; ++i) {
         uw_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_vw_dp) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e69 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e69; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e70 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e70; ++i) {
+  if (flg_vw_dp) {
+    { const int _e69 = nlev;
+    for (k = 1; k <= _e69; ++k) {
+      { const int _e70 = npnts;
+      for (i = 1; i <= _e70; ++i) {
         vw_deep(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_uw_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e71 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e71; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e72 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e72; ++i) {
+  if (flg_uw_shall) {
+    { const int _e71 = nlev;
+    for (k = 1; k <= _e71; ++k) {
+      { const int _e72 = npnts;
+      for (i = 1; i <= _e72; ++i) {
         uw_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_vw_shall) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e73 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e73; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e74 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e74; ++i) {
+  if (flg_vw_shall) {
+    { const int _e73 = nlev;
+    for (k = 1; k <= _e73; ++k) {
+      { const int _e74 = npnts;
+      for (i = 1; i <= _e74; ++i) {
         vw_shall(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_uw_mid) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e75 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e75; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e76 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e76; ++i) {
+  if (flg_uw_mid) {
+    { const int _e75 = nlev;
+    for (k = 1; k <= _e75; ++k) {
+      { const int _e76 = npnts;
+      for (i = 1; i <= _e76; ++i) {
         uw_mid(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_vw_mid) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e77 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e77; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e78 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e78; ++i) {
+  if (flg_vw_mid) {
+    { const int _e77 = nlev;
+    for (k = 1; k <= _e77; ++k) {
+      { const int _e78 = npnts;
+      for (i = 1; i <= _e78; ++i) {
         vw_mid(i, k) = 0.0;
       } }
     } }
@@ -6476,7 +6283,6 @@ KOKKOS_INLINE_FUNCTION void init_6a_npnts(int npnts, int nlev, int n_cca_lev, in
 }
 
 KOKKOS_INLINE_FUNCTION void init_6a_moist(int npnts, int nlev, int np_field, int ntra, double* rho_theta_p, double* rho_dry_theta_p, double* mt_p, double* dubydt_p, double* dvbydt_p, double* dtrabydt_p, lg l_tracer) {
-  LFRIC_CDEV_TRACE("init_6a_moist");
   using cv_run_mod::l_mom;
   V2<double> rho_theta{rho_theta_p, 1, (np_field), 1};
   V2<double> rho_dry_theta{rho_dry_theta_p, 1, (np_field), 1};
@@ -6490,28 +6296,28 @@ KOKKOS_INLINE_FUNCTION void init_6a_moist(int npnts, int nlev, int np_field, int
   [[maybe_unused]] int k = uninit_value<int>();
   [[maybe_unused]] int ktra = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e1; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+  { const int _e1 = nlev;
+  for (k = 1; k <= _e1; ++k) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       mt(i, k) = (((rho_theta(i, k) / rho_dry_theta(i, k))) - 1.0);
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = (nlev + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e3; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e4 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e4; ++i) {
+  if (l_mom) {
+    { const int _e3 = (nlev + 1);
+    for (k = 1; k <= _e3; ++k) {
+      { const int _e4 = npnts;
+      for (i = 1; i <= _e4; ++i) {
         dubydt(i, k) = 0.0;
         dvbydt(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e5; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e6; ++k) {
+  if (l_tracer) {
+    { const int _e5 = ntra;
+    for (ktra = 1; ktra <= _e5; ++ktra) {
+      { const int _e6 = nlev;
+      for (k = 1; k <= _e6; ++k) {
         { const int _e7 = npnts;
         for (i = 1; i <= _e7; ++i) {
           dtrabydt(i, k, ktra) = 0.0;
@@ -6528,7 +6334,6 @@ const int deep = 1;
 const int congestus = 2;
 const int shallow = 3;
 KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p, int* ntpar_p, int* start_lev_p, double* exner_layer_centres_p, double* p_layer_boundaries_p, double* p_layer_centres_p, double* z_rho_p, double* conv_prog_precip_p, double* recip_pstar_p, double* entrain_coef_p, double* rhum_p, double* ccp_strength_p, double* zk_p, double* zkp12_p, double* zkp1_p, double* wsc_o_mb_p, double* qsat_lcl_p, double* w_max_p, int conv_indicator, lg* bconv_p, double* pk_p, double* pkp1_p, double* exk_p, double* exkp1_p, double* delpk_p, double* delpkp12_p, double* delpkp1_p, double* delp_uv_k_p, double* delp_uv_kp1_p, double* ekp14_p, double* ekp34_p, double* amdetk_p) {
-  LFRIC_CDEV_TRACE("layer_cn_6a");
   using cv_run_mod::ent_fac_sh;
   using cv_run_mod::ent_fac_dp;
   using cv_run_mod::ent_fac_md;
@@ -6599,21 +6404,21 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
   [[maybe_unused]] double entrain_ccp = uninit_value<double>();
   [[maybe_unused]] int icode = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     ekp14(i) = 0.0;
     ekp34(i) = 0.0;
     amdetk(i) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((conv_indicator == deep)) {
-    LFRIC_CDEV_STAGE(__LINE__);    aekp14 = (ent_fac_dp * ae2);
-    LFRIC_CDEV_STAGE(__LINE__);    aekp34 = (ent_fac_dp * ae2);
+  if ((conv_indicator == deep)) {
+    aekp14 = (ent_fac_dp * ae2);
+    aekp34 = (ent_fac_dp * ae2);
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    aekp14 = (ent_fac_md * ae2);
-    LFRIC_CDEV_STAGE(__LINE__);    aekp34 = (ent_fac_md * ae2);
+    aekp14 = (ent_fac_md * ae2);
+    aekp34 = (ent_fac_md * ae2);
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e2; ++i) {
+  { const int _e2 = npnts;
+  for (i = 1; i <= _e2; ++i) {
     pk(i) = p_layer_centres(i, k);
     pkp12(i) = p_layer_boundaries(i, k);
     pkp1(i) = p_layer_centres(i, (k + 1));
@@ -6627,20 +6432,20 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
     delp_uv_k(i) = (p_layer_centres(i, (k - 1)) - p_layer_centres(i, k));
     delp_uv_kp1(i) = (p_layer_centres(i, k) - p_layer_centres(i, (k + 1)));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((conv_indicator == shallow)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
+  if ((conv_indicator == shallow)) {
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) {
       delp_cld(i) = (p_layer_boundaries(i, ntml(i)) - p_layer_boundaries(i, ntpar(i)));
       pntml(i) = p_layer_boundaries(i, ntml(i));
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((((conv_indicator == deep)) && (((ent_opt_dp == 4) || (ent_opt_dp == 5))))) {
+  if ((((conv_indicator == deep)) && (((ent_opt_dp == 4) || (ent_opt_dp == 5))))) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((conv_indicator == shallow)) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((cldbase_opt_sh == sh_wstar_closure)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e4 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e4; ++i) {
+  if ((conv_indicator == shallow)) {
+    if ((cldbase_opt_sh == sh_wstar_closure)) {
+      { const int _e4 = npnts;
+      for (i = 1; i <= _e4; ++i) {
         if ((k >= ntml(i))) {
           ekp14(i) = (((((ent_fac_sh * wsc_o_mb(i)) * delpkp14(i)) * c_mass_sh) * lfric::dlibm::exp((-(1.0 * fmin2(1.0, (((pntml(i) - pk(i))) / delp_cld(i))))))) / delp_cld(i));
           ekp34(i) = (((((ent_fac_sh * wsc_o_mb(i)) * delpkp34(i)) * c_mass_sh) * lfric::dlibm::exp((-(1.0 * fmin2(1.0, (((pntml(i) - pkp12(i))) / delp_cld(i))))))) / delp_cld(i));
@@ -6656,7 +6461,7 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
     LFRIC_CDEV_FAIL();
   } else {
     { const auto _c5 = ent_opt_md;
-    LFRIC_CDEV_STAGE(__LINE__);    if (_c5 == 0) {
+    if (_c5 == 0) {
       LFRIC_CDEV_FAIL();
     }
     else if (_c5 == 1) {
@@ -6669,8 +6474,8 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
       LFRIC_CDEV_FAIL();
     }
     else if (_c5 == 6) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e6; ++i) {
+      { const int _e6 = npnts;
+      for (i = 1; i <= _e6; ++i) {
         if (((w_max(i) < w_cape_limit) && (qsat_lcl(i) > 0.0))) {
           if ((conv_prog_precip(i, start_lev(i)) > 1.0e-10)) {
             tmp_entrain_coef(i) = ((prog_ent_grad * lfric::dlibm::log10(((conv_prog_precip(i, start_lev(i)) * refqsat) / qsat_lcl(i)))) + prog_ent_int);
@@ -6682,8 +6487,8 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
           tmp_entrain_coef(i) = 1.0;
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e7 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e7; ++i) {
+      { const int _e7 = npnts;
+      for (i = 1; i <= _e7; ++i) {
         ekp14(i) = ((((((tmp_entrain_coef(i) * entcoef) * aekp14) * pk(i)) * delpkp14(i)) * recip_pstar(i)) * recip_pstar(i));
         ekp34(i) = ((((((tmp_entrain_coef(i) * entcoef) * aekp34) * pkp12(i)) * delpkp34(i)) * recip_pstar(i)) * recip_pstar(i));
       } }
@@ -6695,22 +6500,22 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
       LFRIC_CDEV_FAIL();
     }
     else {
-      LFRIC_CDEV_STAGE(__LINE__);      icode = 2;
+      icode = 2;
       LFRIC_CDEV_FAIL();
     }
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((((icvdiag == 4)) || ((icvdiag == 5)))) {
+  if ((((icvdiag == 4)) || ((icvdiag == 5)))) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((conv_indicator == shallow)) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_new_det) {
+  if ((conv_indicator == shallow)) {
+    if (l_new_det) {
       LFRIC_CDEV_FAIL();
     } else if ((cldbase_opt_sh == sh_grey_closure)) {
       LFRIC_CDEV_FAIL();
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e8; ++i) {
+      { const int _e8 = npnts;
+      for (i = 1; i <= _e8; ++i) {
         if ((k > ntml(i))) {
           if ((rhum(i) <= 0.85)) {
             amdetk(i) = (((1.0 + 0.3)) * ((ekp14(i) + ekp34(i))));
@@ -6728,17 +6533,17 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
     LFRIC_CDEV_FAIL();
   } else {
     { const auto _c9 = mdet_opt_md;
-    LFRIC_CDEV_STAGE(__LINE__);    if (_c9 == 0) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e10; ++i) {
+    if (_c9 == 0) {
+      { const int _e10 = npnts;
+      for (i = 1; i <= _e10; ++i) {
         if (bconv(i)) {
           amdetk(i) = ((orig_mdet_fac * ((ekp14(i) + ekp34(i)))) * ((1.0 - (1.0 / aekp34))));
         }
       } }
     }
     else if (_c9 == 1) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e11 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e11; ++i) {
+      { const int _e11 = npnts;
+      for (i = 1; i <= _e11; ++i) {
         LFRIC_CDEV_FAIL();
       } }
     }
@@ -6750,7 +6555,6 @@ KOKKOS_INLINE_FUNCTION void layer_cn_6a(int k, int npnts, int nlev, int* ntml_p,
 // ---- from science/physics_schemes/um/layer_dd-layerd6a.cpp
 
 KOKKOS_INLINE_FUNCTION void layer_dd_6a(int npnts, int k, int kct, double* the_k_p, double* the_km1_p, double* flx_strt_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* exner_layer_centres_p, double* exner_km12_p, double* pstar_p, double* pk_p, double* pkm1_p, double* delpk_p, double* delpkm1_p, double* exk_p, double* exkm1_p, double* amdetk_p, double* ekm14_p, double* ekm34_p, int* kmin_p, lg* bddi_p, double* recip_pstar_p) {
-  LFRIC_CDEV_TRACE("layer_dd_6a");
   using cv_param_mod::ae2;
   using cv_param_mod::det_lyr;
   using water_constants_mod::tm;
@@ -6784,43 +6588,43 @@ KOKKOS_INLINE_FUNCTION void layer_dd_6a(int npnts, int k, int kct, double* the_k
   [[maybe_unused]] double incr_fac = uninit_value<double>();
   [[maybe_unused]] double ddcoef2a = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if ((k == kct)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e1; ++i) {
+  if ((k == kct)) {
+    { const int _e1 = npnts;
+    for (i = 1; i <= _e1; ++i) {
       kmin(i) = (kct + 1);
       pk(i) = p_layer_centres(i, k);
       delpk(i) = (-((p_layer_boundaries(i, k) - p_layer_boundaries(i, (k - 1)))));
       exk(i) = exner_layer_centres(i, k);
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e2; ++i) {
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
       pk(i) = pkm1(i);
       delpk(i) = delpkm1(i);
       exk(i) = exkm1(i);
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
+  { const int _e3 = npnts;
+  for (i = 1; i <= _e3; ++i) {
     pkm1(i) = p_layer_centres(i, (k - 1));
     delpkm1(i) = (-((p_layer_boundaries(i, (k - 1)) - p_layer_boundaries(i, (k - 2)))));
     exkm1(i) = exner_layer_centres(i, (k - 1));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  ddcoef2a = 2.0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e4; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((kmin(i) == (kct + 1))) {
-      LFRIC_CDEV_STAGE(__LINE__);      ttk = (the_k(i) * exk(i));
-      LFRIC_CDEV_STAGE(__LINE__);      ttkm1 = (the_km1(i) * exkm1(i));
-      LFRIC_CDEV_STAGE(__LINE__);      thkm12 = (((the_km1(i) + the_k(i))) * 0.5);
-      LFRIC_CDEV_STAGE(__LINE__);      ttkm12 = (thkm12 * exner_km12(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((ttkm12 >= tm) && (ttk < tm))) {
+  ddcoef2a = 2.0;
+  { const int _e4 = npnts;
+  for (i = 1; i <= _e4; ++i) {
+    if ((kmin(i) == (kct + 1))) {
+      ttk = (the_k(i) * exk(i));
+      ttkm1 = (the_km1(i) * exkm1(i));
+      thkm12 = (((the_km1(i) + the_k(i))) * 0.5);
+      ttkm12 = (thkm12 * exner_km12(i));
+      if (((ttkm12 >= tm) && (ttk < tm))) {
         kmin(i) = k;
       } else if (((ttkm1 >= tm) && (ttkm12 < tm))) {
         kmin(i) = (k - 1);
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((pk(i) < (pstar(i) - det_lyr))) {
+    if ((pk(i) < (pstar(i) - det_lyr))) {
       ekm14(i) = ((ae2 * ((p_layer_boundaries(i, (k - 1)) - pk(i)))) * recip_pstar(i));
       ekm34(i) = ((ae2 * ((pkm1(i) - p_layer_boundaries(i, (k - 1))))) * recip_pstar(i));
       amdetk(i) = (((ekm14(i) + ekm34(i))) * ((1.0 - (1.0 / ae2))));
@@ -6829,8 +6633,8 @@ KOKKOS_INLINE_FUNCTION void layer_dd_6a(int npnts, int k, int kct, double* the_k
       ekm34(i) = 0.0;
       amdetk(i) = (delpk(i) / ((pstar(i) - p_layer_boundaries(i, k))));
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((bddi(i) && (pk(i) < (pstar(i) - det_lyr)))) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k == kmin(i))) {
+    if ((bddi(i) && (pk(i) < (pstar(i) - det_lyr)))) {
+      if ((k == kmin(i))) {
         double incr_fac = (((flx_strt(i) * cv_param_mod::ddcoef1)) * recip_pstar(i));
         if ((incr_fac > 6.0)) incr_fac = 6.0;
         ekm14(i) = (ekm14(i) * incr_fac);
@@ -6848,7 +6652,6 @@ KOKKOS_INLINE_FUNCTION void layer_dd_6a(int npnts, int k, int kct, double* the_k
 // ---- from science/physics_schemes/um/lift_par_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void lift_par_6a(int k, int npnts, int n_wtrac, double* thek_p, double* thekp1_p, double* qek_p, double* qekp1_p, double* qclek_p, double* qcfek_p, double* qclekp1_p, double* qcfekp1_p, double* pkp1_p, double* exkp1_p, double* thpk_p, double* qpk_p, double* qclpk_p, double* qcfpk_p, double* ekp14_p, double* ekp34_p, lg l_q_interact, lg* bwkp1_p, void* wtrac_e_p, void* wtrac_p_p, lg* bgmkp1_p, double* thpkp1_p, double* qpkp1_p, double* qclpkp1_p, double* qcfpkp1_p, double* qlkp1_p, double* qfkp1_p, double* frezkp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("lift_par_6a");
   using water_constants_mod::lc;
   using planet_constants_mod::ls;
   using planet_constants_mod::lfrcp;
@@ -6896,41 +6699,41 @@ KOKKOS_INLINE_FUNCTION void lift_par_6a(int k, int npnts, int n_wtrac, double* t
   [[maybe_unused]] A1<double> factor(1, npnts);
   [[maybe_unused]] double lbycpexner = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e1; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e1 = ni;
+  for (m = 1; m <= _e1; ++m) {
+    i = idx(m);
     factor(i) = (1.0 / ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i))))));
     thpkp1(i) = ((((thpk(i) + (ekp14(i) * thek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * thekp1(i)))) * factor(i));
     qpkp1(i) = ((((qpk(i) + (ekp14(i) * qek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * qekp1(i)))) * factor(i));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_q_interact) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e2; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+  if (l_q_interact) {
+    { const int _e2 = ni;
+    for (m = 1; m <= _e2; ++m) {
+      i = idx(m);
       qclpkp1(i) = ((((qclpk(i) + (ekp14(i) * qclek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * qclekp1(i)))) * factor(i));
       qcfpkp1(i) = ((((qcfpk(i) + (ekp14(i) * qcfek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * qcfekp1(i)))) * factor(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _enp = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _enp; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
       qclpkp1(i) = (qclpk(i) * factor(i));
       qcfpkp1(i) = (qcfpk(i) * factor(i));
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e3; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bwkp1(i)) {
+  { const int _e3 = ni;
+  for (m = 1; m <= _e3; ++m) {
+    i = idx(m);
+    if (bwkp1(i)) {
       frezkp1(i) = (-qcfpkp1(i));
       qcfpkp1(i) = 0.0;
       qclpkp1(i) = (qclpkp1(i) - frezkp1(i));
@@ -6941,38 +6744,38 @@ KOKKOS_INLINE_FUNCTION void lift_par_6a(int k, int npnts, int n_wtrac, double* t
     }
     thpkp1(i) = (thpkp1(i) + ((frezkp1(i) * lfrcp) / exkp1(i)));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e4; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e4 = ni;
+  for (m = 1; m <= _e4; ++m) {
+    i = idx(m);
     tpkp1(i) = (thpkp1(i) * exkp1(i));
     thpkp1dry(i) = thpkp1(i);
     qpkp1dry(i) = qpkp1(i);
   } }
   qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = 3;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e5; ++j) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e6; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bwkp1(i)) {
+  { const int _e5 = 3;
+  for (j = 1; j <= _e5; ++j) {
+    { const int _e6 = ni;
+    for (m = 1; m <= _e6; ++m) {
+      i = idx(m);
+      if (bwkp1(i)) {
         el = lc;
       } else {
         el = ls;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      dqsdth = ((el * qspkp1(i)) / ((((rv * exkp1(i)) * thpkp1(i)) * thpkp1(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      lbycpexner = (el / ((cp * exkp1(i))));
+      dqsdth = ((el * qspkp1(i)) / ((((rv * exkp1(i)) * thpkp1(i)) * thpkp1(i))));
+      lbycpexner = (el / ((cp * exkp1(i))));
       thpkp1(i) = (((thpkp1dry(i) + (lbycpexner * (((qpkp1dry(i) - qspkp1(i)) + (thpkp1(i) * dqsdth)))))) / ((1.0 + (lbycpexner * dqsdth))));
       tpkp1(i) = (thpkp1(i) * exkp1(i));
     } }
     qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e7 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e7; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bwkp1(i)) {
+  { const int _e7 = ni;
+  for (m = 1; m <= _e7; ++m) {
+    i = idx(m);
+    if (bwkp1(i)) {
       qlkp1(i) = (qpkp1dry(i) - qspkp1(i));
       qfkp1(i) = 0.0;
     } else {
@@ -6987,13 +6790,13 @@ KOKKOS_INLINE_FUNCTION void lift_par_6a(int k, int npnts, int n_wtrac, double* t
     qcfpkp1(i) = (qcfpkp1(i) + qfkp1(i));
     qpkp1(i) = ((qpkp1dry(i) - qlkp1(i)) - qfkp1(i));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e8 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e8; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e8 = ni;
+  for (m = 1; m <= _e8; ++m) {
+    i = idx(m);
     bgmkp1(i) = ((qpkp1(i) > (0.9999 * qspkp1(i))));
   } }
   return;
@@ -7002,7 +6805,6 @@ KOKKOS_INLINE_FUNCTION void lift_par_6a(int k, int npnts, int n_wtrac, double* t
 // ---- from science/physics_schemes/um/lift_undil_par_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void lift_undil_par_6a(int npnts, double* pkp1_p, double* exkp1_p, double* thpk_p, double* qpk_p, double* frezkp1_p, lg* bwkp1_p, double* thpkp1_p, double* qpkp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("lift_undil_par_6a");
   using water_constants_mod::lc;
   using planet_constants_mod::ls;
   using planet_constants_mod::lfrcp;
@@ -7032,46 +6834,46 @@ KOKKOS_INLINE_FUNCTION void lift_undil_par_6a(int npnts, double* pkp1_p, double*
   [[maybe_unused]] A1<double> qfkp1(1, npnts);
   [[maybe_unused]] double lbycpexner = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e1; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e1 = ni;
+  for (m = 1; m <= _e1; ++m) {
+    i = idx(m);
     thpkp1(i) = thpk(i);
     qpkp1(i) = qpk(i);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e2; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e2 = ni;
+  for (m = 1; m <= _e2; ++m) {
+    i = idx(m);
     tpkp1(i) = (thpkp1(i) * exkp1(i));
     thpkp1dry(i) = thpkp1(i);
     qpkp1dry(i) = qpkp1(i);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e3; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e3 = ni;
+  for (m = 1; m <= _e3; ++m) {
+    i = idx(m);
     thpkp1(i) = (thpkp1(i) + ((frezkp1(i) * lfrcp) / exkp1(i)));
   } }
   qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = 3;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e4; ++j) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e5; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bwkp1(i)) {
+  { const int _e4 = 3;
+  for (j = 1; j <= _e4; ++j) {
+    { const int _e5 = ni;
+    for (m = 1; m <= _e5; ++m) {
+      i = idx(m);
+      if (bwkp1(i)) {
         el = lc;
       } else {
         el = ls;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      dqsdth = ((el * qspkp1(i)) / ((((rv * exkp1(i)) * thpkp1(i)) * thpkp1(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      lbycpexner = (el / ((cp * exkp1(i))));
+      dqsdth = ((el * qspkp1(i)) / ((((rv * exkp1(i)) * thpkp1(i)) * thpkp1(i))));
+      lbycpexner = (el / ((cp * exkp1(i))));
       thpkp1(i) = (((thpkp1dry(i) + (lbycpexner * (((qpkp1dry(i) - qspkp1(i)) + (thpkp1(i) * dqsdth)))))) / ((1.0 + (lbycpexner * dqsdth))));
       tpkp1(i) = (thpkp1(i) * exkp1(i));
     } }
     qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e6 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e6; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bwkp1(i)) {
+  { const int _e6 = ni;
+  for (m = 1; m <= _e6; ++m) {
+    i = idx(m);
+    if (bwkp1(i)) {
       qlkp1(i) = (qpkp1dry(i) - qspkp1(i));
       qfkp1(i) = 0.0;
     } else {
@@ -7089,7 +6891,6 @@ KOKKOS_INLINE_FUNCTION void lift_undil_par_6a(int npnts, double* pkp1_p, double*
 // ---- from science/physics_schemes/um/mid_conv_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, int npnts, int trlev, lg* bland_p, double* w_max_p, double* exner_rho_p, double* exner_layer_centres_p, double* exner_layer_boundaries_p, lg l_q_interact, lg l_tracer, int* midtrig_p, int* ntml_p, int* ntpar_p, int* freeze_lev_p, double* pstar_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* z_theta_p, double* z_rho_p, double* r_theta_p, double* r_rho_p, double* rho_theta_p, double* rho_p, double* rho_dry_theta_p, double* rho_dry_p, double* r2rho_th_p, double* r2rho_p, double* dr_across_th_p, double* dr_across_rh_p, double* conv_prog_precip_p, double* q_p, double* th_p, double timestep, double* ftl_p, double* fqt_p, double* u_p, double* v_p, double* w_p, double* recip_pstar_p, double* qse_p, lg l_scm_convss_dg, double* g_ccp_p, double* h_ccp_p, double* ccp_strength_p, double* cf_frozen_p, double* cf_liquid_p, double* qcf_p, double* qcl_p, double* tracer_p, void* wtrac_e_p, double* w2p_p, double* conv_prog_flx_p, void* scm_convss_dg_p, double* cape_out_p, double* cclwp_p, double* ccw_p, double* cca_p, double* dbcfbydt_p, double* dcffbydt_p, double* dcflbydt_p, double* dqbydt_p, double* dqcfbydt_p, double* dqclbydt_p, double* dthbydt_p, double* dubydt_p, double* dvbydt_p, double* dtrabydt_p, double* detrain_up_p, double* detrain_dwn_p, double* entrain_up_p, double* entrain_dwn_p, int* iccb_p, int* icct_p, double* lcca_p, int* lcbase_p, int* lctop_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, double* up_flux_p, double* up_flux_half_p, double* dwn_flux_p, lg* l_mid_all_p, double* cca_2d_p, double* uw_mid_p, double* vw_mid_p, double* cfl_limited_p, double* dt_dd_p, double* dq_dd_p, double* area_ud_p, int& error_point, double* tnuc_new_p) {
-  LFRIC_CDEV_TRACE("mid_conv_6a");
   using water_constants_mod::lc;
   using planet_constants_mod::ls;
   using planet_constants_mod::cp;
@@ -7382,33 +7183,33 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
   [[maybe_unused]] int kk = uninit_value<int>();
   [[maybe_unused]] int i_wt = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  error_point = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  error_point = 0;
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     bconv(i) = false;
     l_mid_all(i) = false;
     blatent(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((mid_cmt_opt == 1)) {
-    LFRIC_CDEV_STAGE(__LINE__);    l_mom_gk = false;
+  if ((mid_cmt_opt == 1)) {
+    l_mom_gk = false;
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    l_mom_gk = l_mom;
+    l_mom_gk = l_mom;
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_mom && (mid_cmt_opt == 2))) {
-    LFRIC_CDEV_STAGE(__LINE__);    l_mom_gk_stable = true;
+  if ((l_mom && (mid_cmt_opt == 2))) {
+    l_mom_gk_stable = true;
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    l_mom_gk_stable = false;
+    l_mom_gk_stable = false;
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e2; ++i) {
+  { const int _e2 = npnts;
+  for (i = 1; i <= _e2; ++i) {
     kterm(i) = 0;
     kterm_mid(i) = 0;
     scale_low(i) = 1.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e3; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e4; ++i) {
+  { const int _e3 = nlev;
+  for (k = 1; k <= _e3; ++k) {
+    { const int _e4 = npnts;
+    for (i = 1; i <= _e4; ++i) {
       qp(i, k) = 0.0;
       thp(i, k) = 0.0;
       qclp(i, k) = 0.0;
@@ -7418,31 +7219,31 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
       ccw(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((md_new_termc == term_undil)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e5; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e6; ++i) {
+  if ((md_new_termc == term_undil)) {
+    { const int _e5 = nlev;
+    for (k = 1; k <= _e5; ++k) {
+      { const int _e6 = npnts;
+      for (i = 1; i <= _e6; ++i) {
         qu(i, k) = 0.0;
         thu(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom_gk) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e7; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e8; ++i) {
+  if (l_mom_gk) {
+    { const int _e7 = nlev;
+    for (k = 1; k <= _e7; ++k) {
+      { const int _e8 = npnts;
+      for (i = 1; i <= _e8; ++i) {
         up(i, k) = 0.0;
         vp(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e9; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e10; ++k) {
+  if (l_tracer) {
+    { const int _e9 = ntra;
+    for (ktra = 1; ktra <= _e9; ++ktra) {
+      { const int _e10 = nlev;
+      for (k = 1; k <= _e10; ++k) {
         { const int _e11 = npnts;
         for (i = 1; i <= _e11; ++i) {
           trap(i, k, ktra) = 0.0;
@@ -7450,14 +7251,14 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e9 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e9; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e10 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e10; ++i) {
+  { const int _e9 = nlev;
+  for (k = 1; k <= _e9; ++k) {
+    { const int _e10 = npnts;
+    for (i = 1; i <= _e10; ++i) {
       dthbydt(i, k) = 0.0;
       dqbydt(i, k) = 0.0;
       dqclbydt(i, k) = 0.0;
@@ -7470,29 +7271,29 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
       area_ud(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e11; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e12 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e12; ++i) {
+  if (l_mom) {
+    { const int _e11 = nlev;
+    for (k = 1; k <= _e11; ++k) {
+      { const int _e12 = npnts;
+      for (i = 1; i <= _e12; ++i) {
         dubydt(i, k) = 0.0;
         dvbydt(i, k) = 0.0;
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e13 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e13; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e14 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e14; ++i) {
+    { const int _e13 = nlev;
+    for (k = 1; k <= _e13; ++k) {
+      { const int _e14 = npnts;
+      for (i = 1; i <= _e14; ++i) {
         uw_mid(i, k) = 0.0;
         vw_mid(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e18 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e18; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e19 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e19; ++k) {
+  if (l_tracer) {
+    { const int _e18 = ntra;
+    for (ktra = 1; ktra <= _e18; ++ktra) {
+      { const int _e19 = nlev;
+      for (k = 1; k <= _e19; ++k) {
         { const int _e20 = npnts;
         for (i = 1; i <= _e20; ++i) {
           dtrabydt(i, k, ktra) = 0.0;
@@ -7500,72 +7301,72 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((flg_up_flx || flg_mf_midlev)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e15 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e15; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e16; ++i) {
+  if ((flg_up_flx || flg_mf_midlev)) {
+    { const int _e15 = nlev;
+    for (k = 1; k <= _e15; ++k) {
+      { const int _e16 = npnts;
+      for (i = 1; i <= _e16; ++i) {
         up_flux(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_up_flx_half) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e17 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e17; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e18 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e18; ++i) {
+  if (flg_up_flx_half) {
+    { const int _e17 = nlev;
+    for (k = 1; k <= _e17; ++k) {
+      { const int _e18 = npnts;
+      for (i = 1; i <= _e18; ++i) {
         up_flux_half(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dwn_flx) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e19 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e19; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e20 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e20; ++i) {
+  if (flg_dwn_flx) {
+    { const int _e19 = nlev;
+    for (k = 1; k <= _e19; ++k) {
+      { const int _e20 = npnts;
+      for (i = 1; i <= _e20; ++i) {
         dwn_flux(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e21 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e21; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e22 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e22; ++i) {
+  { const int _e21 = nlev;
+  for (k = 1; k <= _e21; ++k) {
+    { const int _e22 = npnts;
+    for (i = 1; i <= _e22; ++i) {
       entrain_up(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e23 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e23; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e24 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e24; ++i) {
+  if (flg_detr_up) {
+    { const int _e23 = nlev;
+    for (k = 1; k <= _e23; ++k) {
+      { const int _e24 = npnts;
+      for (i = 1; i <= _e24; ++i) {
         detrain_up(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_dwn) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e25 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e25; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e26 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e26; ++i) {
+  if (flg_entr_dwn) {
+    { const int _e25 = nlev;
+    for (k = 1; k <= _e25; ++k) {
+      { const int _e26 = npnts;
+      for (i = 1; i <= _e26; ++i) {
         entrain_dwn(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_dwn) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e27 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e27; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e28 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e28; ++i) {
+  if (flg_detr_dwn) {
+    { const int _e27 = nlev;
+    for (k = 1; k <= _e27; ++k) {
+      { const int _e28 = npnts;
+      for (i = 1; i <= _e28; ++i) {
         detrain_dwn(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e29 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e29; ++i) {
+  { const int _e29 = npnts;
+  for (i = 1; i <= _e29; ++i) {
     iccb(i) = 0;
     icct(i) = 0;
     tcw(i) = 0.0;
@@ -7574,15 +7375,15 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
     lctop(i) = 0;
     lcbase(i) = 0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e30 = n_cca_lev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e30; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e31 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e31; ++i) {
+  { const int _e30 = n_cca_lev;
+  for (k = 1; k <= _e30; ++k) {
+    { const int _e31 = npnts;
+    for (i = 1; i <= _e31; ++i) {
       cca(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e32 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e32; ++i) {
+  { const int _e32 = npnts;
+  for (i = 1; i <= _e32; ++i) {
     flx_init(i) = 0.0;
     flx_init_new(i) = 0.0;
     cape(i) = 0.0;
@@ -7603,44 +7404,44 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
     entrain_coef(i) = (-99.0);
     wsc_o_mb(i) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((cape_ts_min < timestep)) {
-    LFRIC_CDEV_STAGE(__LINE__);    cape_ts_min_use = timestep;
+  if ((cape_ts_min < timestep)) {
+    cape_ts_min_use = timestep;
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    cape_ts_min_use = cape_ts_min;
+    cape_ts_min_use = cape_ts_min;
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((cape_ts_max < timestep)) {
-    LFRIC_CDEV_STAGE(__LINE__);    cape_ts_max_use = timestep;
+  if ((cape_ts_max < timestep)) {
+    cape_ts_max_use = timestep;
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    cape_ts_max_use = cape_ts_max;
+    cape_ts_max_use = cape_ts_max;
   }
   flag_wet(npnts, npnts, nlev, ptr(th), ptr(exner_layer_centres), &bwater(1, 2));
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e33 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e33; ++i) {
+  { const int _e33 = npnts;
+  for (i = 1; i <= _e33; ++i) {
     bwater(i, 1) = ((th(i, 1) * exner_layer_centres(i, 1)) > tice);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_prog_pert) {
+  if (l_prog_pert) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e34 = (nlev - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e34; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e35 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e35; ++i) {
+    { const int _e34 = (nlev - 1);
+    for (k = 1; k <= _e34; ++k) {
+      { const int _e35 = npnts;
+      for (i = 1; i <= _e35; ++i) {
         pert_scale(i, k) = 1.0;
       } }
     } }
   }
   { const auto _c36 = md_pert_opt;
-  LFRIC_CDEV_STAGE(__LINE__);  if (_c36 == md_pert_orig) {
+  if (_c36 == md_pert_orig) {
     LFRIC_CDEV_FAIL();
   }
   else if (_c36 == md_pert_efrac) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e37 = (nlev - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e37; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e38 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e38; ++i) {
+    { const int _e37 = (nlev - 1);
+    for (k = 1; k <= _e37; ++k) {
+      { const int _e38 = npnts;
+      for (i = 1; i <= _e38; ++i) {
         dpmin(i) = fmin2(((((p_layer_centres(i, k) - p_layer_centres(i, (k + 1)))) / 5000.0)), 1.0);
         xsbmin_v(i, k) = ((pert_scale(i, k) * dpmin(i)) * thpixs_mid);
         if (bwater(i, k)) {
@@ -7656,42 +7457,42 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
     } }
   }
   else if (_c36 == md_pert_bowen) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e39 = (nlev - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e39; ++k) {
+    { const int _e39 = (nlev - 1);
+    for (k = 1; k <= _e39; ++k) {
       LFRIC_CDEV_FAIL();
     } }
   }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((((cnv_cold_pools > ccp_off)) && l_ccp_parcel_md)) {
+  if ((((cnv_cold_pools > ccp_off)) && l_ccp_parcel_md)) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e40 = (nlev - 1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e40; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e41 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e41; ++i) {
+  { const int _e40 = (nlev - 1);
+  for (k = 1; k <= _e40; ++k) {
+    { const int _e41 = npnts;
+    for (i = 1; i <= _e41; ++i) {
       bterm(i) = false;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e42 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e42; ++i) {
+    { const int _e42 = npnts;
+    for (i = 1; i <= _e42; ++i) {
       rhum(i) = (q(i, k) / qse(i, k));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k == 1)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e43 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e43; ++i) {
+    if ((k == 1)) {
+      { const int _e43 = npnts;
+      for (i = 1; i <= _e43; ++i) {
         zkm1(i) = 0.0;
       } }
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e44 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e44; ++i) {
+      { const int _e44 = npnts;
+      for (i = 1; i <= _e44; ++i) {
         zkm1(i) = z_theta(i, (k - 1));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e45 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e45; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!bconv(i))) {
+    { const int _e45 = npnts;
+    for (i = 1; i <= _e45; ++i) {
+      if ((!bconv(i))) {
         bgmk(i) = false;
         depth(i) = 0.0;
         thpi = (th(i, k) + thpixs_v(i, k));
@@ -7713,9 +7514,9 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         }
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e52 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e52; ++ktra) {
+    if (l_tracer) {
+      { const int _e52 = ntra;
+      for (ktra = 1; ktra <= _e52; ++ktra) {
         { const int _e53 = npnts;
         for (i = 1; i <= _e53; ++i) {
           if ((!bconv(i))) {
@@ -7724,48 +7525,48 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e46 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e46; ++i) {
+    { const int _e46 = npnts;
+    for (i = 1; i <= _e46; ++i) {
       binit(i) = false;
     } }
     layer_cn_6a(k, npnts, nlev, ptr(ntml), ptr(ntpar), ptr(start_lev), ptr(exner_layer_centres), ptr(p_layer_boundaries), ptr(p_layer_centres), ptr(z_rho), ptr(conv_prog_precip), ptr(recip_pstar), ptr(entrain_coef), ptr(rhum), ptr(ccp_strength), &z_theta(1, k), &z_rho(1, (k + 1)), &z_theta(1, (k + 1)), ptr(wsc_o_mb), ptr(qsat_lcl), ptr(w_max), midlevel, ptr(bconv), ptr(pk), ptr(pkp1), ptr(exk), ptr(exkp1), ptr(delpk), ptr(delpkp12), ptr(delpkp1), ptr(delp_uv_k), ptr(delp_uv_kp1), ptr(ekp14), ptr(ekp34), ptr(amdetk));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e47 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e47; ++i) {
+    { const int _e47 = npnts;
+    for (i = 1; i <= _e47; ++i) {
       flxmax(i) = (delpk(i) / ((((1.0 + ekp14(i))) * timestep)));
       eminds(i) = ((mparb * delpkp12(i)) * recip_pstar(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e48 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e48; ++i) {
+    { const int _e48 = npnts;
+    for (i = 1; i <= _e48; ++i) {
       bcposs(i) = (bconv(i) || ((((k >= midtrig(i)) && (p_layer_centres(i, k) > mid_cnv_pmin)) && (((((th(i, k) * ((1.0 + (c_virtual * q(i, k))))) + delthst) + ((fmax2(0.0, ((q(i, k) - qse(i, (k + 1))))) * lc) / ((cp * exkp1(i))))) > (th(i, (k + 1)) * ((1.0 + (c_virtual * q(i, (k + 1)))))))))));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    ncposs = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e49 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e49; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bcposs(i)) {
+    ncposs = 0;
+    { const int _e49 = npnts;
+    for (i = 1; i <= _e49; ++i) {
+      if (bcposs(i)) {
         ncposs = (ncposs + 1);
         index1(ncposs) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((ncposs > 0)) {
+    if ((ncposs > 0)) {
       lift_par_6a(k, npnts, n_wtrac, &th(1, k), &th(1, (k + 1)), &q(1, k), &q(1, (k + 1)), &qcl(1, k), &qcf(1, k), &qcl(1, (k + 1)), &qcf(1, (k + 1)), &pkp1(1), &exkp1(1), &thp(1, k), &qp(1, k), &qclp(1, k), &qcfp(1, k), &ekp14(1), &ekp34(1), l_q_interact, &bwater(1, (k + 1)), nullptr, nullptr, ptr(bgmkp1), ptr(thpkp1), ptr(qpkp1), ptr(qclpkp1), ptr(qcfpkp1), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(index1), ncposs);
       water_loading(npnts, &qcl(1, k), &qcf(1, k), &qclp(1, k), &qcfp(1, k), ptr(watldek), ptr(watldpk), ptr(index1), ncposs);
       water_loading(npnts, &qcl(1, (k + 1)), &qcf(1, k), ptr(qclpkp1), ptr(qcfpkp1), ptr(watldekp1), ptr(watldpkp1), ptr(index1), ncposs);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((md_new_termc == term_undil)) {
+      if ((md_new_termc == term_undil)) {
         lift_undil_par_6a(npnts, &pkp1(1), &exkp1(1), &thu(1, k), &qu(1, k), &frezkp1(1), &bwater(1, (k + 1)), &thu(1, (k + 1)), &qu(1, (k + 1)), ptr(index1), ncposs);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e50 = ncposs;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e50; ++i) {
+      { const int _e50 = ncposs;
+      for (i = 1; i <= _e50; ++i) {
         rbuoyk(index1(i)) = ((thp(index1(i), k) * (((1.0 + (c_virtual * qp(index1(i), k))) - watldpk(index1(i))))) - (th(index1(i), k) * (((1.0 + (c_virtual * q(index1(i), k))) - watldek(index1(i))))));
         rbuoykp1(index1(i)) = ((thpkp1(index1(i)) * (((1.0 + (c_virtual * qpkp1(index1(i)))) - watldpkp1(index1(i))))) - (th(index1(i), (k + 1)) * (((1.0 + (c_virtual * q(index1(i), (k + 1)))) - watldekp1(index1(i))))));
         if ((md_new_termc == term_undil)) {
           rbuoyukp1(index1(i)) = ((thu(index1(i), (k + 1)) * (((1.0 + (c_virtual * qu(index1(i), (k + 1)))) - watldpkp1(index1(i))))) - (th(index1(i), (k + 1)) * (((1.0 + (c_virtual * q(index1(i), (k + 1)))) - watldekp1(index1(i))))));
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e51 = ncposs;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e51; ++i) {
+      { const int _e51 = ncposs;
+      for (i = 1; i <= _e51; ++i) {
         if (((((k >= midtrig(index1(i))) && (k > det_lev(index1(i)))) && (!bconv(index1(i)))) && (rbuoykp1(index1(i)) > ((eminds(index1(i)) + xsbmin))))) {
           start_lev(index1(i)) = k;
           bconv(index1(i)) = true;
@@ -7787,30 +7588,30 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nconv = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e52 = ncposs;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e52; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bconv(index1(i))) {
+    nconv = 0;
+    { const int _e52 = ncposs;
+    for (i = 1; i <= _e52; ++i) {
+      if (bconv(index1(i))) {
         nconv = (nconv + 1);
         index2(nconv) = index1(i);
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nconv > 0)) {
+    if ((nconv > 0)) {
       convec2_6a(k, npnts, npnts, nlev, ntra, n_wtrac, trlev, md_on, md_new_termc, ptr(start_lev), timestep, ptr(pk), ptr(pkp1), ptr(delpk), ptr(delpkp1), ptr(delp_uv_k), ptr(delp_uv_kp1), ptr(exk), ptr(exkp1), &th(1, k), &th(1, (k + 1)), &q(1, k), &q(1, (k + 1)), &qcl(1, k), &qcl(1, (k + 1)), &qcf(1, k), &qcf(1, (k + 1)), &qse(1, k), &qse(1, (k + 1)), &cf_liquid(1, k), &cf_liquid(1, (k + 1)), &cf_frozen(1, k), &cf_frozen(1, (k + 1)), &thp(1, k), &qp(1, k), &qclp(1, k), &qcfp(1, k), ptr(rbuoyk), ptr(rbuoykp1), ptr(rbuoyukp1), ptr(watldek), ptr(watldekp1), ptr(watldpk), ptr(watldpkp1), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(ekp14), ptr(ekp34), ptr(amdetk), &flx(1, k), ptr(flx_init), &u(1, k), &u(1, (k + 1)), &v(1, k), &v(1, (k + 1)), &up(1, k), &vp(1, k), ptr(tracer), &z_theta(1, k), &z_rho(1, (k + 1)), &z_theta(1, (k + 1)), l_q_interact, l_mom_gk, l_mom_gk_stable, l_tracer, ptr(bgmk), ptr(bgmkp1), &bwater(1, k), &bwater(1, (k + 1)), ptr(binit), ptr(bland), ptr(lcbase), ptr(lctop), ptr(thpkp1), ptr(qpkp1), ptr(qclpkp1), ptr(qcfpkp1), &dthbydt(1, k), &dqbydt(1, k), &dqclbydt(1, k), &dqcfbydt(1, k), ptr(tcw), ptr(depth), ptr(cclwp), ptr(lcca), ptr(cape), ptr(fcape), ptr(dcpbydt), ptr(relh), ptr(dptot), ptr(deltaktot), ptr(max_cfl), ptr(eflux_u_ud), ptr(eflux_v_ud), &dubydt(1, k), &dvbydt(1, k), ptr(dtrabydt), ptr(trap), nullptr, nullptr, &w2p(1, k), ptr(bterm), ptr(blatent), &xsbmin_v(1, k), ptr(iccb), ptr(icct), &dcflbydt(1, k), &dcffbydt(1, k), &dbcfbydt(1, k), &dthbydt(1, (k + 1)), &dqbydt(1, (k + 1)), &dqclbydt(1, (k + 1)), &dqcfbydt(1, (k + 1)), &dcflbydt(1, (k + 1)), &dcffbydt(1, (k + 1)), &dbcfbydt(1, (k + 1)), &precip(1, (k + 1)), ptr(thrk), ptr(qrk), ptr(deltak), ptr(flxkp12_t), &flx(1, (k + 1)), ptr(cca_2d), &ccw(1, (k + 1)), &up(1, (k + 1)), &vp(1, (k + 1)), &dubydt(1, (k + 1)), &dvbydt(1, (k + 1)), &w2p(1, (k + 1)), ptr(tnuc_nlcl), ptr(index2), nconv);
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e53 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e53; ++i) {
+    { const int _e53 = npnts;
+    for (i = 1; i <= _e53; ++i) {
       depth(i) = 0.0;
       bgmk(i) = false;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nconv > 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e54 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e54; ++i) {
+    if ((nconv > 0)) {
+      { const int _e54 = nconv;
+      for (i = 1; i <= _e54; ++i) {
         j = index2(i);
         bgmk(j) = bgmkp1(j);
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e55 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e55; ++i) {
+      { const int _e55 = nconv;
+      for (i = 1; i <= _e55; ++i) {
         j = index2(i);
         thp(j, (k + 1)) = thpkp1(j);
         qp(j, (k + 1)) = qpkp1(j);
@@ -7818,27 +7619,27 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         qcfp(j, (k + 1)) = qcfpkp1(j);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_scm_convss_dg) {
+    if (l_scm_convss_dg) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nterm = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e56 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e56; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+    nterm = 0;
+    { const int _e56 = npnts;
+    for (i = 1; i <= _e56; ++i) {
+      if (bterm(i)) {
         nterm = (nterm + 1);
         index_nterm(nterm) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((l_fcape && (nterm > 0))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e57 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e57; ++j) {
+    if ((l_fcape && (nterm > 0))) {
+      { const int _e57 = nterm;
+      for (j = 1; j <= _e57; ++j) {
         i = index_nterm(j);
         cape(i) = (fcape(i) / deltaktot(i));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nterm > 0)) {
+    if ((nterm > 0)) {
       { const auto _c58 = cldbase_opt_md;
-      LFRIC_CDEV_STAGE(__LINE__);      if (_c58 == 0) {
+      if (_c58 == 0) {
         LFRIC_CDEV_FAIL();
       }
       else if (_c58 == 1) {
@@ -7872,8 +7673,8 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         } }
       }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e61 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e61; ++j) {
+      { const int _e61 = nterm;
+      for (j = 1; j <= _e61; ++j) {
         i = index_nterm(j);
         if ((dcpbydt(i) > 0.0)) {
           flx_init_new(i) = ((flx_init(i) * cape(i)) / ((cape_ts_new(i) * dcpbydt(i))));
@@ -7885,11 +7686,11 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           flx_init_new(i) = 0.0;
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_conv_prog_flx) {
+      if (l_conv_prog_flx) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e62 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e62; ++j) {
+      { const int _e62 = nterm;
+      for (j = 1; j <= _e62; ++j) {
         i = index_nterm(j);
         max_cfl(i) = (max_cfl(i) * timestep);
         if ((max_cfl(i) > cfl_limit)) {
@@ -7911,11 +7712,11 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           }
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_scm_convss_dg) {
+      if (l_scm_convss_dg) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e63 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e63; ++j) {
+      { const int _e63 = nterm;
+      for (j = 1; j <= _e63; ++j) {
         i = index_nterm(j);
         if (((((flx_init_new(i) <= minflx)) || ((((icct(i) - iccb(i))) <= 3))) || ((!blatent(i))))) {
           flx_init(i) = 0.0;
@@ -7942,8 +7743,8 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           }
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e64 = (k + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      for (kt = 1; kt <= _e64; ++kt) {
+      { const int _e64 = (k + 1);
+      for (kt = 1; kt <= _e64; ++kt) {
         { const int _e65 = nterm;
         for (j = 1; j <= _e65; ++j) {
           i = index_nterm(j);
@@ -7964,7 +7765,7 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           }
         } }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_tracer) {
+      if (l_tracer) {
         { const int _e74 = ntra;
         for (ktra = 1; ktra <= _e74; ++ktra) {
           { const int _e75 = (k + 1);
@@ -7979,13 +7780,13 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           } }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_wtrac_conv) {
+      if (l_wtrac_conv) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_conv_prog_flx) {
+      if (l_conv_prog_flx) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_eman_dd) {
+      if (l_eman_dd) {
         LFRIC_CDEV_FAIL();
       } else {
         npossdd = 0;
@@ -8018,8 +7819,8 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
           evap_bcb_nodd_6a(npnts, nnodd, n_wtrac, k, ptr(iccb), ptr(index_nodd), &bwater(1, 2), timestep, ptr(p_layer_centres), ptr(p_layer_boundaries), ptr(exner_layer_centres), ptr(th), ptr(q), ptr(qse), ptr(cca_2d), ptr(precip), ptr(dthbydt), ptr(dqbydt), ptr(rain), ptr(snow), ptr(rain_3d), ptr(snow_3d), ptr(dt_dd), ptr(dq_dd), nullptr, nullptr);
         }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e68 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e68; ++j) {
+      { const int _e68 = nterm;
+      for (j = 1; j <= _e68; ++j) {
         i = index_nterm(j);
         cape_out(i) = cape(i);
         dcpbydt(i) = 0.0;
@@ -8033,75 +7834,75 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         blatent(i) = false;
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((flg_entr_up || (mid_cmt_opt == 1))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e69 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e69; ++i) {
+    if ((flg_entr_up || (mid_cmt_opt == 1))) {
+      { const int _e69 = nconv;
+      for (i = 1; i <= _e69; ++i) {
         j = index2(i);
         entrain_up(j, k) = ((((1.0 - deltak(j))) * ((1.0 - amdetk(j)))) * ((ekp14(j) + (ekp34(j) * ((1.0 + ekp14(j)))))));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_detr_up) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e70 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e70; ++i) {
+    if (flg_detr_up) {
+      { const int _e70 = nconv;
+      for (i = 1; i <= _e70; ++i) {
         j = index2(i);
         detrain_up(j, k) = (-((amdetk(j) + (deltak(j) * ((1.0 - amdetk(j)))))));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_up_flx_half) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e71 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e71; ++i) {
+    if (flg_up_flx_half) {
+      { const int _e71 = nconv;
+      for (i = 1; i <= _e71; ++i) {
         j = index2(i);
         up_flux_half(j, k) = ((((1.0 - deltak(j))) * ((1.0 - amdetk(j)))) * ((1.0 + ekp14(j))));
       } }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_scm_convss_dg) {
+  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+  if (l_scm_convss_dg) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((flg_up_flx || flg_mf_midlev)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e72 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e72; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e73 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e73; ++i) {
+  if ((flg_up_flx || flg_mf_midlev)) {
+    { const int _e72 = nlev;
+    for (k = 1; k <= _e72; ++k) {
+      { const int _e73 = npnts;
+      for (i = 1; i <= _e73; ++i) {
         up_flux(i, k) = flx(i, k);
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_up_flx_half) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e74 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e74; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e75 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e75; ++i) {
+  if (flg_up_flx_half) {
+    { const int _e74 = nlev;
+    for (k = 1; k <= _e74; ++k) {
+      { const int _e75 = npnts;
+      for (i = 1; i <= _e75; ++i) {
         up_flux_half(i, k) = (up_flux_half(i, k) * flx(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e76 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e76; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e77 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e77; ++i) {
+  if (flg_entr_up) {
+    { const int _e76 = nlev;
+    for (k = 1; k <= _e76; ++k) {
+      { const int _e77 = npnts;
+      for (i = 1; i <= _e77; ++i) {
         entrain_up(i, k) = (entrain_up(i, k) * flx(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e78 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e78; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e79 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e79; ++i) {
+  if (flg_detr_up) {
+    { const int _e78 = nlev;
+    for (k = 1; k <= _e78; ++k) {
+      { const int _e79 = npnts;
+      for (i = 1; i <= _e79; ++i) {
         detrain_up(i, k) = (detrain_up(i, k) * flx(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_area_ud) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e80 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e80; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e81 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e81; ++i) {
+  if (flg_area_ud) {
+    { const int _e80 = nlev;
+    for (k = 1; k <= _e80; ++k) {
+      { const int _e81 = npnts;
+      for (i = 1; i <= _e81; ++i) {
         if ((flx(i, k) > 0.0)) {
           if ((w2p(i, k) > 0.0)) {
             area_ud(i, k) = (flx(i, k) / (((g * std::sqrt(w2p(i, k))) * rho_theta(i, k))));
@@ -8112,53 +7913,53 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e82 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e82; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (((kterm_mid(i) == (nlev - 1)) && l_mid_all(i))) {
+  { const int _e82 = npnts;
+  for (i = 1; i <= _e82; ++i) {
+    if (((kterm_mid(i) == (nlev - 1)) && l_mid_all(i))) {
       LFRIC_CDEV_FAIL();
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e83 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e83; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((cca_2d(i) > 0.0)) {
+  { const int _e83 = npnts;
+  for (i = 1; i <= _e83; ++i) {
+    if ((cca_2d(i) > 0.0)) {
       cca_2d(i) = fmax2(2.0e-5, cca_2d(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((cca_2d(i) > 1.0)) {
+      if ((cca_2d(i) > 1.0)) {
         cca_2d(i) = 1.0;
       }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  nmid = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e84 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e84; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mid_all(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      nmid = (nmid + 1);
+  nmid = 0;
+  { const int _e84 = npnts;
+  for (i = 1; i <= _e84; ++i) {
+    if (l_mid_all(i)) {
+      nmid = (nmid + 1);
       index1(nmid) = i;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_eman_dd) {
+  if (l_eman_dd) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_mom && (mid_cmt_opt == 1))) {
+  if ((l_mom && (mid_cmt_opt == 1))) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_mom && l_cmt_heating)) {
+  if ((l_mom && l_cmt_heating)) {
     cmt_heating(npnts, nlev, ptr(z_theta), ptr(z_rho), ptr(exner_layer_centres), ptr(u), ptr(v), ptr(dubydt), ptr(dvbydt), ptr(dthbydt));
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((nmid > 0)) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_cv_conserve_check) {
+  if ((nmid > 0)) {
+    if (l_cv_conserve_check) {
       cor_engy_6a(npnts, nmid, nlev, n_wtrac, ptr(index1), timestep, ptr(p_layer_boundaries), ptr(exner_layer_centres), ptr(exner_rho), ptr(r_theta), ptr(r_rho), ptr(rho_dry), ptr(r2rho), ptr(rho_theta), ptr(rho_dry_theta), ptr(dr_across_rh), ptr(dubydt), ptr(dvbydt), ptr(dqclbydt), ptr(dqcfbydt), ptr(rain), ptr(snow), ptr(q), ptr(qcl), ptr(qcf), ptr(u), ptr(v), ptr(dthbydt), ptr(dqbydt), nullptr);
     }
-    correct_small_q_conv(nmid, npnts, nlev, n_wtrac, ptr(index1), timestep, qmin, ptr(r2rho_th), ptr(dr_across_th), ptr(q), std::string("water"), std::string("Mid-level"), ptr(dqbydt), nullptr);
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    correct_small_q_conv(nmid, npnts, nlev, n_wtrac, ptr(index1), timestep, qmin, ptr(r2rho_th), ptr(dr_across_th), ptr(q), Str{"water"}, Str{"Mid-level"}, ptr(dqbydt), nullptr);
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  n_mdcld = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  n_mdcld_mult = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e85 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e85; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (((l_mid_all(i)) && ((lcbase(i) != 0)))) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((lcbase(i) != iccb(i))) {
+  n_mdcld = 0;
+  n_mdcld_mult = 0;
+  { const int _e85 = npnts;
+  for (i = 1; i <= _e85; ++i) {
+    if (((l_mid_all(i)) && ((lcbase(i) != 0)))) {
+      if ((lcbase(i) != iccb(i))) {
         n_mdcld_mult = (n_mdcld_mult + 1);
         dum2(n_mdcld_mult) = i;
       } else if ((lcbase(i) == iccb(i))) {
@@ -8168,28 +7969,28 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
     }
   } }
   { const auto _c86 = cca2d_md_opt;
-  LFRIC_CDEV_STAGE(__LINE__);  if (_c86 == srf_precip) {
+  if (_c86 == srf_precip) {
     LFRIC_CDEV_FAIL();
   }
   else if (_c86 == avg_mass_flux) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e87 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e87; ++i) {
+    { const int _e87 = npnts;
+    for (i = 1; i <= _e87; ++i) {
       flxbyrho_int(i) = 0.0;
       tot_mass_mean(i) = 0.0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e88 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e88; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e89 = npnts;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e89; ++i) {
+    { const int _e88 = nlev;
+    for (k = 1; k <= _e88; ++k) {
+      { const int _e89 = npnts;
+      for (i = 1; i <= _e89; ++i) {
         if ((flx(i, k) > 0.0)) {
           flxbyrho_int(i) = (flxbyrho_int(i) + ((flx(i, k) / g) * dr_across_th(i, k)));
           tot_mass_mean(i) = (tot_mass_mean(i) + (rho_theta(i, k) * dr_across_th(i, k)));
         }
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e90 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e90; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((iccb(i) > 0)) {
+    { const int _e90 = npnts;
+    for (i = 1; i <= _e90; ++i) {
+      if ((iccb(i) > 0)) {
         cca_2d(i) = (flxbyrho_int(i) / ((w_cca * tot_mass_mean(i))));
         cca_2d(i) = fmax2(fmin2(cca_2d(i), 1.0), 0.0);
         lcca(i) = cca_2d(i);
@@ -8199,50 +8000,50 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
   else if (_c86 == total_condensed_water) {
   }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((n_mdcld > 0)) {
-    LFRIC_CDEV_STAGE(__LINE__);    mdcldi = A1<int>(1, n_mdcld);
-    LFRIC_CDEV_STAGE(__LINE__);    iccb_md_c = A1<int>(1, n_mdcld);
-    LFRIC_CDEV_STAGE(__LINE__);    icct_md_c = A1<int>(1, n_mdcld);
-    LFRIC_CDEV_STAGE(__LINE__);    freeze_lev_md_c = A1<int>(1, n_mdcld);
-    LFRIC_CDEV_STAGE(__LINE__);    cca_2d_md_c = A1<double>(1, n_mdcld);
-    LFRIC_CDEV_STAGE(__LINE__);    cca_md_c = A2<double>(1, n_mdcld, 1, n_cca_lev);
-    LFRIC_CDEV_STAGE(__LINE__);    ccw_md_c = A2<double>(1, n_mdcld, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    z_theta_md_c = A2<double>(1, n_mdcld, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    z_rho_md_c = A2<double>(1, n_mdcld, 1, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    p_lyr_bnds_md_c = A2<double>(1, n_mdcld, 0, nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e91 = n_mdcld;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e91; ++i) {
+  if ((n_mdcld > 0)) {
+    mdcldi = A1<int>(1, n_mdcld);
+    iccb_md_c = A1<int>(1, n_mdcld);
+    icct_md_c = A1<int>(1, n_mdcld);
+    freeze_lev_md_c = A1<int>(1, n_mdcld);
+    cca_2d_md_c = A1<double>(1, n_mdcld);
+    cca_md_c = A2<double>(1, n_mdcld, 1, n_cca_lev);
+    ccw_md_c = A2<double>(1, n_mdcld, 1, nlev);
+    z_theta_md_c = A2<double>(1, n_mdcld, 1, nlev);
+    z_rho_md_c = A2<double>(1, n_mdcld, 1, nlev);
+    p_lyr_bnds_md_c = A2<double>(1, n_mdcld, 0, nlev);
+    { const int _e91 = n_mdcld;
+    for (i = 1; i <= _e91; ++i) {
       mdcldi(i) = dum1(i);
       iccb_md_c(i) = iccb(mdcldi(i));
       icct_md_c(i) = icct(mdcldi(i));
       cca_2d_md_c(i) = cca_2d(mdcldi(i));
       freeze_lev_md_c(i) = freeze_lev(mdcldi(i));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e92 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e92; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e93 = n_mdcld;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e93; ++i) {
+    { const int _e92 = nlev;
+    for (k = 1; k <= _e92; ++k) {
+      { const int _e93 = n_mdcld;
+      for (i = 1; i <= _e93; ++i) {
         ccw_md_c(i, k) = ccw(mdcldi(i), k);
         z_theta_md_c(i, k) = z_theta(mdcldi(i), k);
         z_rho_md_c(i, k) = z_rho(mdcldi(i), k);
         p_lyr_bnds_md_c(i, k) = p_layer_boundaries(mdcldi(i), k);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e94 = n_mdcld;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e94; ++i) {
+    { const int _e94 = n_mdcld;
+    for (i = 1; i <= _e94; ++i) {
       p_lyr_bnds_md_c(i, 0) = p_layer_boundaries(mdcldi(i), 0);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e95 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e95; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e96 = n_mdcld;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e96; ++i) {
+    { const int _e95 = n_cca_lev;
+    for (k = 1; k <= _e95; ++k) {
+      { const int _e96 = n_mdcld;
+      for (i = 1; i <= _e96; ++i) {
         cca_md_c(i, k) = 0.0;
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_anvil) {
+    if (l_anvil) {
       calc_3d_cca(n_mdcld, n_mdcld, nlev, n_cca_lev, nbl, ptr(iccb_md_c), ptr(icct_md_c), ptr(p_lyr_bnds_md_c), ptr(freeze_lev_md_c), ptr(cca_2d_md_c), ptr(cca_md_c), ptr(z_theta_md_c), ptr(z_rho_md_c));
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= n_cca_lev; ++k) {
+      for (k = 1; k <= n_cca_lev; ++k) {
         for (i = 1; i <= n_mdcld; ++i) {
           if (k >= iccb_md_c(i) && k <= icct_md_c(i)) {
             cca_md_c(i, k) = cca_2d_md_c(i);
@@ -8250,44 +8051,44 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         }
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e97 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e97; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e98 = n_mdcld;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e98; ++i) {
+    { const int _e97 = n_cca_lev;
+    for (k = 1; k <= _e97; ++k) {
+      { const int _e98 = n_mdcld;
+      for (i = 1; i <= _e98; ++i) {
         cca(mdcldi(i), k) = (cca(mdcldi(i), k) + cca_md_c(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((n_mdcld_mult > 0)) {
-    LFRIC_CDEV_STAGE(__LINE__);    mdcldi_mult = A1<int>(1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    iccb_md_mult_c = A1<int>(1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    icct_md_mult_c = A1<int>(1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    freeze_lev_md_mult_c = A1<int>(1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    cca_2d_md_mult_c = A1<double>(1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    cca_md_mult_c = A2<double>(1, n_cca_lev, 1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    ccw_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    z_theta_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    z_rho_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    p_lyr_bnds_md_mult_c = A2<double>(0, nlev, 1, n_mdcld_mult);
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= n_mdcld_mult; ++i) {
+  if ((n_mdcld_mult > 0)) {
+    mdcldi_mult = A1<int>(1, n_mdcld_mult);
+    iccb_md_mult_c = A1<int>(1, n_mdcld_mult);
+    icct_md_mult_c = A1<int>(1, n_mdcld_mult);
+    freeze_lev_md_mult_c = A1<int>(1, n_mdcld_mult);
+    cca_2d_md_mult_c = A1<double>(1, n_mdcld_mult);
+    cca_md_mult_c = A2<double>(1, n_cca_lev, 1, n_mdcld_mult);
+    ccw_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
+    z_theta_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
+    z_rho_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
+    p_lyr_bnds_md_mult_c = A2<double>(0, nlev, 1, n_mdcld_mult);
+    for (i = 1; i <= n_mdcld_mult; ++i) {
       mdcldi_mult(i) = dum2(i);
       iccb_md_mult_c(i) = 0;
       icct_md_mult_c(i) = 0;
       freeze_lev_md_mult_c(i) = freeze_lev(mdcldi_mult(i));
       cca_2d_md_mult_c(i) = cca_2d(mdcldi_mult(i));
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= nlev; ++k) {
+      for (k = 1; k <= nlev; ++k) {
         ccw_md_mult_c(k, i) = ccw(mdcldi_mult(i), k);
         z_theta_md_mult_c(k, i) = z_theta(mdcldi_mult(i), k);
         z_rho_md_mult_c(k, i) = z_rho(mdcldi_mult(i), k);
         p_lyr_bnds_md_mult_c(k, i) = p_layer_boundaries(mdcldi_mult(i), k);
       }
       p_lyr_bnds_md_mult_c(0, i) = p_layer_boundaries(mdcldi_mult(i), 0);
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= n_cca_lev; ++k) {
+      for (k = 1; k <= n_cca_lev; ++k) {
         cca_md_mult_c(k, i) = 0.0;
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= n_mdcld_mult; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 2; k <= nlev; ++k) {
+    for (i = 1; i <= n_mdcld_mult; ++i) {
+      for (k = 2; k <= nlev; ++k) {
         if (((ccw_md_mult_c(k, i) > 0.0) && (iccb_md_mult_c(i) == 0)) && (icct_md_mult_c(i) == 0)) {
           iccb_md_mult_c(i) = k;
         }
@@ -8307,13 +8108,13 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
         }
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= n_mdcld_mult; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= n_cca_lev; ++k) {
+    for (i = 1; i <= n_mdcld_mult; ++i) {
+      for (k = 1; k <= n_cca_lev; ++k) {
         cca(mdcldi_mult(i), k) = (cca(mdcldi_mult(i), k) + cca_md_mult_c(k, i));
       }
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_scm_convss_dg) {
+  if (l_scm_convss_dg) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -8322,7 +8123,6 @@ KOKKOS_INLINE_FUNCTION void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac
 // ---- from science/physics_schemes/um/mix_ipert_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void mix_ipert_6a(int npnts, int nlev, int nbl, int n_wtrac, int* ntml_p, double* p_layer_boundaries_p, double* exner_layer_centres_p, double* dthbydt_p, double* dqbydt_p, void* wtrac_e_p, double* flx_init_p, double* thpert_p, double* qpert_p, void* wtrac_p_p) {
-  LFRIC_CDEV_TRACE("mix_ipert_6a");
   using wtrac_conv_mod::l_wtrac_conv;
   V1<int> ntml{ntml_p, 1};
   V2<double> p_layer_boundaries{p_layer_boundaries_p, 1, (npnts), 0};
@@ -8344,42 +8144,42 @@ KOKKOS_INLINE_FUNCTION void mix_ipert_6a(int npnts, int nlev, int nbl, int n_wtr
   [[maybe_unused]] A1<double> dqbydt_dp(1, npnts);
   [[maybe_unused]] A2<double> dqbydt_dp_wtrac;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     delpk(i, 1) = (p_layer_boundaries(i, 0) - p_layer_boundaries(i, 1));
     delpsum(i) = delpk(i, 1);
     delpexsum(i) = (delpk(i, 1) * exner_layer_centres(i, 1));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = nbl;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 2; k <= _e2; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k <= ntml(i))) {
+  { const int _e2 = nbl;
+  for (k = 2; k <= _e2; ++k) {
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) {
+      if ((k <= ntml(i))) {
         delpk(i, k) = (p_layer_boundaries(i, (k - 1)) - p_layer_boundaries(i, k));
         delpsum(i) = (delpsum(i) + delpk(i, k));
         delpexsum(i) = (delpexsum(i) + (delpk(i, k) * exner_layer_centres(i, k)));
       }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e4; ++i) {
+  { const int _e4 = npnts;
+  for (i = 1; i <= _e4; ++i) {
     dthbydt_exdp(i) = (-((flx_init(i) * thpert(i)) * exner_layer_centres(i, ntml(i))));
     dqbydt_dp(i) = (-(flx_init(i) * qpert(i)));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = nbl;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e5; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e6; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k <= ntml(i))) {
+  { const int _e5 = nbl;
+  for (k = 1; k <= _e5; ++k) {
+    { const int _e6 = npnts;
+    for (i = 1; i <= _e6; ++i) {
+      if ((k <= ntml(i))) {
         dthbydt(i, k) = (dthbydt(i, k) + (dthbydt_exdp(i) / delpexsum(i)));
         dqbydt(i, k) = (dqbydt(i, k) + (dqbydt_dp(i) / delpsum(i)));
       }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -8388,7 +8188,6 @@ KOKKOS_INLINE_FUNCTION void mix_ipert_6a(int npnts, int nlev, int nbl, int n_wtr
 // ---- from science/physics_schemes/um/parcel_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void parcel_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, int n_wtrac, int ad_on, int new_termc, int* start_lev_p, double* pk_p, double* pkp1_p, double* delpkp1_p, double* exk_p, double* exkp1_p, double* thek_p, double* thekp1_p, double* qek_p, double* qekp1_p, double* qclek_p, double* qclekp1_p, double* qcfek_p, double* qcfekp1_p, double* qsekp1_p, double* thpk_p, double* qpk_p, double* qclpk_p, double* qcfpk_p, double* rbuoyk_p, double* rbuoykp1_p, double* rbuoyukp1_p, double* watldek_p, double* watldekp1_p, double* watldpk_p, double* watldpkp1_p, double* qlkp1_p, double* qfkp1_p, double* frezkp1_p, double* ekp14_p, double* ekp34_p, double* amdetk_p, double* flxk_p, double* flx_init_p, double* uek_p, double* uekp1_p, double* vek_p, double* vekp1_p, double* upk_p, double* vpk_p, double* trae_p, void* wtrac_e_p, lg l_q_interact, lg l_mom_gk, lg l_tracer, lg* bgmk_p, lg* bgmkp1_p, lg* bwk_p, lg* bwkp1_p, lg* bland_p, int* lcbase_p, int* lctop_p, double* thpkp1_p, double* qpkp1_p, double* qclpkp1_p, double* qcfpkp1_p, double* tcw_p, double* depth_p, double* cclwp_p, double* lcca_p, lg* bterm_p, lg* blatent_p, double* xsbmin_p, double* trap_p, void* wtrac_p_p, int* iccb_p, int* icct_p, double* prekp1_p, double* thrk_p, double* qrk_p, double* qrk_wtrac_p, double* deltak_p, double* flxkp1_p, double* flxkp12_p, double* cca_p, double* ccwkp1_p, double* upkp1_p, double* vpkp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("parcel_6a");
   using cv_run_mod::r_det;
   using cv_run_mod::cpress_term;
   using water_constants_mod::lc;
@@ -8484,38 +8283,38 @@ KOKKOS_INLINE_FUNCTION void parcel_6a(int k, int npnts, int np_full, int nlev, i
   [[maybe_unused]] double factor2 = uninit_value<double>();
   [[maybe_unused]] A1<lg> bdetk(1, npnts);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e1; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if ((ad_on == 1)) {
+  { const int _e1 = ni;
+  for (m = 1; m <= _e1; ++m) {
+    i = idx(m);
+    if ((ad_on == 1)) {
       xsbmin(i) = ((r_det * rbuoyk(i)) + (((1 - r_det)) * rbuoykp1(i)));
       xsbmin(i) = fmax2(xsbmin(i), 0.0);
     }
     bdetk(i) = (rbuoykp1(i) < xsbmin(i));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e2; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e2 = ni;
+  for (m = 1; m <= _e2; ++m) {
+    i = idx(m);
     deltak(i) = 0.0;
     thrk(i) = 0.0;
     qrk(i) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  ndet = 0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e3; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bdetk(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      ndet = (ndet + 1);
+  ndet = 0;
+  { const int _e3 = ni;
+  for (m = 1; m <= _e3; ++m) {
+    i = idx(m);
+    if (bdetk(i)) {
+      ndet = (ndet + 1);
       index1(ndet) = i;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((ndet > 0)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = ndet;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e4; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = index1(m);
+  if ((ndet > 0)) {
+    { const int _e4 = ndet;
+    for (m = 1; m <= _e4; ++m) {
+      i = index1(m);
       deltak(i) = 0.0;
       thrk(i) = 0.0;
       qrk(i) = 0.0;
@@ -8524,19 +8323,19 @@ KOKKOS_INLINE_FUNCTION void parcel_6a(int k, int npnts, int np_full, int nlev, i
     thp_det_6a(npnts, ptr(exkp1), ptr(pkp1), ptr(thekp1), ptr(qekp1), ptr(watldekp1), ptr(watldpkp1), ptr(xsbmin), ptr(bwkp1), ptr(bgmkp1), ptr(qpkp1), ptr(thpkp1), ptr(index1), ndet);
     det_rate_6a(npnts, ptr(exkp1), ptr(thek), ptr(thekp1), ptr(thpk), ptr(thpkp1), ptr(thrk), ptr(qek), ptr(qekp1), ptr(qpk), ptr(qpkp1), ptr(qrk), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(ekp14), ptr(ekp34), ptr(deltak), ptr(index1), ndet);
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e5; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
+  { const int _e5 = ni;
+  for (m = 1; m <= _e5; ++m) {
+    i = idx(m);
     flxkp1(i) = ((((((1.0 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1.0 + ekp14(i)))) * ((1.0 + ekp34(i)))) * flxk(i));
     bterm(i) = (((bterm(i) || ((flxkp1(i) < (0.05 * flx_init(i))))) || ((deltak(i) >= 0.95))) || (((k + 1) == nlev)));
-    LFRIC_CDEV_STAGE(__LINE__);    if ((new_termc == term_undil)) {
+    if ((new_termc == term_undil)) {
       bterm(i) = (bterm(i) || ((rbuoyukp1(i) < 0.0)));
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e6 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e6; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bterm(i)) {
+  { const int _e6 = ni;
+  for (m = 1; m <= _e6; ++m) {
+    i = idx(m);
+    if (bterm(i)) {
       bterm(i) = true;
       flxkp1(i) = 0.0;
       flxkp12(i) = 0.0;
@@ -8547,37 +8346,37 @@ KOKKOS_INLINE_FUNCTION void parcel_6a(int k, int npnts, int np_full, int nlev, i
       thrk(i) = thpk(i);
       qrk(i) = qpk(i);
       deltak(i) = 1.0;
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_tracer) {
+      if (l_tracer) {
         { const int _e7 = ntra;
         for (ktra = 1; ktra <= _e7; ++ktra) {
           trap(i, (k + 1), ktra) = 0.0;
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mom_gk) {
+      if (l_mom_gk) {
         upkp1(i) = 0.0;
         vpkp1(i) = 0.0;
       }
     } else {
-      LFRIC_CDEV_STAGE(__LINE__);      factor1 = (1.0 / ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i))))));
-      LFRIC_CDEV_STAGE(__LINE__);      factor2 = (factor1 / ((1.0 - deltak(i))));
+      factor1 = (1.0 / ((((1.0 + ekp14(i))) * ((1.0 + ekp34(i))))));
+      factor2 = (factor1 / ((1.0 - deltak(i))));
       flxkp12(i) = (((((1.0 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1.0 + ekp14(i)))) * flxk(i));
       thpkp1(i) = ((((((thpk(i) - (deltak(i) * thrk(i))) + ((((1.0 - deltak(i))) * ekp14(i)) * thek(i))) + (((((1.0 - deltak(i))) * ((1.0 + ekp14(i)))) * ekp34(i)) * thekp1(i)))) * factor2) + (((((lc * qlkp1(i)) + (ls * qfkp1(i))) + (lf * frezkp1(i)))) / ((cp * exkp1(i)))));
       qpkp1(i) = (((((((qpk(i) - (deltak(i) * qrk(i))) + ((((1.0 - deltak(i))) * ekp14(i)) * qek(i))) + (((((1.0 - deltak(i))) * ((1.0 + ekp14(i)))) * ekp34(i)) * qekp1(i)))) * factor2) - qlkp1(i)) - qfkp1(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_q_interact) {
+      if (l_q_interact) {
         qclpkp1(i) = ((((((qclpk(i) + (ekp14(i) * qclek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * qclekp1(i)))) * factor1) + qlkp1(i)) - frezkp1(i));
         qcfpkp1(i) = ((((((qcfpk(i) + (ekp14(i) * qcfek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * qcfekp1(i)))) * factor1) + qfkp1(i)) + frezkp1(i));
       } else {
         qclpkp1(i) = (((qclpk(i) * factor1) + qlkp1(i)) - frezkp1(i));
         qcfpkp1(i) = (((qcfpk(i) * factor1) + qfkp1(i)) + frezkp1(i));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((std::abs(qclpkp1(i)) < tiny_value_condensate)) qclpkp1(i) = 0.0;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((std::abs(qcfpkp1(i)) < tiny_value_condensate)) qcfpkp1(i) = 0.0;
+      if ((std::abs(qclpkp1(i)) < tiny_value_condensate)) qclpkp1(i) = 0.0;
+      if ((std::abs(qcfpkp1(i)) < tiny_value_condensate)) qcfpkp1(i) = 0.0;
       blatent(i) = (((blatent(i) || (qlkp1(i) > 0.0)) || (qfkp1(i) > 0.0)));
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_mom_gk) {
+      if (l_mom_gk) {
         upkp1(i) = (((((upk(i) + (ekp14(i) * uek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * uekp1(i)))) * factor1) - ((cpress_term * ((uek(i) - uekp1(i)))) / ((1.0 + ekp34(i)))));
         vpkp1(i) = (((((vpk(i) + (ekp14(i) * vek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * vekp1(i)))) * factor1) - ((cpress_term * ((vek(i) - vekp1(i)))) / ((1.0 + ekp34(i)))));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_tracer) {
+      if (l_tracer) {
         { const int _e8 = ntra;
         for (ktra = 1; ktra <= _e8; ++ktra) {
           trap(i, (k + 1), ktra) = ((((trap(i, k, ktra) + (ekp14(i) * trae(i, k, ktra))) + ((((1.0 + ekp14(i))) * ekp34(i)) * trae(i, (k + 1), ktra)))) * factor1);
@@ -8585,14 +8384,14 @@ KOKKOS_INLINE_FUNCTION void parcel_6a(int k, int npnts, int np_full, int nlev, i
       }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   cloud_w_6a(k, npnts, ptr(start_lev), ptr(flxkp1), ptr(qclpk), ptr(qcfpk), ptr(qsekp1), ptr(delpkp1), ptr(bwkp1), ptr(bland), ptr(bterm), l_q_interact, ptr(lcbase), ptr(lctop), ptr(qclpkp1), ptr(qcfpkp1), ptr(tcw), ptr(depth), ptr(cclwp), ptr(lcca), ptr(iccb), ptr(icct), ptr(prekp1), ptr(cca), ptr(ccwkp1), ptr(idx), ni);
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -8601,7 +8400,6 @@ KOKKOS_INLINE_FUNCTION void parcel_6a(int k, int npnts, int np_full, int nlev, i
 // ---- from science/physics_schemes/um/pc2_environ_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void pc2_environ(int npnts, double* qclek_p, double* qclekp1_p, double* qcfek_p, double* qcfekp1_p, double* cflek_p, double* cflekp1_p, double* cffek_p, double* cffekp1_p, double* qclpk_p, double* qcfpk_p, double* dqclek_p, double* dqcfek_p, double* dqclekp1_p, double* dqcfekp1_p, lg l_q_interact, lg* bterm_p, double* dcflek_p, double* dcffek_p, double* dbcfek_p, double* dcflekp1_p, double* dcffekp1_p, double* dbcfekp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("pc2_environ");
   using cv_run_mod::eff_dcfl;
   using cv_run_mod::eff_dcff;
   V1<double> qclek{qclek_p, 1};
@@ -8633,37 +8431,37 @@ KOKKOS_INLINE_FUNCTION void pc2_environ(int npnts, double* qclek_p, double* qcle
   [[maybe_unused]] int i = uninit_value<int>();
   [[maybe_unused]] int m = uninit_value<int>();
   [[maybe_unused]] double denom = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_q_interact) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e1; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      denom = fmax2(((qclpk(i) - qclek(i))), ls0);
+  if (l_q_interact) {
+    { const int _e1 = ni;
+    for (m = 1; m <= _e1; ++m) {
+      i = idx(m);
+      denom = fmax2(((qclpk(i) - qclek(i))), ls0);
       dcflek(i) = (((eff_dcfl * dqclek(i)) * ((1.0 - cflek(i)))) / denom);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+      if (bterm(i)) {
         denom = fmax2(((qclpk(i) - qclekp1(i))), ls0);
         dcflekp1(i) = (((eff_dcfl * dqclekp1(i)) * ((1.0 - cflekp1(i)))) / denom);
       } else {
         dcflekp1(i) = 0.0;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      denom = fmax2(((qcfpk(i) - qcfek(i))), ls0);
+      denom = fmax2(((qcfpk(i) - qcfek(i))), ls0);
       dcffek(i) = (((eff_dcff * dqcfek(i)) * ((1.0 - cffek(i)))) / denom);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+      if (bterm(i)) {
         denom = fmax2(((qcfpk(i) - qcfekp1(i))), ls0);
         dcffekp1(i) = (((eff_dcff * dqcfekp1(i)) * ((1.0 - cffekp1(i)))) / denom);
       } else {
         dcffekp1(i) = 0.0;
       }
       dbcfek(i) = (dcflek(i) + dcffek(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+      if (bterm(i)) {
         dbcfekp1(i) = (dcflekp1(i) + dcffekp1(i));
       } else {
         dbcfekp1(i) = 0.0;
       }
     } }
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _enp = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _enp; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
       dcflek(i) = 0.0;
       dcflekp1(i) = 0.0;
       dcffek(i) = 0.0;
@@ -8678,7 +8476,6 @@ KOKKOS_INLINE_FUNCTION void pc2_environ(int npnts, double* qclek_p, double* qcle
 // ---- from science/physics_schemes/um/pevp_bcb-5a.cpp
 
 KOKKOS_INLINE_FUNCTION void pevp_bcb(int npnts, int k, int* iccb_p, double* th_p, double* pk_p, double* q_p, double* qse_p, double* delp_p, double* rain_p, double* snow_p, double* dthbydt_p, double* dqbydt_p, double* exk_p, double timestep, double* cca_p) {
-  LFRIC_CDEV_TRACE("pevp_bcb");
   using cv_param_mod::precip_area_fac;
   using planet_constants_mod::g;
   using planet_constants_mod::r;
@@ -8718,13 +8515,13 @@ KOKKOS_INLINE_FUNCTION void pevp_bcb(int npnts, int k, int* iccb_p, double* th_p
   [[maybe_unused]] double precip_area = uninit_value<double>();
   [[maybe_unused]] double rtimestep = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     t(i) = (th(i) * exk(i));
     bevap(i) = false;
-    LFRIC_CDEV_STAGE(__LINE__);    if ((k < iccb(i))) {
+    if ((k < iccb(i))) {
       delq(i) = (qse(i) - q(i));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((((rain(i) > 0.0) || (snow(i) > 0.0))) && (delq(i) > 0.0))) {
+      if (((((rain(i) > 0.0) || (snow(i) > 0.0))) && (delq(i) > 0.0))) {
         bevap(i) = true;
         rho(i) = (pk(i) / ((r * t(i))));
       }
@@ -8733,15 +8530,15 @@ KOKKOS_INLINE_FUNCTION void pevp_bcb(int npnts, int k, int* iccb_p, double* th_p
   evp(npnts, 1, ptr(bevap), precip_area_fac, ptr(rain), ptr(t), ptr(cca), ptr(rho), ptr(delq), ptr(delp), ptr(pk), ptr(evap_rain), ptr(full_evap_rain));
   evp(npnts, 2, ptr(bevap), precip_area_fac, ptr(snow), ptr(t), ptr(cca), ptr(rho), ptr(delq), ptr(delp), ptr(pk), ptr(sub_snow), ptr(full_evap_snow));
   satcal(npnts, ptr(th), ptr(pk), ptr(exk), ptr(q), ptr(th), ptr(qse), ptr(qs), ptr(ths));
-  LFRIC_CDEV_STAGE(__LINE__);  rtimestep = (1.0 / timestep);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e2; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (bevap(i)) {
-      LFRIC_CDEV_STAGE(__LINE__);      dthbydt_evp = (-((((((lc * evap_rain(i))) + ((((lc + lf)) * sub_snow(i))))) * g) / (((cp * exk(i)) * delp(i)))));
-      LFRIC_CDEV_STAGE(__LINE__);      dqbydt_evp = ((((evap_rain(i) + sub_snow(i))) * g) / delp(i));
-      LFRIC_CDEV_STAGE(__LINE__);      dthbydt_sat = (((ths(i) - th(i))) * rtimestep);
-      LFRIC_CDEV_STAGE(__LINE__);      l_rates_adjusted = false;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((dthbydt_evp < dthbydt_sat)) {
+  rtimestep = (1.0 / timestep);
+  { const int _e2 = npnts;
+  for (i = 1; i <= _e2; ++i) {
+    if (bevap(i)) {
+      dthbydt_evp = (-((((((lc * evap_rain(i))) + ((((lc + lf)) * sub_snow(i))))) * g) / (((cp * exk(i)) * delp(i)))));
+      dqbydt_evp = ((((evap_rain(i) + sub_snow(i))) * g) / delp(i));
+      dthbydt_sat = (((ths(i) - th(i))) * rtimestep);
+      l_rates_adjusted = false;
+      if ((dthbydt_evp < dthbydt_sat)) {
         // Adjust evaporation and sublimation rates to give saturation
         l_rates_adjusted = true;
         factor = (dthbydt_sat / dthbydt_evp);
@@ -8750,12 +8547,12 @@ KOKKOS_INLINE_FUNCTION void pevp_bcb(int npnts, int k, int* iccb_p, double* th_p
         evap_rain(i) = (evap_rain(i) * factor);
         sub_snow(i) = (sub_snow(i) * factor);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      precip_area = (cca(i) * precip_area_fac);
+      precip_area = (cca(i) * precip_area_fac);
       dthbydt(i) = (dthbydt(i) + (dthbydt_evp * precip_area));
       dqbydt(i) = (dqbydt(i) + (dqbydt_evp * precip_area));
       rain(i) = (rain(i) - (evap_rain(i) * precip_area));
       snow(i) = (snow(i) - (sub_snow(i) * precip_area));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!l_rates_adjusted)) {
+      if ((!l_rates_adjusted)) {
         if (full_evap_rain(i)) rain(i) = 0.0;
         if (full_evap_snow(i)) snow(i) = 0.0;
       }
@@ -8769,29 +8566,26 @@ KOKKOS_INLINE_FUNCTION void pevp_bcb(int npnts, int k, int* iccb_p, double* th_p
 constexpr double zerodegc = 273.15;
 constexpr double one = 1.0, pconv = 1.0e-8, term1 = 4.5, term2 = 6.0e-4, term3 = 1.1;
 KOKKOS_INLINE_FUNCTION void qsat_wat_mix(double* qs, const double* t, const double* p, int npnts) {
-  LFRIC_CDEV_TRACE("qsat_wat_mix");
   const double repsilon = planet_constants_mod::repsilon;
-  LFRIC_CDEV_STAGE(__LINE__);  for (int i = 0; i < npnts; ++i) qs[i] = qsat_wat_mix_point(t[i], p[i], qsat_data_real64_mod::es_wat, repsilon);
+  for (int i = 0; i < npnts; ++i) qs[i] = qsat_wat_mix_point(t[i], p[i], qsat_data_real64_mod::es_wat, repsilon);
 }
 
 KOKKOS_INLINE_FUNCTION void qsat_wat(double* qs, const double* t, const double* p, int npnts) {
-  LFRIC_CDEV_TRACE("qsat_wat");
   const double repsilon = planet_constants_mod::repsilon;
-  LFRIC_CDEV_STAGE(__LINE__);  for (int i = 0; i < npnts; ++i) qs[i] = qsat_wat_point(t[i], p[i], qsat_data_real64_mod::es_wat, repsilon);
+  for (int i = 0; i < npnts; ++i) qs[i] = qsat_wat_point(t[i], p[i], qsat_data_real64_mod::es_wat, repsilon);
 }
 
 KOKKOS_INLINE_FUNCTION void qsat(double* qs, const double* t, const double* p, int npnts) {
-  LFRIC_CDEV_TRACE("qsat");
   using namespace qsat_data_real64_mod;
   const double repsilon = planet_constants_mod::repsilon;
   const double one_minus_epsilon = 1.0 - repsilon;
-  LFRIC_CDEV_STAGE(__LINE__);  for (int i = 0; i < npnts; ++i) {
+  for (int i = 0; i < npnts; ++i) {
     double fsubw = one + pconv * p[i] * (term1 + term2 * (t[i] - zerodegc) * (t[i] - zerodegc));
     double tt = fmax2(t_low, t[i]);
-    LFRIC_CDEV_STAGE(__LINE__);    tt = fmin2(t_high, tt);
+    tt = fmin2(t_high, tt);
     double atable = (tt - t_low + delta_t) / delta_t;
     int itable = int(atable);
-    LFRIC_CDEV_STAGE(__LINE__);    atable = atable - double(itable);
+    atable = atable - double(itable);
     qs[i] = (one - atable) * es[itable] + atable * es[itable + 1];
     qs[i] = qs[i] * fsubw;
     qs[i] = (repsilon * qs[i]) / (fmax2(p[i], qs[i]) - one_minus_epsilon * qs[i]);
@@ -8799,23 +8593,22 @@ KOKKOS_INLINE_FUNCTION void qsat(double* qs, const double* t, const double* p, i
 }
 
 KOKKOS_INLINE_FUNCTION void qsat_mix(double* qs, const double* t, const double* p, int npnts) {
-  LFRIC_CDEV_TRACE("qsat_mix");
   using namespace qsat_data_real64_mod;
   const double repsilon = planet_constants_mod::repsilon;
-  LFRIC_CDEV_STAGE(__LINE__);  for (int i = 0; i < npnts; ++i) {
+  for (int i = 0; i < npnts; ++i) {
     double fsubw = one + pconv * p[i] * (term1 + term2 * (t[i] - zerodegc) * (t[i] - zerodegc));
     double tt = t[i];
-    LFRIC_CDEV_STAGE(__LINE__);    if (t[i] < t_low) {
-      LFRIC_CDEV_STAGE(__LINE__);      tt = t_low;
+    if (t[i] < t_low) {
+      tt = t_low;
     } else if (t[i] > t_high) {
-      LFRIC_CDEV_STAGE(__LINE__);      tt = t_high;
+      tt = t_high;
     }
     double atable = (tt - t_low + delta_t) / delta_t;
     int itable = int(atable);
-    LFRIC_CDEV_STAGE(__LINE__);    atable = atable - double(itable);
+    atable = atable - double(itable);
     qs[i] = (one - atable) * es[itable] + atable * es[itable + 1];
     qs[i] = qs[i] * fsubw;
-    LFRIC_CDEV_STAGE(__LINE__);    if (p[i] > term3 * qs[i]) {
+    if (p[i] > term3 * qs[i]) {
       qs[i] = (repsilon * qs[i]) / (p[i] - qs[i]);
     } else {
       qs[i] = (repsilon * qs[i]) / ((term3 * qs[i]) - qs[i]);
@@ -8826,7 +8619,6 @@ KOKKOS_INLINE_FUNCTION void qsat_mix(double* qs, const double* t, const double* 
 // ---- from science/physics_schemes/um/satcal-5a.cpp
 
 KOKKOS_INLINE_FUNCTION void satcal(int npnts, double* th_p, double* pk_p, double* exk_p, double* q_k_p, double* the_k_p, double* qse_k_p, double* qs_p, double* thdds_p) {
-  LFRIC_CDEV_TRACE("satcal");
   using planet_constants_mod::cp;
   using planet_constants_mod::rv;
   using planet_constants_mod::ls;
@@ -8850,23 +8642,23 @@ KOKKOS_INLINE_FUNCTION void satcal(int npnts, double* th_p, double* pk_p, double
   [[maybe_unused]] double dqbydt = uninit_value<double>();
   [[maybe_unused]] A1<double> cpexk(1, npnts);
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = npnts;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = npnts;
+  for (i = 1; i <= _e1; ++i) {
     th_fg(i) = the_k(i);
     t_fg(i) = (th_fg(i) * exk(i));
     qs(i) = qse_k(i);
     cpexk(i) = (cp * exk(i));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = 2;
-  LFRIC_CDEV_STAGE(__LINE__);  for (ic = 1; ic <= _e2; ++ic) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e3; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((t_fg(i) > tm)) {
+  { const int _e2 = 2;
+  for (ic = 1; ic <= _e2; ++ic) {
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) {
+      if ((t_fg(i) > tm)) {
         l = lc;
       } else {
         l = ls;
       }
-      LFRIC_CDEV_STAGE(__LINE__);      dqbydt = ((l * qs(i)) / ((((exk(i) * rv) * th_fg(i)) * th_fg(i))));
+      dqbydt = ((l * qs(i)) / ((((exk(i) * rv) * th_fg(i)) * th_fg(i))));
       thdds(i) = ((((th(i) * cpexk(i)) - (l * (((qs(i) - q_k(i)) - (th_fg(i) * dqbydt)))))) / ((cpexk(i) + (l * dqbydt))));
       th_fg(i) = thdds(i);
       t_fg(i) = (th_fg(i) * exk(i));
@@ -8879,7 +8671,6 @@ KOKKOS_INLINE_FUNCTION void satcal(int npnts, double* th_p, double* pk_p, double
 // ---- from science/physics_schemes/um/shallow_base_stress-shbsstrs4a.cpp
 
 KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_cumulus, int nlevs, int nterm, int* cu_ind_p, int* cu_full_p, int* nlcl_p, int* ntop_p, double* mb_p, double* wsc_p, double* zlcl_p, double* uw0_p, double* vw0_p, double* plcl_p, double* ptop_p, double* ue_p, double* ve_p, double* phalf_p, double* p_p, double* rho_p, double timestep, double* weight_param_p, double* uw_p, double* vw_p, double* uw_shall_p, double* vw_shall_p) {
-  LFRIC_CDEV_TRACE("shallow_base_stress");
   using planet_constants_mod::g;
   using cv_stash_flg_mod::flg_uw_shall;
   using cv_stash_flg_mod::flg_vw_shall;
@@ -8930,29 +8721,29 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
   [[maybe_unused]] double dz1 = uninit_value<double>();
   [[maybe_unused]] double rho_h = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if ((((model_type == mt_single_column)) || ((model_type == mt_lfric)))) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = nterm;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e1; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      j = cu_ind(i);
-      LFRIC_CDEV_STAGE(__LINE__);      n = cu_full(i);
-      LFRIC_CDEV_STAGE(__LINE__);      dz = (-(((p(nlcl(j), j) - plcl(j))) / ((g * rho(nlcl(j), j)))));
-      LFRIC_CDEV_STAGE(__LINE__);      du = ((ue(nlcl(j), j) - ue((nlcl(j) - 1), j)));
-      LFRIC_CDEV_STAGE(__LINE__);      dv = ((ve(nlcl(j), j) - ve((nlcl(j) - 1), j)));
-      LFRIC_CDEV_STAGE(__LINE__);      dz1 = (-(((phalf((nlcl(j) + 1), j) - phalf(nlcl(j), j))) / ((g * rho((nlcl(j) + 1), j)))));
-      LFRIC_CDEV_STAGE(__LINE__);      p_depth = ((ptop(j) - plcl(j)));
-      LFRIC_CDEV_STAGE(__LINE__);      zeta = (((beta * wsc(j)) * ((phalf((nlcl(j) + 1), j) - plcl(j)))) / ((mb(j) * p_depth)));
-      LFRIC_CDEV_STAGE(__LINE__);      b = (((1.0 / zlcl(n)) - (((lfric::dlibm::exp((-zeta)) - 1.0)) / dz1)));
-      LFRIC_CDEV_STAGE(__LINE__);      a = (((zlcl(n) * mb(j)) * b) / ((delta * dz)));
-      LFRIC_CDEV_STAGE(__LINE__);      c = ((((b * ((1.0 - (gamma_c / delta)))) - (1.0 / zlcl(n)))) * uw0(n));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((c == 0.0) && (((dv == 0.0) || (du == 0.0))))) {
+  if ((((model_type == mt_single_column)) || ((model_type == mt_lfric)))) {
+    { const int _e1 = nterm;
+    for (i = 1; i <= _e1; ++i) {
+      j = cu_ind(i);
+      n = cu_full(i);
+      dz = (-(((p(nlcl(j), j) - plcl(j))) / ((g * rho(nlcl(j), j)))));
+      du = ((ue(nlcl(j), j) - ue((nlcl(j) - 1), j)));
+      dv = ((ve(nlcl(j), j) - ve((nlcl(j) - 1), j)));
+      dz1 = (-(((phalf((nlcl(j) + 1), j) - phalf(nlcl(j), j))) / ((g * rho((nlcl(j) + 1), j)))));
+      p_depth = ((ptop(j) - plcl(j)));
+      zeta = (((beta * wsc(j)) * ((phalf((nlcl(j) + 1), j) - plcl(j)))) / ((mb(j) * p_depth)));
+      b = (((1.0 / zlcl(n)) - (((lfric::dlibm::exp((-zeta)) - 1.0)) / dz1)));
+      a = (((zlcl(n) * mb(j)) * b) / ((delta * dz)));
+      c = ((((b * ((1.0 - (gamma_c / delta)))) - (1.0 / zlcl(n)))) * uw0(n));
+      if (((c == 0.0) && (((dv == 0.0) || (du == 0.0))))) {
         for (int _i2 = 1; _i2 <= nterm; ++_i2)
           omg2_jump(_i2) = 0.0;
       } else {
         t = (-(lfric::dlibm::log((((((c * ((1.0 - lfric::dlibm::exp((-(a * timestep)))))) / a) + (du * ((lfric::dlibm::exp((-(a * timestep))) - 1.0))))) / ((((c - (a * du))) * timestep)))) / a));
         omg2_jump(i) = (((((c * ((1.0 - lfric::dlibm::exp((-(a * t)))))) / a) + (du * lfric::dlibm::exp((-(a * t)))))) / dz);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      c = ((((b * ((1.0 - (gamma_c / delta)))) - (1.0 / zlcl(n)))) * vw0(n));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((c == 0.0) && (((dv == 0.0) || (du == 0.0))))) {
+      c = ((((b * ((1.0 - (gamma_c / delta)))) - (1.0 / zlcl(n)))) * vw0(n));
+      if (((c == 0.0) && (((dv == 0.0) || (du == 0.0))))) {
         for (int _i3 = 1; _i3 <= nterm; ++_i3)
           omg1_jump(_i3) = 0.0;
       } else {
@@ -8963,25 +8754,25 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
   } else {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e4; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    n = cu_full(i);
+  { const int _e4 = nterm;
+  for (i = 1; i <= _e4; ++i) {
+    j = cu_ind(i);
+    n = cu_full(i);
     uw(nlcl(j), j) = (((zlcl(n) * (((-(mb(j) * omg2_jump(i))) - ((gamma_c * uw0(n)) / zlcl(n))))) / delta) + uw0(n));
     vw(nlcl(j), j) = (((zlcl(n) * (((mb(j) * omg1_jump(i)) - ((gamma_c * vw0(n)) / zlcl(n))))) / delta) + vw0(n));
     uw(nlcl(j), j) = (weight_param(j) * uw(nlcl(j), j));
     vw(nlcl(j), j) = (weight_param(j) * vw(nlcl(j), j));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e5; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    n = cu_full(i);
-    LFRIC_CDEV_STAGE(__LINE__);    p_depth = ((ptop(j) - plcl(j)));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = (ntop(j) + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = (nlcl(j) + 1); k <= _e6; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      zeta = (((beta * wsc(j)) * ((phalf(k, j) - plcl(j)))) / ((mb(j) * p_depth)));
-      LFRIC_CDEV_STAGE(__LINE__);      rho_h = (rho((k - 1), j) + ((((rho(k, j) - rho((k - 1), j))) / ((p(k, j) - p((k - 1), j)))) * ((phalf(k, j) - p((k - 1), j)))));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k < ntop(j))) {
+  { const int _e5 = nterm;
+  for (i = 1; i <= _e5; ++i) {
+    j = cu_ind(i);
+    n = cu_full(i);
+    p_depth = ((ptop(j) - plcl(j)));
+    { const int _e6 = (ntop(j) + 1);
+    for (k = (nlcl(j) + 1); k <= _e6; ++k) {
+      zeta = (((beta * wsc(j)) * ((phalf(k, j) - plcl(j)))) / ((mb(j) * p_depth)));
+      rho_h = (rho((k - 1), j) + ((((rho(k, j) - rho((k - 1), j))) / ((p(k, j) - p((k - 1), j)))) * ((phalf(k, j) - p((k - 1), j)))));
+      if ((k < ntop(j))) {
         uw(k, j) = (rho_h * ((uw(k, j) + (uw(nlcl(j), j) * lfric::dlibm::exp((-zeta))))));
         vw(k, j) = (rho_h * ((vw(k, j) + (vw(nlcl(j), j) * lfric::dlibm::exp((-zeta))))));
       } else if ((k == ntop(j))) {
@@ -8992,19 +8783,19 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
         vw(k, j) = (rho_h * ((vw(k, j) + (vw(nlcl(j), j) * lfric::dlibm::exp((-(((1.75 * beta) * wsc(j)) / mb(j))))))));
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    k = nlcl(j);
-    LFRIC_CDEV_STAGE(__LINE__);    rho_h = (rho((k - 1), j) + ((((rho(k, j) - rho((k - 1), j))) / ((p(k, j) - p((k - 1), j)))) * ((phalf(k, j) - p((k - 1), j)))));
+    k = nlcl(j);
+    rho_h = (rho((k - 1), j) + ((((rho(k, j) - rho((k - 1), j))) / ((p(k, j) - p((k - 1), j)))) * ((phalf(k, j) - p((k - 1), j)))));
     uw(nlcl(j), j) = (rho_h * uw(nlcl(j), j));
     vw(nlcl(j), j) = (rho_h * vw(nlcl(j), j));
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_uw_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e7 = (ntop(j) + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = nlcl(j); k <= _e7; ++k) {
+    if (flg_uw_shall) {
+      { const int _e7 = (ntop(j) + 1);
+      for (k = nlcl(j); k <= _e7; ++k) {
         uw_shall(n, k) = uw(k, j);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_vw_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = (ntop(j) + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = nlcl(j); k <= _e8; ++k) {
+    if (flg_vw_shall) {
+      { const int _e8 = (ntop(j) + 1);
+      for (k = nlcl(j); k <= _e8; ++k) {
         vw_shall(n, k) = vw(k, j);
       } }
     }
@@ -9015,7 +8806,6 @@ KOKKOS_INLINE_FUNCTION void shallow_base_stress(int np_field, int npnts, int n_c
 // ---- from science/physics_schemes/um/shallow_cmt_incr-shcmtinc4a.cpp
 
 KOKKOS_INLINE_FUNCTION void shallow_cmt_incr(int np_field, int npnts, int n_cumulus, int nlevs, int nterm, int* cu_ind_p, int* cu_full_p, int* nlcl_p, int* ntop_p, double* uw_p, double* vw_p, double* phalf_p, double* rho_p, double* zlcl_p, double* dubydt_p, double* dvbydt_p) {
-  LFRIC_CDEV_TRACE("shallow_cmt_incr");
   using planet_constants_mod::g;
   V1<int> cu_ind{cu_ind_p, 1};
   V1<int> cu_full{cu_full_p, 1};
@@ -9038,20 +8828,20 @@ KOKKOS_INLINE_FUNCTION void shallow_cmt_incr(int np_field, int npnts, int n_cumu
   [[maybe_unused]] double dvdt_bl = uninit_value<double>();
   [[maybe_unused]] double rhodz = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    m = cu_full(i);
-    LFRIC_CDEV_STAGE(__LINE__);    dudt_bl = (-(uw(nlcl(j), j) / zlcl(m)));
-    LFRIC_CDEV_STAGE(__LINE__);    dvdt_bl = (-(vw(nlcl(j), j) / zlcl(m)));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = (nlcl(j) - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e2; ++k) {
+  { const int _e1 = nterm;
+  for (i = 1; i <= _e1; ++i) {
+    j = cu_ind(i);
+    m = cu_full(i);
+    dudt_bl = (-(uw(nlcl(j), j) / zlcl(m)));
+    dvdt_bl = (-(vw(nlcl(j), j) / zlcl(m)));
+    { const int _e2 = (nlcl(j) - 1);
+    for (k = 1; k <= _e2; ++k) {
       dubydt(m, k) = (dudt_bl / rho(k, j));
       dvbydt(m, k) = (dvdt_bl / rho(k, j));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ntop(j);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = nlcl(j); k <= _e3; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      rhodz = (-(((phalf((k + 1), j) - phalf(k, j))) / g));
+    { const int _e3 = ntop(j);
+    for (k = nlcl(j); k <= _e3; ++k) {
+      rhodz = (-(((phalf((k + 1), j) - phalf(k, j))) / g));
       dubydt(m, k) = (-(((uw((k + 1), j) - uw(k, j))) / rhodz));
       dvbydt(m, k) = (-(((vw((k + 1), j) - vw(k, j))) / rhodz));
     } }
@@ -9062,7 +8852,6 @@ KOKKOS_INLINE_FUNCTION void shallow_cmt_incr(int np_field, int npnts, int n_cumu
 // ---- from science/physics_schemes/um/shallow_conv_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, int n_sh, int trlev, lg* bland_p, double* delthvu_p, double* exner_rho_p, double* exner_layer_centres_p, double* exner_layer_boundaries_p, lg l_q_interact, lg l_tracer, int* ntml_p, int* ntpar_p, double* pstar_p, double* p_layer_centres_p, double* p_layer_boundaries_p, double* z_theta_p, double* z_rho_p, double* r_theta_p, double* r_rho_p, double* rho_theta_p, double* rho_dry_theta_p, double* rho_dry_p, double* r2rho_th_p, double* r2rho_p, double* dr_across_th_p, double* dr_across_rh_p, double* conv_prog_precip_p, double* q_p, double* th_p, double timestep, double* u_p, double* v_p, double* uw0_p, double* vw0_p, double* wstar_p, double* wthvs_p, double* entrain_coef_p, double* delta_smag_p, double* zlcl_uv_p, double* tnuc_nlcl_p, double* ztop_uv_p, int* freeze_lev_p, double* recip_pstar_p, double* qse_p, lg l_scm_convss_dg, double* ccp_strength_p, double* cf_frozen_p, double* cf_liquid_p, double* qcf_p, double* qcl_p, double* tracer_p, void* wtrac_e_p, double* w2p_p, double* conv_prog_flx_p, void* scm_convss_dg_p, double* cape_out_p, double* cclwp_p, double* ccw_p, double* cca_p, double* dbcfbydt_p, double* dcffbydt_p, double* dcflbydt_p, double* dqbydt_p, double* dqcfbydt_p, double* dqclbydt_p, double* dthbydt_p, double* dubydt_p, double* dvbydt_p, double* dtrabydt_p, double* detrain_up_p, double* detrain_dwn_p, double* entrain_up_p, double* entrain_dwn_p, int* iccb_p, int* icct_p, double* lcca_p, int* lcbase_p, int* lctop_p, double* rain_p, double* snow_p, double* rain_3d_p, double* snow_3d_p, double* up_flux_p, double* up_flux_half_p, double* dwn_flux_p, double* uw_shall_p, double* vw_shall_p, double* tcw_p, double* cca_2d_p, int* kterm_p, double* ind_shallow_p, double* dt_dd_p, double* dq_dd_p, double* area_ud_p) {
-  LFRIC_CDEV_TRACE("shallow_conv_6a");
   using planet_constants_mod::cp;
   using planet_constants_mod::r;
   using planet_constants_mod::kappa;
@@ -9341,8 +9130,8 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
   [[maybe_unused]] int kt = uninit_value<int>();
   [[maybe_unused]] int i_wt = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = n_sh;
+  for (i = 1; i <= _e1; ++i) {
     blowst(i) = true;
     bconv(i) = false;
     bcposs(i) = false;
@@ -9350,18 +9139,18 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
     b_dd(i) = false;
     blatent(i) = false;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e2; ++i) {
+  { const int _e2 = n_sh;
+  for (i = 1; i <= _e2; ++i) {
     kterm(i) = 0;
     ind_shallow(i) = 0.0;
     start_lev(i) = ntml(i);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  l_mom_gk = false;
-  LFRIC_CDEV_STAGE(__LINE__);  l_mom_gk_stable = false;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e3; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e4; ++i) {
+  l_mom_gk = false;
+  l_mom_gk_stable = false;
+  { const int _e3 = nlev;
+  for (k = 1; k <= _e3; ++k) {
+    { const int _e4 = n_sh;
+    for (i = 1; i <= _e4; ++i) {
       qp(i, k) = 0.0;
       thp(i, k) = 0.0;
       qclp(i, k) = 0.0;
@@ -9372,31 +9161,31 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       area_ud(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((sh_new_termc == term_undil)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e5; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e6 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e6; ++i) {
+  if ((sh_new_termc == term_undil)) {
+    { const int _e5 = nlev;
+    for (k = 1; k <= _e5; ++k) {
+      { const int _e6 = n_sh;
+      for (i = 1; i <= _e6; ++i) {
         qu(i, k) = 0.0;
         thu(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom_gk) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e7; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e8 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e8; ++i) {
+  if (l_mom_gk) {
+    { const int _e7 = nlev;
+    for (k = 1; k <= _e7; ++k) {
+      { const int _e8 = n_sh;
+      for (i = 1; i <= _e8; ++i) {
         up(i, k) = 0.0;
         vp(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e9; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e10 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e10; ++k) {
+  if (l_tracer) {
+    { const int _e9 = ntra;
+    for (ktra = 1; ktra <= _e9; ++ktra) {
+      { const int _e10 = nlev;
+      for (k = 1; k <= _e10; ++k) {
         { const int _e11 = n_sh;
         for (i = 1; i <= _e11; ++i) {
           trap(i, k, ktra) = 0.0;
@@ -9404,14 +9193,14 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e9 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e9; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e10 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e10; ++i) {
+  { const int _e9 = nlev;
+  for (k = 1; k <= _e9; ++k) {
+    { const int _e10 = n_sh;
+    for (i = 1; i <= _e10; ++i) {
       dthbydt(i, k) = 0.0;
       dqbydt(i, k) = 0.0;
       dqclbydt(i, k) = 0.0;
@@ -9423,21 +9212,21 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       dq_dd(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e11; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e12 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e12; ++i) {
+  if (l_mom) {
+    { const int _e11 = nlev;
+    for (k = 1; k <= _e11; ++k) {
+      { const int _e12 = n_sh;
+      for (i = 1; i <= _e12; ++i) {
         dubydt(i, k) = 0.0;
         dvbydt(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_tracer) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e16 = ntra;
-    LFRIC_CDEV_STAGE(__LINE__);    for (ktra = 1; ktra <= _e16; ++ktra) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e17 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e17; ++k) {
+  if (l_tracer) {
+    { const int _e16 = ntra;
+    for (ktra = 1; ktra <= _e16; ++ktra) {
+      { const int _e17 = nlev;
+      for (k = 1; k <= _e17; ++k) {
         { const int _e18 = n_sh;
         for (i = 1; i <= _e18; ++i) {
           dtrabydt(i, k, ktra) = 0.0;
@@ -9445,85 +9234,85 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((flg_up_flx || flg_mf_shall)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e13 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e13; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e14 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e14; ++i) {
+  if ((flg_up_flx || flg_mf_shall)) {
+    { const int _e13 = nlev;
+    for (k = 1; k <= _e13; ++k) {
+      { const int _e14 = n_sh;
+      for (i = 1; i <= _e14; ++i) {
         up_flux(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_up_flx_half) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e15 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e15; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e16 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e16; ++i) {
+  if (flg_up_flx_half) {
+    { const int _e15 = nlev;
+    for (k = 1; k <= _e15; ++k) {
+      { const int _e16 = n_sh;
+      for (i = 1; i <= _e16; ++i) {
         up_flux_half(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_dwn_flx) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e17 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e17; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e18 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e18; ++i) {
+  if (flg_dwn_flx) {
+    { const int _e17 = nlev;
+    for (k = 1; k <= _e17; ++k) {
+      { const int _e18 = n_sh;
+      for (i = 1; i <= _e18; ++i) {
         dwn_flux(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e19 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e19; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e20 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e20; ++i) {
+  if (flg_entr_up) {
+    { const int _e19 = nlev;
+    for (k = 1; k <= _e19; ++k) {
+      { const int _e20 = n_sh;
+      for (i = 1; i <= _e20; ++i) {
         entrain_up(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e21 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e21; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e22 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e22; ++i) {
+  if (flg_detr_up) {
+    { const int _e21 = nlev;
+    for (k = 1; k <= _e21; ++k) {
+      { const int _e22 = n_sh;
+      for (i = 1; i <= _e22; ++i) {
         detrain_up(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_dwn) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e23 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e23; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e24 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e24; ++i) {
+  if (flg_entr_dwn) {
+    { const int _e23 = nlev;
+    for (k = 1; k <= _e23; ++k) {
+      { const int _e24 = n_sh;
+      for (i = 1; i <= _e24; ++i) {
         entrain_dwn(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_dwn) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e25 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e25; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e26 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e26; ++i) {
+  if (flg_detr_dwn) {
+    { const int _e25 = nlev;
+    for (k = 1; k <= _e25; ++k) {
+      { const int _e26 = n_sh;
+      for (i = 1; i <= _e26; ++i) {
         detrain_dwn(i, k) = 0.0;
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_uw_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e27 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e27; ++k) {
+  if (l_mom) {
+    if (flg_uw_shall) {
+      { const int _e27 = nlev;
+      for (k = 1; k <= _e27; ++k) {
         { const int _e28 = n_sh;
         for (i = 1; i <= _e28; ++i) {
           uw_shall(i, k) = 0.0;
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_vw_shall) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e29 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e29; ++k) {
+    if (flg_vw_shall) {
+      { const int _e29 = nlev;
+      for (k = 1; k <= _e29; ++k) {
         { const int _e30 = n_sh;
         for (i = 1; i <= _e30; ++i) {
           vw_shall(i, k) = 0.0;
@@ -9531,8 +9320,8 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       } }
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e31 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e31; ++i) {
+  { const int _e31 = n_sh;
+  for (i = 1; i <= _e31; ++i) {
     cca_2d(i) = 0.0;
     iccb(i) = 0;
     icct(i) = 0;
@@ -9542,15 +9331,15 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
     lctop(i) = 0;
     lcbase(i) = 0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e32 = n_cca_lev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e32; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e33 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e33; ++i) {
+  { const int _e32 = n_cca_lev;
+  for (k = 1; k <= _e32; ++k) {
+    { const int _e33 = n_sh;
+    for (i = 1; i <= _e33; ++i) {
       cca(i, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e34 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e34; ++i) {
+  { const int _e34 = n_sh;
+  for (i = 1; i <= _e34; ++i) {
     flx_init(i) = 0.0;
     flx_init_new(i) = 0.0;
     cape(i) = 0.0;
@@ -9565,28 +9354,28 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
     rain(i) = 0.0;
     snow(i) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    k = 1;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e35 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e35; ++i) {
+  if (l_mom) {
+    k = 1;
+    { const int _e35 = n_sh;
+    for (i = 1; i <= _e35; ++i) {
       p_uv(k, i) = p_layer_boundaries(i, (k - 1));
       phalf_uv(k, i) = p_layer_centres(i, (k - 1));
       ue_p(k, i) = u(i, k);
       ve_p(k, i) = v(i, k);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e36 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e36; ++i) {
+    { const int _e36 = n_sh;
+    for (i = 1; i <= _e36; ++i) {
       nlcl_uv(i) = (ntml(i) + 1);
       ntop_uv(i) = (ntpar(i) + 1);
       n_0degc(i) = freeze_lev(i);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e37 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e37; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e38 = nlev;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 2; k <= _e38; ++k) {
+    { const int _e37 = n_sh;
+    for (i = 1; i <= _e37; ++i) {
+      { const int _e38 = nlev;
+      for (k = 2; k <= _e38; ++k) {
         p_uv(k, i) = p_layer_boundaries(i, (k - 1));
         phalf_uv(k, i) = p_layer_centres(i, (k - 1));
         ue_p(k, i) = u(i, k);
@@ -9599,32 +9388,32 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       rho_uv(1, i) = rho_uv(2, i);
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e39 = (nlev - 1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e39; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e40 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e40; ++i) {
+  { const int _e39 = (nlev - 1);
+  for (k = 1; k <= _e39; ++k) {
+    { const int _e40 = n_sh;
+    for (i = 1; i <= _e40; ++i) {
       xsbmin_v(i, k) = (fmin2(((((p_layer_centres(i, k) - p_layer_centres(i, (k + 1)))) / 5000.0)), 1.0) * 0.2);
       thpixs_v(i, k) = (fmin2(((((p_layer_centres(i, k) - p_layer_centres(i, (k + 1)))) / 5000.0)), 1.0) * thpixs_shallow);
       qpixs_v(i, k) = qpixs_shallow;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e41 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e41; ++i) {
+  { const int _e41 = n_sh;
+  for (i = 1; i <= _e41; ++i) {
     wsc(i) = frpow((((((delthvu(i) * c_mass) * wstar(i)) * g) / ((th(i, ntml(i)) * ((1.0 + (c_virtual * q(i, ntml(i))))))))), 0.3333);
     mb(i) = (c_mass_sh * wstar(i));
     zcld(i) = (ztop_uv(i) - zlcl_uv(i));
     wsc_o_mb(i) = (wsc(i) / mb(i));
     weight_param(i) = 1.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((sh_pert_opt == 0)) {
+  if ((sh_pert_opt == 0)) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e42 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e42; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      k = ntml(i);
+    { const int _e42 = n_sh;
+    for (i = 1; i <= _e42; ++i) {
+      k = ntml(i);
       p_lcl(i) = p_layer_boundaries(i, k);
       th_lcl(i) = th(i, k);
       t_lcl(i) = (th_lcl(i) * (frpow(((p_lcl(i) / pref)), kappa)));
@@ -9632,57 +9421,57 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
     } }
   }
   qsat(ptr(qse_lcl), ptr(t_lcl), ptr(p_lcl), n_sh);
-  LFRIC_CDEV_STAGE(__LINE__);  if ((sh_pert_opt == 0)) {
+  if ((sh_pert_opt == 0)) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e43 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e43; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      k = ntml(i);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((t_lcl(i) > tm)) {
+    { const int _e43 = n_sh;
+    for (i = 1; i <= _e43; ++i) {
+      k = ntml(i);
+      if ((t_lcl(i) > tm)) {
         dq_sat_env = (((repsilon * lc) * qse_lcl(i)) / (((r * t_lcl(i)) * t_lcl(i))));
         dthv_ma = (((((((lc / cp)) - (((1.0 + c_virtual)) * th(i, k)))) * dq_sat_env) * ((g / cp))) / ((1.0 + (((lc / cp)) * dq_sat_env))));
       } else {
         dq_sat_env = (((repsilon * ((lc + lf))) * qse_lcl(i)) / (((r * t_lcl(i)) * t_lcl(i))));
         dthv_ma = (((((((((lc + lf)) / cp)) - (((1.0 + c_virtual)) * th(i, k)))) * dq_sat_env) * ((g / cp))) / ((1.0 + (((((lc + lf)) / cp)) * dq_sat_env))));
       }
-      LFRIC_CDEV_STAGE(__LINE__);      b_calc = ((((t_lcl(i) * c_virtual) * dq_sat_env) + 1.0) + (c_virtual * qse_lcl(i)));
-      LFRIC_CDEV_STAGE(__LINE__);      rho_k = (p_layer_centres(i, k) / (((r * th(i, k)) * frpow(((p_layer_centres(i, k) / pref)), kappa))));
-      LFRIC_CDEV_STAGE(__LINE__);      dthv_ma = (-((dthv_ma * ((p_layer_centres(i, (k + 1)) - p_layer_centres(i, k)))) / ((rho_k * g))));
-      LFRIC_CDEV_STAGE(__LINE__);      if ((kprof_cu == off)) {
+      b_calc = ((((t_lcl(i) * c_virtual) * dq_sat_env) + 1.0) + (c_virtual * qse_lcl(i)));
+      rho_k = (p_layer_centres(i, k) / (((r * th(i, k)) * frpow(((p_layer_centres(i, k) / pref)), kappa))));
+      dthv_ma = (-((dthv_ma * ((p_layer_centres(i, (k + 1)) - p_layer_centres(i, k)))) / ((rho_k * g))));
+      if ((kprof_cu == off)) {
         thv_pert(i) = (((-((0.17 * wthvs(i)) / mb(i))) + (0.6 * dthv_ma)) - (((th(i, (k + 1)) * ((1.0 + (c_virtual * q(i, (k + 1)))))) - (th(i, k) * ((1.0 + (c_virtual * q(i, k))))))));
       } else {
         thv_pert(i) = ((0.6 * dthv_ma) - (((th(i, (k + 1)) * ((1.0 + (c_virtual * q(i, (k + 1)))))) - (th(i, k) * ((1.0 + (c_virtual * q(i, k))))))));
       }
       thv_pert(i) = fmax2(fmin2(thv_pert(i), max_sh_thpert), min_sh_thpert);
-      LFRIC_CDEV_STAGE(__LINE__);      c_calc = (((th_lcl(i) * c_virtual) * ((qse_lcl(i) - q_lcl(i)))) - thv_pert(i));
+      c_calc = (((th_lcl(i) * c_virtual) * ((qse_lcl(i) - q_lcl(i)))) - thv_pert(i));
       thpert(i) = fmax2(fmin2((-(c_calc / b_calc)), max_sh_thpert), min_sh_thpert);
       thpixs_v(i, k) = thpert(i);
       qpert(i) = fmax2(fmin2(((qse_lcl(i) + (((frpow(((p_lcl(i) / pref)), kappa)) * thpert(i)) * dq_sat_env)) - q_lcl(i)), (max_sh_qpert_fac * qse_lcl(i))), 0.0);
       qpixs_v(i, ntml(i)) = qpert(i);
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
   flag_wet(n_sh, n_sh, nlev, ptr(th), ptr(exner_layer_centres), ptr(bwater));
-  LFRIC_CDEV_STAGE(__LINE__);  if (((sh_on == 1) || (cldbase_opt_sh == sh_grey_closure))) {
-    LFRIC_CDEV_STAGE(__LINE__);    ntpar_max = (nlev - 3);
+  if (((sh_on == 1) || (cldbase_opt_sh == sh_grey_closure))) {
+    ntpar_max = (nlev - 3);
   } else {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e44 = ntpar_max;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 2; k <= _e44; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e45 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e45; ++i) {
+  { const int _e44 = ntpar_max;
+  for (k = 2; k <= _e44; ++k) {
+    { const int _e45 = n_sh;
+    for (i = 1; i <= _e45; ++i) {
       bterm(i) = false;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e46 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e46; ++i) {
+    { const int _e46 = n_sh;
+    for (i = 1; i <= _e46; ++i) {
       rhum(i) = (q(i, k) / qse(i, k));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e47 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e47; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (((!bconv(i)) && (det_lev(i) == 0))) {
+    { const int _e47 = n_sh;
+    for (i = 1; i <= _e47; ++i) {
+      if (((!bconv(i)) && (det_lev(i) == 0))) {
         bgmk(i) = false;
         depth(i) = 0.0;
         thpi = (th(i, k) + thpixs_v(i, k));
@@ -9703,9 +9492,9 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         }
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_tracer) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e54 = ntra;
-      LFRIC_CDEV_STAGE(__LINE__);      for (ktra = 1; ktra <= _e54; ++ktra) {
+    if (l_tracer) {
+      { const int _e54 = ntra;
+      for (ktra = 1; ktra <= _e54; ++ktra) {
         { const int _e55 = n_sh;
         for (i = 1; i <= _e55; ++i) {
           if ((!bconv(i))) {
@@ -9714,35 +9503,35 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         } }
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_wtrac_conv) {
+    if (l_wtrac_conv) {
       LFRIC_CDEV_FAIL();
     }
     layer_cn_6a(k, n_sh, nlev, ptr(ntml), ptr(ntpar), ptr(start_lev), ptr(exner_layer_centres), ptr(p_layer_boundaries), ptr(p_layer_centres), ptr(z_rho), ptr(conv_prog_precip), ptr(recip_pstar), ptr(entrain_coef), ptr(rhum), ptr(ccp_strength), &z_theta(1, k), &z_rho(1, (k + 1)), &z_theta(1, (k + 1)), ptr(wsc_o_mb), ptr(qsat_lcl), ptr(w_max), shallow, ptr(bconv), ptr(pk), ptr(pkp1), ptr(exk), ptr(exkp1), ptr(delpk), ptr(delpkp12), ptr(delpkp1), ptr(delp_uv_k), ptr(delp_uv_kp1), ptr(ekp14), ptr(ekp34), ptr(amdetk));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e48 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e48; ++i) {
+    { const int _e48 = n_sh;
+    for (i = 1; i <= _e48; ++i) {
       flxmax(i) = (delpk(i) / ((((1.0 + ekp14(i))) * timestep)));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e49 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e49; ++i) {
+    { const int _e49 = n_sh;
+    for (i = 1; i <= _e49; ++i) {
       bcposs(i) = (bconv(i) || (k == ntml(i)));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    ncposs = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e50 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e50; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bcposs(i)) {
+    ncposs = 0;
+    { const int _e50 = n_sh;
+    for (i = 1; i <= _e50; ++i) {
+      if (bcposs(i)) {
         ncposs = (ncposs + 1);
         index1(ncposs) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((ncposs > 0)) {
+    if ((ncposs > 0)) {
       lift_par_6a(k, n_sh, n_wtrac, &th(1, k), &th(1, (k + 1)), &q(1, k), &q(1, (k + 1)), &qcl(1, k), &qcf(1, k), &qcl(1, (k + 1)), &qcf(1, (k + 1)), &pkp1(1), &exkp1(1), &thp(1, k), &qp(1, k), &qclp(1, k), &qcfp(1, k), &ekp14(1), &ekp34(1), l_q_interact, &bwater(1, (k + 1)), nullptr, nullptr, ptr(bgmkp1), ptr(thpkp1), ptr(qpkp1), ptr(qclpkp1), ptr(qcfpkp1), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(index1), ncposs);
       water_loading(n_sh, &qcl(1, k), &qcf(1, k), &qclp(1, k), &qcfp(1, k), ptr(watldek), ptr(watldpk), ptr(index1), ncposs);
       water_loading(n_sh, &qcl(1, (k + 1)), &qcf(1, k), ptr(qclpkp1), ptr(qcfpkp1), ptr(watldekp1), ptr(watldpkp1), ptr(index1), ncposs);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((sh_new_termc == term_undil)) {
+      if ((sh_new_termc == term_undil)) {
         lift_undil_par_6a(n_sh, &pkp1(1), &exkp1(1), &thu(1, k), &qu(1, k), &frezkp1(1), &bwater(1, (k + 1)), &thu(1, (k + 1)), &qu(1, (k + 1)), ptr(index1), ncposs);
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e51 = ncposs;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e51; ++i) {
+      { const int _e51 = ncposs;
+      for (i = 1; i <= _e51; ++i) {
         rbuoyk(index1(i)) = ((thp(index1(i), k) * (((1.0 + (c_virtual * qp(index1(i), k))) - watldpk(index1(i))))) - (th(index1(i), k) * (((1.0 + (c_virtual * q(index1(i), k))) - watldek(index1(i))))));
         rbuoykp1(index1(i)) = ((thpkp1(index1(i)) * (((1.0 + (c_virtual * qpkp1(index1(i)))) - watldpkp1(index1(i))))) - (th(index1(i), (k + 1)) * (((1.0 + (c_virtual * q(index1(i), (k + 1)))) - watldekp1(index1(i))))));
         if ((sh_new_termc == term_undil)) {
@@ -9760,38 +9549,38 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         xsbmin_v(index1(i), k) = thv_pert(index1(i));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nconv = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e52 = ncposs;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e52; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bconv(index1(i))) {
+    nconv = 0;
+    { const int _e52 = ncposs;
+    for (i = 1; i <= _e52; ++i) {
+      if (bconv(index1(i))) {
         nconv = (nconv + 1);
         index2(nconv) = index1(i);
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nconv > 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e53 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e53; ++i) {
+    if ((nconv > 0)) {
+      { const int _e53 = nconv;
+      for (i = 1; i <= _e53; ++i) {
         dummy1(index2(i)) = 0.0;
         dummy2(index2(i)) = 0.0;
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if (((sh_on == 0) && (cldbase_opt_sh == sh_wstar_closure))) {
+      if (((sh_on == 0) && (cldbase_opt_sh == sh_wstar_closure))) {
         LFRIC_CDEV_FAIL();
       }
       convec2_6a(k, n_sh, n_sh, nlev, ntra, n_wtrac, trlev, sh_on, sh_new_termc, ptr(start_lev), timestep, ptr(pk), ptr(pkp1), ptr(delpk), ptr(delpkp1), ptr(delp_uv_k), ptr(delp_uv_kp1), ptr(exk), ptr(exkp1), &th(1, k), &th(1, (k + 1)), &q(1, k), &q(1, (k + 1)), &qcl(1, k), &qcl(1, (k + 1)), &qcf(1, k), &qcf(1, (k + 1)), &qse(1, k), &qse(1, (k + 1)), &cf_liquid(1, k), &cf_liquid(1, (k + 1)), &cf_frozen(1, k), &cf_frozen(1, (k + 1)), &thp(1, k), &qp(1, k), &qclp(1, k), &qcfp(1, k), ptr(rbuoyk), ptr(rbuoykp1), ptr(rbuoyukp1), ptr(watldek), ptr(watldekp1), ptr(watldpk), ptr(watldpkp1), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(ekp14), ptr(ekp34), ptr(amdetk), &flx(1, k), ptr(flx_init), &u(1, k), &u(1, (k + 1)), &v(1, k), &v(1, (k + 1)), &up(1, k), &vp(1, k), ptr(tracer), &z_theta(1, k), &z_rho(1, (k + 1)), &z_theta(1, (k + 1)), l_q_interact, l_mom_gk, l_mom_gk_stable, l_tracer, ptr(bgmk), ptr(bgmkp1), &bwater(1, k), &bwater(1, (k + 1)), ptr(blowst), ptr(bland), ptr(lcbase), ptr(lctop), ptr(thpkp1), ptr(qpkp1), ptr(qclpkp1), ptr(qcfpkp1), &dthbydt(1, k), &dqbydt(1, k), &dqclbydt(1, k), &dqcfbydt(1, k), ptr(tcw), ptr(depth), ptr(cclwp), ptr(lcca), ptr(cape), ptr(fcape), ptr(dcpbydt), ptr(dummy1), ptr(dummy2), ptr(deltaktot), ptr(max_cfl), ptr(eflux_u_ud), ptr(eflux_v_ud), &dubydt(1, k), &dvbydt(1, k), ptr(dtrabydt), ptr(trap), nullptr, nullptr, &w2p(1, k), ptr(bterm), ptr(blatent), &xsbmin_v(1, k), ptr(iccb), ptr(icct), &dcflbydt(1, k), &dcffbydt(1, k), &dbcfbydt(1, k), &dthbydt(1, (k + 1)), &dqbydt(1, (k + 1)), &dqclbydt(1, (k + 1)), &dqcfbydt(1, (k + 1)), &dcflbydt(1, (k + 1)), &dcffbydt(1, (k + 1)), &dbcfbydt(1, (k + 1)), &precip(1, (k + 1)), ptr(thrk), ptr(qrk), ptr(deltak), ptr(flxkp12_t), &flx(1, (k + 1)), ptr(cca_2d), &ccw(1, (k + 1)), &up(1, (k + 1)), &vp(1, (k + 1)), &dubydt(1, (k + 1)), &dvbydt(1, (k + 1)), &w2p(1, (k + 1)), ptr(tnuc_nlcl), ptr(index2), nconv);
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e54 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e54; ++i) {
+    { const int _e54 = n_sh;
+    for (i = 1; i <= _e54; ++i) {
       depth(i) = 0.0;
       bgmk(i) = false;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nconv > 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e55 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e55; ++i) {
+    if ((nconv > 0)) {
+      { const int _e55 = nconv;
+      for (i = 1; i <= _e55; ++i) {
         j = index2(i);
         bgmk(j) = bgmkp1(j);
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e56 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e56; ++i) {
+      { const int _e56 = nconv;
+      for (i = 1; i <= _e56; ++i) {
         j = index2(i);
         thp(j, (k + 1)) = thpkp1(j);
         qp(j, (k + 1)) = qpkp1(j);
@@ -9799,20 +9588,20 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         qcfp(j, (k + 1)) = qcfpkp1(j);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_scm_convss_dg) {
+    if (l_scm_convss_dg) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nterm = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e57 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e57; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (bterm(i)) {
+    nterm = 0;
+    { const int _e57 = n_sh;
+    for (i = 1; i <= _e57; ++i) {
+      if (bterm(i)) {
         nterm = (nterm + 1);
         index_nterm(nterm) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nterm > 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e58 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e58; ++j) {
+    if ((nterm > 0)) {
+      { const int _e58 = nterm;
+      for (j = 1; j <= _e58; ++j) {
         i = index_nterm(j);
         flx_init_new(i) = flx_init(i);
         if ((cldbase_opt_sh == sh_grey_closure)) {
@@ -9827,8 +9616,8 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         }
         max_cfl(i) = 0.0;
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e59 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e59; ++j) {
+      { const int _e59 = nterm;
+      for (j = 1; j <= _e59; ++j) {
         i = index_nterm(j);
         if ((flx_init_new(i) > 0.0)) {
           scale_f(i) = (flx_init_new(i) / flx_init(i));
@@ -9838,11 +9627,11 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         cca_2d(i) = fmax2(2.0e-5, cca_2d(i));
         cca_2d(i) = fmin2(1.0e+0, cca_2d(i));
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if (l_scm_convss_dg) {
+      if (l_scm_convss_dg) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e60 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e60; ++j) {
+      { const int _e60 = nterm;
+      for (j = 1; j <= _e60; ++j) {
         i = index_nterm(j);
         if (((((flx_init_new(i) <= minflx)) || ((((icct(i) - iccb(i))) <= 3))) || ((!blatent(i))))) {
           flx_init(i) = 0.0;
@@ -9863,8 +9652,8 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
           ind_shallow(i) = 1.0;
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e61 = (k + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      for (kt = 2; kt <= _e61; ++kt) {
+      { const int _e61 = (k + 1);
+      for (kt = 2; kt <= _e61; ++kt) {
         { const int _e62 = nterm;
         for (j = 1; j <= _e62; ++j) {
           i = index_nterm(j);
@@ -9893,14 +9682,14 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
           }
         } }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e63 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e63; ++j) {
+      { const int _e63 = nterm;
+      for (j = 1; j <= _e63; ++j) {
         i = index_nterm(j);
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      npossdd = 0;
-      LFRIC_CDEV_STAGE(__LINE__);      nnodd = 0;
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e64 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e64; ++i) {
+      npossdd = 0;
+      nnodd = 0;
+      { const int _e64 = nterm;
+      for (i = 1; i <= _e64; ++i) {
         i2 = index_nterm(i);
         tempnum = 0.0;
         if ((iccb(i2) > 0)) {
@@ -9918,8 +9707,8 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
           b_nodd(i2) = true;
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e66 = nterm;
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = 1; j <= _e66; ++j) {
+      { const int _e66 = nterm;
+      for (j = 1; j <= _e66; ++j) {
         i = index_nterm(j);
         cape_out(i) = cape(i);
         dcpbydt(i) = 0.0;
@@ -9928,77 +9717,77 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
         det_lev(i) = (k + 1);
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_entr_up) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e67 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e67; ++i) {
+    if (flg_entr_up) {
+      { const int _e67 = nconv;
+      for (i = 1; i <= _e67; ++i) {
         j = index2(i);
         entrain_up(j, k) = ((((1.0 - deltak(j))) * ((1.0 - amdetk(j)))) * ((ekp14(j) + (ekp34(j) * ((1.0 + ekp14(j)))))));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_detr_up) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e68 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e68; ++i) {
+    if (flg_detr_up) {
+      { const int _e68 = nconv;
+      for (i = 1; i <= _e68; ++i) {
         j = index2(i);
         detrain_up(j, k) = (-((amdetk(j) + (deltak(j) * ((1.0 - amdetk(j)))))));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (flg_up_flx_half) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e69 = nconv;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e69; ++i) {
+    if (flg_up_flx_half) {
+      { const int _e69 = nconv;
+      for (i = 1; i <= _e69; ++i) {
         j = index2(i);
         up_flux_half(j, k) = ((((1.0 - deltak(j))) * ((1.0 - amdetk(j)))) * ((1.0 + ekp14(j))));
       } }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  if (l_wtrac_conv) {
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_conv_prog_flx) {
+  if (l_conv_prog_flx) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_scm_convss_dg) {
+  if (l_scm_convss_dg) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((flg_up_flx || flg_mf_shall)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e70 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e70; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e71 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e71; ++i) {
+  if ((flg_up_flx || flg_mf_shall)) {
+    { const int _e70 = nlev;
+    for (k = 1; k <= _e70; ++k) {
+      { const int _e71 = n_sh;
+      for (i = 1; i <= _e71; ++i) {
         up_flux(i, k) = flx(i, k);
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_up_flx_half) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e72 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e72; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e73 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e73; ++i) {
+  if (flg_up_flx_half) {
+    { const int _e72 = nlev;
+    for (k = 1; k <= _e72; ++k) {
+      { const int _e73 = n_sh;
+      for (i = 1; i <= _e73; ++i) {
         up_flux_half(i, k) = (up_flux_half(i, k) * flx(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_entr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e74 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e74; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e75 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e75; ++i) {
+  if (flg_entr_up) {
+    { const int _e74 = nlev;
+    for (k = 1; k <= _e74; ++k) {
+      { const int _e75 = n_sh;
+      for (i = 1; i <= _e75; ++i) {
         entrain_up(i, k) = (entrain_up(i, k) * flx(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_detr_up) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e76 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e76; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e77 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e77; ++i) {
+  if (flg_detr_up) {
+    { const int _e76 = nlev;
+    for (k = 1; k <= _e76; ++k) {
+      { const int _e77 = n_sh;
+      for (i = 1; i <= _e77; ++i) {
         detrain_up(i, k) = (detrain_up(i, k) * flx(i, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (flg_area_ud) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e78 = nlev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e78; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e79 = n_sh;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e79; ++i) {
+  if (flg_area_ud) {
+    { const int _e78 = nlev;
+    for (k = 1; k <= _e78; ++k) {
+      { const int _e79 = n_sh;
+      for (i = 1; i <= _e79; ++i) {
         if ((flx(i, k) > 0.0)) {
           if ((w2p(i, k) > 0.0)) {
             area_ud(i, k) = (flx(i, k) / (((g * std::sqrt(w2p(i, k))) * rho_theta(i, k))));
@@ -10015,98 +9804,98 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
     } }
   }
   mix_ipert_6a(n_sh, nlev, nbl, n_wtrac, ptr(ntml), ptr(p_layer_boundaries), ptr(exner_layer_centres), ptr(dthbydt), ptr(dqbydt), nullptr, ptr(flx_init), ptr(thpert), ptr(qpert), nullptr);
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_eman_dd && l_snow_rain)) {
+  if ((l_eman_dd && l_snow_rain)) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    npossdd = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e80 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e80; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (b_dd(i)) {
+    npossdd = 0;
+    { const int _e80 = n_sh;
+    for (i = 1; i <= _e80; ++i) {
+      if (b_dd(i)) {
         npossdd = (npossdd + 1);
         index_possdd(npossdd) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((npossdd > 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      kmax_term = 2;
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _edd = npossdd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _edd; ++i) {
+    if ((npossdd > 0)) {
+      kmax_term = 2;
+      { const int _edd = npossdd;
+      for (i = 1; i <= _edd; ++i) {
         if ((kterm(index_possdd(i)) > kmax_term)) {
           kmax_term = kterm(index_possdd(i));
         }
       } }
       dd_all_call_6a(n_sh, npossdd, kmax_term, nlev, trlev, ntra, n_wtrac, ptr(kterm), ptr(iccb), ptr(icct), ptr(index_possdd), l_tracer, &bwater(1, 2), ptr(exner_layer_centres), ptr(exner_layer_boundaries), ptr(p_layer_centres), ptr(p_layer_boundaries), ptr(pstar), ptr(recip_pstar), timestep, ptr(cca_2d), &thp(1, 1), &qp(1, 1), &th(1, 1), &q(1, 1), ptr(qse), ptr(trap), ptr(tracer), &flx(1, 1), &precip(1, 1), &dthbydt(1, 1), &dqbydt(1, 1), ptr(dtrabydt), ptr(rain), ptr(snow), ptr(rain_3d), ptr(snow_3d), nullptr, nullptr, ptr(dwn_flux), ptr(entrain_dwn), ptr(detrain_dwn), ptr(dt_dd), ptr(dq_dd));
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nnodd = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e81 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e81; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (b_nodd(i)) {
+    nnodd = 0;
+    { const int _e81 = n_sh;
+    for (i = 1; i <= _e81; ++i) {
+      if (b_nodd(i)) {
         nnodd = (nnodd + 1);
         index_nodd(nnodd) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nnodd > 0)) {
-      LFRIC_CDEV_STAGE(__LINE__);      kmax_term = 2;
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e82 = nnodd;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e82; ++i) {
+    if ((nnodd > 0)) {
+      kmax_term = 2;
+      { const int _e82 = nnodd;
+      for (i = 1; i <= _e82; ++i) {
         if ((kterm(index_nodd(i)) > kmax_term)) {
           kmax_term = kterm(index_nodd(i));
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((kmax_term < nlev)) {
+      if ((kmax_term < nlev)) {
         kmax_term = (kmax_term + 1);
       }
       evap_bcb_nodd_all_6a(n_sh, nnodd, n_wtrac, kmax_term, ptr(kterm), ptr(iccb), ptr(index_nodd), &bwater(1, 2), ptr(exner_layer_centres), ptr(p_layer_centres), ptr(p_layer_boundaries), timestep, ptr(cca_2d), ptr(th), ptr(q), ptr(qse), ptr(precip), ptr(dthbydt), ptr(dqbydt), ptr(rain), ptr(snow), ptr(rain_3d), ptr(snow_3d), ptr(dt_dd), ptr(dq_dd), nullptr, nullptr);
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((cldbase_opt_sh == sh_grey_closure)) {
+  if (wtrac_conv_mod::l_wtrac_conv) LFRIC_CDEV_FAIL();
+  if (l_mom) {
+    if ((cldbase_opt_sh == sh_grey_closure)) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nterm = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e83 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e83; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if (((mb(i) > 0.0) && (((ind_shallow(i) > 0.5) || (cldbase_opt_sh == sh_wstar_closure))))) {
+    nterm = 0;
+    { const int _e83 = n_sh;
+    for (i = 1; i <= _e83; ++i) {
+      if (((mb(i) > 0.0) && (((ind_shallow(i) > 0.5) || (cldbase_opt_sh == sh_wstar_closure))))) {
         nterm = (nterm + 1);
         cu_term(nterm) = i;
         cu_tend(nterm) = i;
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((nterm > 0)) {
+    if ((nterm > 0)) {
       shallow_grad_stress(n_sh, n_sh, nterm, nlev, ptr(cu_term), ptr(nlcl_uv), ptr(ntop_uv), ptr(mb), ptr(wsc), ptr(wstar), ptr(zcld), ptr(plcl_uv), ptr(ptop_uv), ptr(p_uv), ptr(phalf_uv), ptr(rho_uv), ptr(ue_p), ptr(ve_p), timestep, ptr(weight_param), ptr(uw), ptr(vw));
       shallow_base_stress(n_sh, n_sh, n_sh, nlev, nterm, ptr(cu_term), ptr(cu_tend), ptr(nlcl_uv), ptr(ntop_uv), ptr(mb), ptr(wsc), ptr(zlcl_uv), ptr(uw0), ptr(vw0), ptr(plcl_uv), ptr(ptop_uv), ptr(ue_p), ptr(ve_p), ptr(phalf_uv), ptr(p_uv), ptr(rho_uv), timestep, ptr(weight_param), ptr(uw), ptr(vw), ptr(uw_shall), ptr(vw_shall));
       shallow_cmt_incr(n_sh, n_sh, n_sh, nlev, nterm, ptr(cu_term), ptr(cu_tend), ptr(nlcl_uv), ptr(ntop_uv), ptr(uw), ptr(vw), ptr(phalf_uv), ptr(rho_uv), ptr(zlcl_uv), ptr(dubydt), ptr(dvbydt));
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_mom && l_cmt_heating)) {
+  if ((l_mom && l_cmt_heating)) {
     cmt_heating(n_sh, nlev, ptr(z_theta), ptr(z_rho), ptr(exner_layer_centres), ptr(u), ptr(v), ptr(dubydt), ptr(dvbydt), ptr(dthbydt));
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e84 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e84; ++i) {
+  { const int _e84 = n_sh;
+  for (i = 1; i <= _e84; ++i) {
     index1(i) = i;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_cv_conserve_check) {
+  if (l_cv_conserve_check) {
     cor_engy_6a(n_sh, n_sh, nlev, n_wtrac, ptr(index1), timestep, ptr(p_layer_boundaries), ptr(exner_layer_centres), ptr(exner_rho), ptr(r_theta), ptr(r_rho), ptr(rho_dry), ptr(r2rho), ptr(rho_theta), ptr(rho_dry_theta), ptr(dr_across_rh), ptr(dubydt), ptr(dvbydt), ptr(dqclbydt), ptr(dqcfbydt), ptr(rain), ptr(snow), ptr(q), ptr(qcl), ptr(qcf), ptr(u), ptr(v), ptr(dthbydt), ptr(dqbydt), nullptr);
   }
-  correct_small_q_conv(n_sh, n_sh, nlev, n_wtrac, ptr(index1), timestep, qmin, ptr(r2rho_th), ptr(dr_across_th), ptr(q), std::string("water"), std::string("Shallow"), ptr(dqbydt), nullptr);
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_wtrac_conv) {
+  correct_small_q_conv(n_sh, n_sh, nlev, n_wtrac, ptr(index1), timestep, qmin, ptr(r2rho_th), ptr(dr_across_th), ptr(q), Str{"water"}, Str{"Shallow"}, ptr(dqbydt), nullptr);
+  if (l_wtrac_conv) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e85 = n_sh;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e85; ++i) {
+  { const int _e85 = n_sh;
+  for (i = 1; i <= _e85; ++i) {
     overlap_fac(i) = 0.0;
-    LFRIC_CDEV_STAGE(__LINE__);    if ((iccb(i) != 0)) {
+    if ((iccb(i) != 0)) {
       overlap_fac(i) = 1.0;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((cca2d_sh_opt == grant_lock_over)) {
+      if ((cca2d_sh_opt == grant_lock_over)) {
         overlap_fac(i) = ((2.0 * ((z_rho(i, (ntpar(i) + 1)) - z_rho(i, (ntml(i) + 1))))) / z_rho(i, (ntml(i) + 1)));
       }
     }
   } }
   { const auto _c86 = cca2d_sh_opt;
-  LFRIC_CDEV_STAGE(__LINE__);  if (_c86 == grant_lock || _c86 == grant_lock_over) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e87 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e87; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((iccb(i) != 0)) {
+  if (_c86 == grant_lock || _c86 == grant_lock_over) {
+    { const int _e87 = n_sh;
+    for (i = 1; i <= _e87; ++i) {
+      if ((iccb(i) != 0)) {
         tempnum = ((2.0 * mb(i)) / wsc(i));
         cca_2d(i) = fmax2(2.0e-5, tempnum);
         if ((cldbase_opt_sh == sh_grey_closure)) cca_2d(i) = (cca_2d(i) * weight_param(i));
@@ -10118,14 +9907,14 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
   else if (_c86 == total_condensed_water) {
   }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((cca2d_sh_opt == grant_lock_over)) {
+  if ((cca2d_sh_opt == grant_lock_over)) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e88 = nlev;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e88; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e89 = n_sh;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e89; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((iccb(i) != 0)) {
+  { const int _e88 = nlev;
+  for (k = 1; k <= _e88; ++k) {
+    { const int _e89 = n_sh;
+    for (i = 1; i <= _e89; ++i) {
+      if ((iccb(i) != 0)) {
         if ((ccw(i, k) > 0.0)) {
           zpr = (((z_rho(i, k) - z_rho(i, (ntml(i) + 1)))) / ((z_rho(i, (ntpar(i) + 1)) - z_rho(i, (ntml(i) + 1)))));
           ccw(i, k) = (ccw(i, k) / overlap_fac(i));
@@ -10135,7 +9924,7 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
       }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_scm_convss_dg) {
+  if (l_scm_convss_dg) {
     LFRIC_CDEV_FAIL();
   }
   return;
@@ -10144,7 +9933,6 @@ KOKKOS_INLINE_FUNCTION void shallow_conv_6a(int nbl, int nlev, int ntra, int n_w
 // ---- from science/physics_schemes/um/shallow_grad_stress-sgrdstrs4a.cpp
 
 KOKKOS_INLINE_FUNCTION void shallow_grad_stress(int npnts, int n_cumulus, int nterm, int nlevs, int* cu_ind_p, int* nlcl_p, int* ntop_p, double* mb_p, double* wsc_p, double* wstr_p, double* zcld_p, double* plcl_p, double* ptop_p, double* p_p, double* phalf_p, double* rho_p, double* ue_p, double* ve_p, double timestep, double* weight_param_p, double* uw_p, double* vw_p) {
-  LFRIC_CDEV_TRACE("shallow_grad_stress");
   using planet_constants_mod::g;
   V1<int> cu_ind{cu_ind_p, 1};
   V1<int> nlcl{nlcl_p, 1};
@@ -10193,39 +9981,39 @@ KOKKOS_INLINE_FUNCTION void shallow_grad_stress(int npnts, int n_cumulus, int nt
   [[maybe_unused]] double dz = uninit_value<double>();
   [[maybe_unused]] double dz12 = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    w02 = (a_w02 * frpow(((mb(j) * fipow(wstr(j), 2))), 0.6667));
-    LFRIC_CDEV_STAGE(__LINE__);    p_depth = (ptop(j) - plcl(j));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ntop(j);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = nlcl(j); k <= _e2; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      zeta = (((phalf(k, j) - plcl(j))) / p_depth);
-      LFRIC_CDEV_STAGE(__LINE__);      dz = fmin2((6.0 * zeta), 6.0);
+  { const int _e1 = nterm;
+  for (i = 1; i <= _e1; ++i) {
+    j = cu_ind(i);
+    w02 = (a_w02 * frpow(((mb(j) * fipow(wstr(j), 2))), 0.6667));
+    p_depth = (ptop(j) - plcl(j));
+    { const int _e2 = ntop(j);
+    for (k = nlcl(j); k <= _e2; ++k) {
+      zeta = (((phalf(k, j) - plcl(j))) / p_depth);
+      dz = fmin2((6.0 * zeta), 6.0);
       w(k, i) = (std::sqrt((w02 + (fipow(wsc(j), 2) * dz))) / wsc(j));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    entr_sc = ((0.04 * wsc(j)) / ((mb(j) * zcld(j))));
-    LFRIC_CDEV_STAGE(__LINE__);    p_depth = (ptop(j) - plcl(j));
+  { const int _e3 = nterm;
+  for (i = 1; i <= _e3; ++i) {
+    j = cu_ind(i);
+    entr_sc = ((0.04 * wsc(j)) / ((mb(j) * zcld(j))));
+    p_depth = (ptop(j) - plcl(j));
     mass(nlcl(j), i) = mb(j);
-    LFRIC_CDEV_STAGE(__LINE__);    exp_k = lfric::dlibm::exp((-(((phalf(nlcl(j), j) - plcl(j))) / p_depth)));
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e4 = (ntop(j) - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = nlcl(j); k <= _e4; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      exp_kp1 = lfric::dlibm::exp((-(((phalf((k + 1), j) - plcl(j))) / p_depth)));
-      LFRIC_CDEV_STAGE(__LINE__);      zeta = ((((((1.0 - 1.3)) * entr_sc) * p_depth) * ((exp_kp1 - exp_k))) / ((g * rho((k + 1), j))));
+    exp_k = lfric::dlibm::exp((-(((phalf(nlcl(j), j) - plcl(j))) / p_depth)));
+    { const int _e4 = (ntop(j) - 1);
+    for (k = nlcl(j); k <= _e4; ++k) {
+      exp_kp1 = lfric::dlibm::exp((-(((phalf((k + 1), j) - plcl(j))) / p_depth)));
+      zeta = ((((((1.0 - 1.3)) * entr_sc) * p_depth) * ((exp_kp1 - exp_k))) / ((g * rho((k + 1), j))));
       mass((k + 1), i) = (mass(k, i) * lfric::dlibm::exp(zeta));
-      LFRIC_CDEV_STAGE(__LINE__);      exp_k = exp_kp1;
+      exp_k = exp_kp1;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e5 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e5; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e6 = (ntop(j) + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = (nlcl(j) + 1); k <= _e6; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k < ntop(j))) {
+  { const int _e5 = nterm;
+  for (i = 1; i <= _e5; ++i) {
+    j = cu_ind(i);
+    { const int _e6 = (ntop(j) + 1);
+    for (k = (nlcl(j) + 1); k <= _e6; ++k) {
+      if ((k < ntop(j))) {
         visc(k, i) = (((a_stress * mass(k, i)) * w(k, i)) * zcld(j));
       } else if ((k == ntop(j))) {
         visc(k, i) = ((0.162 * mb(j)) * zcld(j));
@@ -10236,14 +10024,14 @@ KOKKOS_INLINE_FUNCTION void shallow_grad_stress(int npnts, int n_cumulus, int nt
       visc(k, i) = (weight_param(j) * visc(k, i));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e7 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e7; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    nlev = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e8 = (ntop(j) + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = nlcl(j); k <= _e8; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      nlev = (nlev + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((k == nlcl(j))) {
+  { const int _e7 = nterm;
+  for (i = 1; i <= _e7; ++i) {
+    j = cu_ind(i);
+    nlev = 0;
+    { const int _e8 = (ntop(j) + 1);
+    for (k = nlcl(j); k <= _e8; ++k) {
+      nlev = (nlev + 1);
+      if ((k == nlcl(j))) {
         dz = (-(((phalf((k + 1), j) - phalf(k, j))) / ((g * rho(k, j)))));
         dz12 = (-(((p((k + 1), j) - p(k, j))) / (((g * ((rho((k + 1), j) + rho(k, j)))) / 2.0))));
         a(nlev) = 0.0;
@@ -10266,23 +10054,23 @@ KOKKOS_INLINE_FUNCTION void shallow_grad_stress(int npnts, int n_cumulus, int nt
     } }
     tridiag(ptr(a), ptr(b), ptr(c), ptr(u_t), ptr(u_tp1), nlev);
     tridiag(ptr(a), ptr(b), ptr(c), ptr(v_t), ptr(v_tp1), nlev);
-    LFRIC_CDEV_STAGE(__LINE__);    nlev = 0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = (ntop(j) + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = nlcl(j); k <= _e9; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      nlev = (nlev + 1);
+    nlev = 0;
+    { const int _e9 = (ntop(j) + 1);
+    for (k = nlcl(j); k <= _e9; ++k) {
+      nlev = (nlev + 1);
       ue_tp1(k, j) = u_tp1(nlev);
       ve_tp1(k, j) = v_tp1(nlev);
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e10 = nterm;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e10; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    j = cu_ind(i);
-    LFRIC_CDEV_STAGE(__LINE__);    m = nlcl(j);
+  { const int _e10 = nterm;
+  for (i = 1; i <= _e10; ++i) {
+    j = cu_ind(i);
+    m = nlcl(j);
     uw(m, j) = 0.0;
     vw(m, j) = 0.0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = (ntop(j) + 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = (m + 1); k <= _e11; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      dz = (-(((p(k, j) - p((k - 1), j))) / (((g * ((rho(k, j) + rho((k - 1), j)))) / 2.0))));
+    { const int _e11 = (ntop(j) + 1);
+    for (k = (m + 1); k <= _e11; ++k) {
+      dz = (-(((p(k, j) - p((k - 1), j))) / (((g * ((rho(k, j) + rho((k - 1), j)))) / 2.0))));
       uw(k, j) = (-((visc(k, i) * ((ue_tp1(k, j) - ue_tp1((k - 1), j)))) / dz));
       vw(k, j) = (-((visc(k, i) * ((ve_tp1(k, j) - ve_tp1((k - 1), j)))) / dz));
     } }
@@ -10295,7 +10083,6 @@ KOKKOS_INLINE_FUNCTION void shallow_grad_stress(int npnts, int n_cumulus, int nt
 // ---- from science/physics_schemes/um/termdd-termdd2a.cpp
 
 KOKKOS_INLINE_FUNCTION void termdd(int npnts, int k, lg* bdd_start_p, double* thdd_k_p, double* qdd_k_p, double* the_k_p, double* qe_k_p, double* ppn_mix_dd_p, lg* b_dd_end_p, lg* bdd_on_p) {
-  LFRIC_CDEV_TRACE("termdd");
   using cv_run_mod::dd_opt;
   using planet_constants_mod::c_virtual;
   V1<lg> bdd_start{bdd_start_p, 1};
@@ -10313,13 +10100,13 @@ KOKKOS_INLINE_FUNCTION void termdd(int npnts, int k, lg* bdd_start_p, double* th
   [[maybe_unused]] double thdd_v = uninit_value<double>();
   [[maybe_unused]] double the_v = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if ((dd_opt == 1)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = npnts;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e1; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      thdd_v = ((thdd_k(i) * ((1.0 + (c_virtual * qdd_k(i))))) / ((1.0 + ppn_mix_dd(i))));
-      LFRIC_CDEV_STAGE(__LINE__);      the_v = (the_k(i) * ((1.0 + (c_virtual * qe_k(i)))));
-      LFRIC_CDEV_STAGE(__LINE__);      buoy1 = (thdd_v - the_v);
-      LFRIC_CDEV_STAGE(__LINE__);      if ((bdd_start(i) && (buoy1 > 0.5))) {
+  if ((dd_opt == 1)) {
+    { const int _e1 = npnts;
+    for (i = 1; i <= _e1; ++i) {
+      thdd_v = ((thdd_k(i) * ((1.0 + (c_virtual * qdd_k(i))))) / ((1.0 + ppn_mix_dd(i))));
+      the_v = (the_k(i) * ((1.0 + (c_virtual * qe_k(i)))));
+      buoy1 = (thdd_v - the_v);
+      if ((bdd_start(i) && (buoy1 > 0.5))) {
         bdd_on(i) = false;
       } else if (((buoy1 > 0.5) || (k == 2))) {
         b_dd_end(i) = true;
@@ -10334,7 +10121,6 @@ KOKKOS_INLINE_FUNCTION void termdd(int npnts, int k, lg* bdd_start_p, double* th
 // ---- from science/physics_schemes/um/thetar_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void thetar_6a(int npnts, double* exk_p, double* exkp1_p, double* pk_p, double* thek_p, double* thekp1_p, double* qek_p, double* qekp1_p, double* qpk_p, double* watldek_p, double* watldekp1_p, double* watldpk_p, double* watldpkp1_p, lg* bwk_p, lg* bgmk_p, double* thrk_p, double* qrk_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("thetar_6a");
   using water_constants_mod::lc;
   using planet_constants_mod::ls;
   using planet_constants_mod::c_virtual;
@@ -10372,13 +10158,13 @@ KOKKOS_INLINE_FUNCTION void thetar_6a(int npnts, double* exk_p, double* exkp1_p,
   [[maybe_unused]] double dqsdth = uninit_value<double>();
   [[maybe_unused]] double el = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  if ((fdet_opt == 3)) {
+  if ((fdet_opt == 3)) {
     LFRIC_CDEV_FAIL();
   } else {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e1 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e1; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bgmk(i)) {
+    { const int _e1 = ni;
+    for (m = 1; m <= _e1; ++m) {
+      i = idx(m);
+      if (bgmk(i)) {
         thrk(i) = thek(i);
       } else {
         if ((fdet_opt == 2)) {
@@ -10392,10 +10178,10 @@ KOKKOS_INLINE_FUNCTION void thetar_6a(int npnts, double* exk_p, double* exkp1_p,
       trk(i) = (thrk(i) * exk(i));
     } }
     qsat(ptr(qsrk), ptr(trk), ptr(pk), npnts);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = 3;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e2; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e3 = ni;
-      LFRIC_CDEV_STAGE(__LINE__);      for (m = 1; m <= _e3; ++m) {
+    { const int _e2 = 3;
+    for (j = 1; j <= _e2; ++j) {
+      { const int _e3 = ni;
+      for (m = 1; m <= _e3; ++m) {
         i = idx(m);
         if (bgmk(i)) {
           if (bwk(i)) {
@@ -10411,10 +10197,10 @@ KOKKOS_INLINE_FUNCTION void thetar_6a(int npnts, double* exk_p, double* exkp1_p,
       qsat(ptr(qsrk), ptr(trk), ptr(pk), npnts);
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e4; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bgmk(i)) {
+  { const int _e4 = ni;
+  for (m = 1; m <= _e4; ++m) {
+    i = idx(m);
+    if (bgmk(i)) {
       qrk(i) = qsrk(i);
     }
   } }
@@ -10424,7 +10210,6 @@ KOKKOS_INLINE_FUNCTION void thetar_6a(int npnts, double* exk_p, double* exkp1_p,
 // ---- from science/physics_schemes/um/thp_det_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void thp_det_6a(int npnts, double* exkp1_p, double* pkp1_p, double* thekp1_p, double* qekp1_p, double* watldekp1_p, double* watldpkp1_p, double* xsbmin_p, lg* bwkp1_p, lg* bgmkp1_p, double* qpkp1_p, double* thpkp1_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("thp_det_6a");
   using water_constants_mod::lc;
   using planet_constants_mod::ls;
   using planet_constants_mod::c_virtual;
@@ -10451,10 +10236,10 @@ KOKKOS_INLINE_FUNCTION void thp_det_6a(int npnts, double* exkp1_p, double* pkp1_
   [[maybe_unused]] double dqsdth = uninit_value<double>();
   [[maybe_unused]] double el = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e1; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bgmkp1(i)) {
+  { const int _e1 = ni;
+  for (m = 1; m <= _e1; ++m) {
+    i = idx(m);
+    if (bgmkp1(i)) {
       thpkp1(i) = thekp1(i);
       tpkp1(i) = (thpkp1(i) * exkp1(i));
     } else {
@@ -10463,12 +10248,12 @@ KOKKOS_INLINE_FUNCTION void thp_det_6a(int npnts, double* exkp1_p, double* pkp1_
     }
   } }
   qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = 3;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e2; ++j) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e3; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
-      LFRIC_CDEV_STAGE(__LINE__);      if (bgmkp1(i)) {
+  { const int _e2 = 3;
+  for (j = 1; j <= _e2; ++j) {
+    { const int _e3 = ni;
+    for (m = 1; m <= _e3; ++m) {
+      i = idx(m);
+      if (bgmkp1(i)) {
         if (bwkp1(i)) {
           el = lc;
         } else {
@@ -10481,10 +10266,10 @@ KOKKOS_INLINE_FUNCTION void thp_det_6a(int npnts, double* exkp1_p, double* pkp1_
     } }
     qsat(ptr(qspkp1), ptr(tpkp1), ptr(pkp1), npnts);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = ni;
-  LFRIC_CDEV_STAGE(__LINE__);  for (m = 1; m <= _e4; ++m) {
-    LFRIC_CDEV_STAGE(__LINE__);    i = idx(m);
-    LFRIC_CDEV_STAGE(__LINE__);    if (bgmkp1(i)) {
+  { const int _e4 = ni;
+  for (m = 1; m <= _e4; ++m) {
+    i = idx(m);
+    if (bgmkp1(i)) {
       qpkp1(i) = qspkp1(i);
     }
   } }
@@ -10494,7 +10279,6 @@ KOKKOS_INLINE_FUNCTION void thp_det_6a(int npnts, double* exkp1_p, double* pkp1_
 // ---- from science/physics_schemes/um/tridiag-tridia4a.cpp
 
 KOKKOS_INLINE_FUNCTION void tridiag(double* a_p, double* b_p, double* c_p, double* r_p, double* u_p, int n) {
-  LFRIC_CDEV_TRACE("tridiag");
   V1<double> a{a_p, 1};
   V1<double> b{b_p, 1};
   V1<double> c{c_p, 1};
@@ -10506,16 +10290,16 @@ KOKKOS_INLINE_FUNCTION void tridiag(double* a_p, double* b_p, double* c_p, doubl
   [[maybe_unused]] A1<double> gam(1, n);
   [[maybe_unused]] double bet = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
-  LFRIC_CDEV_STAGE(__LINE__);  bet = b(1);
+  bet = b(1);
   u(1) = (r(1) / bet);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = n;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 2; j <= _e1; ++j) {
+  { const int _e1 = n;
+  for (j = 2; j <= _e1; ++j) {
     gam(j) = (c((j - 1)) / bet);
-    LFRIC_CDEV_STAGE(__LINE__);    bet = (b(j) - (a(j) * gam(j)));
+    bet = (b(j) - (a(j) * gam(j)));
     u(j) = (((r(j) - (a(j) * u((j - 1))))) / bet);
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e2 = 1; const int _s3 = (-1);
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = (n - 1); _s3 > 0 ? j <= _e2 : j >= _e2; j += _s3) {
+  { const int _e2 = 1; const int _s3 = (-1);
+  for (j = (n - 1); _s3 > 0 ? j <= _e2 : j >= _e2; j += _s3) {
     u(j) = (u(j) - (gam((j + 1)) * u((j + 1))));
   } }
   return;
@@ -10524,7 +10308,6 @@ KOKKOS_INLINE_FUNCTION void tridiag(double* a_p, double* b_p, double* c_p, doubl
 // ---- from science/physics_schemes/um/water_loading_mod-6a.cpp
 
 KOKKOS_INLINE_FUNCTION void water_loading(int npnts, double* qclek_p, double* qcfek_p, double* qclpk_p, double* qcfpk_p, double* watldek_p, double* watldpk_p, int* idx_p, int ni) {
-  LFRIC_CDEV_TRACE("water_loading");
   using cv_run_mod::cnv_wat_load_opt;
   V1<double> qclek{qclek_p, 1};
   V1<double> qcfek{qcfek_p, 1};
@@ -10539,18 +10322,18 @@ KOKKOS_INLINE_FUNCTION void water_loading(int npnts, double* qclek_p, double* qc
   [[maybe_unused]] int m = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
   { const auto _c1 = cnv_wat_load_opt;
-  LFRIC_CDEV_STAGE(__LINE__);  if (_c1 == 0) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e2; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+  if (_c1 == 0) {
+    { const int _e2 = ni;
+    for (m = 1; m <= _e2; ++m) {
+      i = idx(m);
       watldek(i) = 0.0;
       watldpk(i) = 0.0;
     } }
   }
   else if (_c1 == 1) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e3 = ni;
-    LFRIC_CDEV_STAGE(__LINE__);    for (m = 1; m <= _e3; ++m) {
-      LFRIC_CDEV_STAGE(__LINE__);      i = idx(m);
+    { const int _e3 = ni;
+    for (m = 1; m <= _e3; ++m) {
+      i = idx(m);
       watldek(i) = (qclek(i) + qcfek(i));
       watldpk(i) = (qclpk(i) + qcfpk(i));
     } }
@@ -10562,7 +10345,6 @@ KOKKOS_INLINE_FUNCTION void water_loading(int npnts, double* qclek_p, double* qc
 // ---- from interfaces/physics_schemes_interface/kernel/conv_gr.cpp
 
 KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, double* rho_in_wth_p, double* wetrho_in_w3_p, double* wetrho_in_wth_p, double* exner_in_w3_p, double* exner_in_wth_p, double* w_in_wth_p, double* theta_latest_p, double* u_in_w3_latest_p, double* v_in_w3_latest_p, double* height_w3_p, double* height_wth_p, double* delta_p, int* ntml_2d_p, int* cumulus_2d_p, double* tile_fraction_p, double* dt_conv_p, double* dmv_conv_p, double* dmcl_conv_p, double* dms_conv_p, double* du_conv_p, double* dv_conv_p, double* conv_prog_precip_p, double* conv_prog_dtheta_p, double* conv_prog_dmv_p, double* m_v_p, double* m_cl_p, double* m_cf_p, double* cf_ice_p, double* cf_liq_p, double* cf_bulk_p, double* cca_p, double* ccw_p, double* cape_diluted_p, double* conv_rain_p, double* conv_snow_p, double* conv_rain_3d_p, double* conv_snow_3d_p, double* cca_2d_p, double* dd_mf_cb_p, double* massflux_up_p, double* massflux_down_p, double* tke_bl_p, double* zh_2d_p, int* shallow_flag_p, double* uw0_flux_p, double* vw0_flux_p, double* lcl_height_p, double* parcel_top_p, int* level_parcel_top_p, double* wstar_2d_p, double* thv_flux_p, double* parcel_buoyancy_p, double* qsat_at_lcl_p, double* dcfl_conv_p, double* dcff_conv_p, double* dbcf_conv_p, double* o3p_p, double* o1d_p, double* o3_p, double* nit_p, double* no_p, double* no3_p, double* lumped_n_p, double* n2o5_p, double* ho2no2_p, double* hono2_p, double* h2o2_p, double* ch4_p, double* co_p, double* hcho_p, double* meoo_p, double* meooh_p, double* h_p, double* oh_p, double* ho2_p, double* cl_p, double* cl2o2_p, double* clo_p, double* oclo_p, double* br_p, double* lumped_br_p, double* brcl_p, double* brono2_p, double* n2o_p, double* lumped_cl_p, double* hocl_p, double* hbr_p, double* hobr_p, double* clono2_p, double* cfcl3_p, double* cf2cl2_p, double* mebr_p, double* hono_p, double* c2h6_p, double* etoo_p, double* etooh_p, double* mecho_p, double* meco3_p, double* pan_p, double* c3h8_p, double* n_proo_p, double* i_proo_p, double* n_prooh_p, double* i_prooh_p, double* etcho_p, double* etco3_p, double* me2co_p, double* mecoch2oo_p, double* mecoch2ooh_p, double* ppan_p, double* meono2_p, double* c5h8_p, double* iso2_p, double* isooh_p, double* ison_p, double* macr_p, double* macro2_p, double* macrooh_p, double* mpan_p, double* hacet_p, double* mgly_p, double* nald_p, double* hcooh_p, double* meco3h_p, double* meco2h_p, double* h2_p, double* meoh_p, double* msa_p, double* nh3_p, double* cs2_p, double* csul_p, double* h2s_p, double* so3_p, double* passive_o3_p, double* age_of_air_p, double* dms_p, double* so2_p, double* h2so4_p, double* dmso_p, double* monoterpene_p, double* secondary_organic_p, double* n_nuc_sol_p, double* nuc_sol_su_p, double* nuc_sol_om_p, double* n_ait_sol_p, double* ait_sol_su_p, double* ait_sol_bc_p, double* ait_sol_om_p, double* n_acc_sol_p, double* acc_sol_su_p, double* acc_sol_bc_p, double* acc_sol_om_p, double* acc_sol_ss_p, double* n_cor_sol_p, double* cor_sol_su_p, double* cor_sol_bc_p, double* cor_sol_om_p, double* cor_sol_ss_p, double* n_ait_ins_p, double* ait_ins_bc_p, double* ait_ins_om_p, double* n_acc_ins_p, double* acc_ins_du_p, double* n_cor_ins_p, double* cor_ins_du_p, double* tnuc_p, double* tnuc_nlcl_p, double* deep_in_col_p, double* shallow_in_col_p, double* mid_in_col_p, double* freeze_level_p, double* deep_prec_p, double* shallow_prec_p, double* mid_prec_p, double* deep_term_p, double* cape_timescale_p, double* lowest_cv_base_p, double* lowest_cv_top_p, double* cv_base_p, double* cv_top_p, double* pres_cv_base_p, double* pres_cv_top_p, double* pres_lowest_cv_base_p, double* pres_lowest_cv_top_p, double* lowest_cca_2d_p, double* deep_cfl_limited_p, double* mid_cfl_limited_p, double* entrain_up_p, double* entrain_down_p, double* detrain_up_p, double* detrain_down_p, double* dd_dt_p, double* dd_dq_p, double* deep_dt_p, double* deep_dq_p, double* deep_massflux_p, double* shallow_dt_p, double* shallow_dq_p, double* shallow_massflux_p, double* mid_dt_p, double* mid_dq_p, double* mid_massflux_p, double* deep_tops_p, double* massflux_up_half_p, double* massflux_up_cmpta_p, double* cca_unadjusted_p, double* ccw_unadjusted_p, double* dth_conv_noshal_p, double* dmv_conv_noshal_p, int ndf_w3, int undf_w3, int* map_w3_p, int ndf_wth, int undf_wth, int* map_wth_p, int ndf_2d, int undf_2d, int* map_2d_p, int ndf_tile, int undf_tile, int* map_tile_p) {
-  LFRIC_CDEV_TRACE("conv_gr_code");
   using jules_control_init_mod::n_land_tile;
   using aerosol_config_mod::glomap_mode;
   using aerosol_config_mod::glomap_mode_dust_and_clim;
@@ -11018,42 +10800,42 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
   [[maybe_unused]] A3<double> dqcfbydt_wtrac(1, ncells, 1, nlayers, 1, n_wtrac);
   [[maybe_unused]] A2<double> rain_wtrac(1, ncells, 1, n_wtrac);
   [[maybe_unused]] A2<double> snow_wtrac(1, ncells, 1, n_wtrac);
-  LFRIC_CDEV_STAGE(__LINE__);  if (glomap_mode == glomap_mode_dust_and_clim || glomap_mode == glomap_mode_ukca) LFRIC_CDEV_FAIL();
-  LFRIC_CDEV_STAGE(__LINE__);  ukca_errcode = 1;
-  LFRIC_CDEV_STAGE(__LINE__);  l_tracer = false;
-  LFRIC_CDEV_STAGE(__LINE__);  ntra_fld = 1;
-  LFRIC_CDEV_STAGE(__LINE__);  ntra_lev = 1;
+  if (glomap_mode == glomap_mode_dust_and_clim || glomap_mode == glomap_mode_ukca) LFRIC_CDEV_FAIL();
+  ukca_errcode = 1;
+  l_tracer = false;
+  ntra_fld = 1;
+  ntra_lev = 1;
   tot_tracer.assign(std::size_t(ncells) * ntra_lev * ntra_fld, 0.0);
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e1 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e1; ++i) {
+  { const int _e1 = ncells;
+  for (i = 1; i <= _e1; ++i) {
     flandg(i, 1) = 0.0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e2 = n_land_tile;
-    LFRIC_CDEV_STAGE(__LINE__);    for (n = 1; n <= _e2; ++n) {
+    { const int _e2 = n_land_tile;
+    for (n = 1; n <= _e2; ++n) {
       flandg(i, 1) = (flandg(i, 1) + static_cast<double>(tile_fraction(((map_tile(1, i) + n) - 1))));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e3 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e3; ++i) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((flandg(i, 1) > 0.0)) {
+  { const int _e3 = ncells;
+  for (i = 1; i <= _e3; ++i) {
+    if ((flandg(i, 1) > 0.0)) {
       land_sea_mask(i, 1) = true;
     } else {
       land_sea_mask(i, 1) = false;
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e4 = nlayers;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 0; k <= _e4; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e5 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e5; ++i) {
+  { const int _e4 = nlayers;
+  for (k = 0; k <= _e4; ++k) {
+    { const int _e5 = ncells;
+    for (i = 1; i <= _e5; ++i) {
       p_theta_levels(i, 1, k) = (p_zero * frpow((exner_in_wth((map_wth(1, i) + k))), ((1.0 / kappa))));
       exner_theta_levels(i, 1, k) = exner_in_wth((map_wth(1, i) + k));
       r_theta_levels(i, 1, k) = (height_wth((map_wth(1, i) + k)) + planet_radius);
       w(i, 1, k) = w_in_wth((map_wth(1, i) + k));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e6 = nlayers;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e6; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e7 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e7; ++i) {
+  { const int _e6 = nlayers;
+  for (k = 1; k <= _e6; ++k) {
+    { const int _e7 = ncells;
+    for (i = 1; i <= _e7; ++i) {
       rho_wet_tq(i, 1, k) = wetrho_in_wth((map_wth(1, i) + k));
       rho_wet(i, 1, k) = wetrho_in_w3(((map_w3(1, i) + k) - 1));
       rho_dry_theta(i, 1, k) = rho_in_wth((map_wth(1, i) + k));
@@ -11063,32 +10845,32 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       r_rho_levels(i, 1, k) = (height_w3(((map_w3(1, i) + k) - 1)) + planet_radius);
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (smagorinsky) {
+  if (smagorinsky) {
     LFRIC_CDEV_FAIL();
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e8 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e8; ++i) {
+  { const int _e8 = ncells;
+  for (i = 1; i <= _e8; ++i) {
     p_star(i, 1) = p_theta_levels(i, 1, 0);
     p_rho_minus_one(i, 1, 0) = p_theta_levels(i, 1, 0);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e9 = (nlayers - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e9; ++k) {
+    { const int _e9 = (nlayers - 1);
+    for (k = 1; k <= _e9; ++k) {
       p_rho_minus_one(i, 1, k) = p_rho_levels(i, 1, (k + 1));
     } }
     p_rho_minus_one(i, 1, nlayers) = 0.0;
     exner_rho_minus_one(i, 1, 0) = exner_theta_levels(i, 1, 0);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e10 = (nlayers - 1);
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e10; ++k) {
+    { const int _e10 = (nlayers - 1);
+    for (k = 1; k <= _e10; ++k) {
       exner_rho_minus_one(i, 1, k) = exner_rho_levels(i, 1, (k + 1));
     } }
     exner_rho_minus_one(i, 1, nlayers) = 0.0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e11 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e11; ++k) {
+    { const int _e11 = nlayers;
+    for (k = 1; k <= _e11; ++k) {
       z_rho(i, 1, k) = (r_rho_levels(i, 1, k) - r_theta_levels(i, 1, 0));
       z_theta(i, 1, k) = (r_theta_levels(i, 1, k) - r_theta_levels(i, 1, 0));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e12 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e12; ++i) {
+  { const int _e12 = ncells;
+  for (i = 1; i <= _e12; ++i) {
     cumulus(i, 1) = ((cumulus_2d(map_2d(1, i)) == 1));
     ntml(i, 1) = ntml_2d(map_2d(1, i));
     zh(i, 1) = zh_2d(map_2d(1, i));
@@ -11103,30 +10885,30 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
     delthvu(i, 1) = parcel_buoyancy(map_2d(1, i));
     qsat_lcl(i, 1) = qsat_at_lcl(map_2d(1, i));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  l_calc_dxek = ((i_cld_vn == i_cld_pc2));
-  LFRIC_CDEV_STAGE(__LINE__);  l_q_interact = l_calc_dxek;
-  LFRIC_CDEV_STAGE(__LINE__);  for (int _i14 = 1; _i14 <= 1; ++_i14)
+  l_calc_dxek = ((i_cld_vn == i_cld_pc2));
+  l_q_interact = l_calc_dxek;
+  for (int _i14 = 1; _i14 <= 1; ++_i14)
     for (int _i13 = 1; _i13 <= ncells; ++_i13)
       l_congestus(_i13, _i14) = false;
-  LFRIC_CDEV_STAGE(__LINE__);  for (int _i16 = 1; _i16 <= 1; ++_i16)
+  for (int _i16 = 1; _i16 <= 1; ++_i16)
     for (int _i15 = 1; _i15 <= ncells; ++_i15)
       entrain_coef(_i15, _i16) = (-99.0);
-  LFRIC_CDEV_STAGE(__LINE__);  n_conv_levels = nlayers;
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((n_conv_levels > (nlayers - 1))) {
-      LFRIC_CDEV_STAGE(__LINE__);      n_conv_levels = (nlayers - 1);
+  n_conv_levels = nlayers;
+  if (l_mom) {
+    if ((n_conv_levels > (nlayers - 1))) {
+      n_conv_levels = (nlayers - 1);
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  timestep_conv = (timestep / static_cast<double>(n_conv_calls));
-  LFRIC_CDEV_STAGE(__LINE__);  one_over_conv_calls = (1.0 / static_cast<double>(n_conv_calls));
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e17 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e17; ++i) {
+  timestep_conv = (timestep / static_cast<double>(n_conv_calls));
+  one_over_conv_calls = (1.0 / static_cast<double>(n_conv_calls));
+  { const int _e17 = ncells;
+  for (i = 1; i <= _e17; ++i) {
     l_mid(i, 1) = true;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e18 = nlayers;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e18; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e19 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e19; ++i) {
+  { const int _e18 = nlayers;
+  for (k = 1; k <= _e18; ++k) {
+    { const int _e19 = ncells;
+    for (i = 1; i <= _e19; ++i) {
       theta_conv(i, 1, k) = theta_latest((map_wth(1, i) + k));
       q_conv(i, 1, k) = m_v((map_wth(1, i) + k));
       qcl_conv(i, 1, k) = m_cl((map_wth(1, i) + k));
@@ -11139,29 +10921,29 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       ccw_3d(i, 1, k) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_conv_prog_precip) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e20 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e20; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e21 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e21; ++i) {
+  if (l_conv_prog_precip) {
+    { const int _e20 = nlayers;
+    for (k = 1; k <= _e20; ++k) {
+      { const int _e21 = ncells;
+      for (i = 1; i <= _e21; ++i) {
         conv_prog_precip_conv(i, 1, k) = conv_prog_precip((map_wth(1, i) + k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e22 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e22; ++i) {
+  { const int _e22 = ncells;
+  for (i = 1; i <= _e22; ++i) {
     ccb(i, 1) = 0;
     cct(i, 1) = 0;
     lctop(i, 1) = 0;
     lcbase(i, 1) = 0;
     w_max(i, 1) = 0.0;
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e23 = n_wtrac;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e23; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e24 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (j = 1; j <= _e24; ++j) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e25 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e25; ++i) {
+  { const int _e23 = n_wtrac;
+  for (k = 1; k <= _e23; ++k) {
+    { const int _e24 = nlayers;
+    for (j = 1; j <= _e24; ++j) {
+      { const int _e25 = ncells;
+      for (i = 1; i <= _e25; ++i) {
         q_wtrac(i, j, k) = 0.0;
         qcl_wtrac(i, j, k) = 0.0;
         qcf_wtrac(i, j, k) = 0.0;
@@ -11171,19 +10953,19 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       } }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e26 = n_wtrac;
-  LFRIC_CDEV_STAGE(__LINE__);  for (j = 1; j <= _e26; ++j) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e27 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e27; ++i) {
+  { const int _e26 = n_wtrac;
+  for (j = 1; j <= _e26; ++j) {
+    { const int _e27 = ncells;
+    for (i = 1; i <= _e27; ++i) {
       rain_wtrac(i, j) = 0.0;
       snow_wtrac(i, j) = 0.0;
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_safe_conv) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e28 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e28; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e29 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e29; ++i) {
+  if (l_safe_conv) {
+    { const int _e28 = nlayers;
+    for (k = 1; k <= _e28; ++k) {
+      { const int _e29 = ncells;
+      for (i = 1; i <= _e29; ++i) {
         if ((q_conv(i, 1, k) < qmin_conv)) {
           dq_add(i, 1, k) = (qmin_conv - q_conv(i, 1, k));
           q_conv(i, 1, k) = qmin_conv;
@@ -11193,23 +10975,23 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_mom) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e30 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e30; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e31 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e31; ++i) {
+  if (l_mom) {
+    { const int _e30 = nlayers;
+    for (k = 1; k <= _e30; ++k) {
+      { const int _e31 = ncells;
+      for (i = 1; i <= _e31; ++i) {
         u_conv(i, 1, k) = u_in_w3_latest(((map_w3(1, i) + k) - 1));
         v_conv(i, 1, k) = v_in_w3_latest(((map_w3(1, i) + k) - 1));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  l_scm_convss_dg = false;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e32 = n_conv_calls;
-  LFRIC_CDEV_STAGE(__LINE__);  for (call_number = 1; call_number <= _e32; ++call_number) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e33 = n_cca_lev;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e33; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e34 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e34; ++i) {
+  l_scm_convss_dg = false;
+  { const int _e32 = n_conv_calls;
+  for (call_number = 1; call_number <= _e32; ++call_number) {
+    { const int _e33 = n_cca_lev;
+    for (k = 1; k <= _e33; ++k) {
+      { const int _e34 = ncells;
+      for (i = 1; i <= _e34; ++i) {
         it_cca(i, 1, k) = 0.0;
         it_cca0(i, 1, k) = 0.0;
         it_cca0_dp(i, 1, k) = 0.0;
@@ -11217,10 +10999,10 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
         it_cca0_md(i, 1, k) = 0.0;
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e35 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e35; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e36 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e36; ++i) {
+    { const int _e35 = nlayers;
+    for (k = 1; k <= _e35; ++k) {
+      { const int _e36 = ncells;
+      for (i = 1; i <= _e36; ++i) {
         it_ccw(i, 1, k) = 0.0;
         it_ccw0(i, 1, k) = 0.0;
         it_conv_rain_3d(i, 1, k) = 0.0;
@@ -11229,8 +11011,8 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
         it_up_flux(i, 1, k) = 0.0;
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e37 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e37; ++i) {
+    { const int _e37 = ncells;
+    for (i = 1; i <= _e37; ++i) {
       it_lcca(i, 1) = 0.0;
       it_lcbase(i, 1) = 0;
       it_lctop(i, 1) = 0;
@@ -11258,28 +11040,28 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       it_mb2(i, 1) = 0.0;
       it_cg_term(i, 1) = 0;
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if (prog_tnuc) {
+    if (prog_tnuc) {
       // tnuc from LFRic onto tnuc_new, and tnuc_nlcl (from bl_exp) onto tnuc_nlcl_um, for glue_conv_6a
-      LFRIC_CDEV_STAGE(__LINE__);      for (int k = 1; k <= nlayers; ++k)
+      for (int k = 1; k <= nlayers; ++k)
         for (int i = 1; i <= ncells; ++i) tnuc_new(i, 1, k) = tnuc((map_wth(1, i) + k));
-      LFRIC_CDEV_STAGE(__LINE__);      for (int i = 1; i <= ncells; ++i) tnuc_nlcl_um(i, 1) = tnuc_nlcl(map_2d(1, i));
+      for (int i = 1; i <= ncells; ++i) tnuc_nlcl_um(i, 1) = tnuc_nlcl(map_2d(1, i));
     }
-    LFRIC_CDEV_STAGE(__LINE__);    nml_segment_size = std::min<int>(conv_gr_segment_size, ncells);
-    LFRIC_CDEV_STAGE(__LINE__);    num_seg = static_cast<int>(std::ceil((static_cast<double>(ncells) / static_cast<double>(nml_segment_size))));
+    nml_segment_size = std::min<int>(conv_gr_segment_size, ncells);
+    num_seg = static_cast<int>(std::ceil((static_cast<double>(ncells) / static_cast<double>(nml_segment_size))));
     // The segments run in parallel, as the Fortran's OpenMP (transmute conv_gr_kernel_mod.py, schedule dynamic):
     // each writes only its own columns, and the convection scheme keeps no state between calls.
-    LFRIC_CDEV_STAGE(__LINE__);    for (int i = 1; i <= num_seg; ++i) {
+    for (int i = 1; i <= num_seg; ++i) {
 
       int ii, seg_size, seg_num, n_deep, n_shallow, n_congestus, n_mid, j;
-      LFRIC_CDEV_STAGE(__LINE__);      ii = ((((i - 1)) * nml_segment_size) + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      seg_size = ((std::min<int>(ncells, ((ii + nml_segment_size) - 1)) - ii) + 1);
-      LFRIC_CDEV_STAGE(__LINE__);      seg_num = map_wth(1, ii);
-      LFRIC_CDEV_STAGE(__LINE__);      n_deep = 0;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((iconv_deep > 0)) {
+      ii = ((((i - 1)) * nml_segment_size) + 1);
+      seg_size = ((std::min<int>(ncells, ((ii + nml_segment_size) - 1)) - ii) + 1);
+      seg_num = map_wth(1, ii);
+      n_deep = 0;
+      if ((iconv_deep > 0)) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      n_shallow = 0;
-      LFRIC_CDEV_STAGE(__LINE__);      if ((iconv_shallow > 0)) {
+      n_shallow = 0;
+      if ((iconv_shallow > 0)) {
         { const int _e39 = ((ii + seg_size) - 1);
         for (j = ii; j <= _e39; ++j) {
           if ((cumulus(j, 1) && l_shallow(j, 1))) {
@@ -11287,16 +11069,16 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
           }
         } }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      n_congestus = 0;
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e40 = ((ii + seg_size) - 1);
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = ii; j <= _e40; ++j) {
+      n_congestus = 0;
+      { const int _e40 = ((ii + seg_size) - 1);
+      for (j = ii; j <= _e40; ++j) {
         if (cumulus(j, 1)) {
           n_congestus = (n_congestus + 1);
         }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      n_mid = 0;
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e41 = ((ii + seg_size) - 1);
-      LFRIC_CDEV_STAGE(__LINE__);      for (j = ii; j <= _e41; ++j) {
+      n_mid = 0;
+      { const int _e41 = ((ii + seg_size) - 1);
+      for (j = ii; j <= _e41; ++j) {
         if (l_mid(j, 1)) {
           n_mid = (n_mid + 1);
         }
@@ -11305,88 +11087,88 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
         }
 
     { const int _e42 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e42; ++i) {
+    for (i = 1; i <= _e42; ++i) {
       l_mid(i, 1) = (it_mid_level(i, 1) || cumulus(i, 1));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e43 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e43; ++i) {
+    { const int _e43 = ncells;
+    for (i = 1; i <= _e43; ++i) {
       cct(i, 1) = std::max<int>(cct(i, 1), it_cct(i, 1));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((ccb(i, 1) > 0) && (it_ccb(i, 1) > 0))) {
+      if (((ccb(i, 1) > 0) && (it_ccb(i, 1) > 0))) {
         ccb(i, 1) = std::min<int>(ccb(i, 1), it_ccb(i, 1));
       } else {
         ccb(i, 1) = std::max<int>(ccb(i, 1), it_ccb(i, 1));
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e44 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e44; ++i) {
+    { const int _e44 = ncells;
+    for (i = 1; i <= _e44; ++i) {
       lctop(i, 1) = std::max<int>(lctop(i, 1), it_lctop(i, 1));
-      LFRIC_CDEV_STAGE(__LINE__);      if (((lcbase(i, 1) > 0) && (it_lcbase(i, 1) > 0))) {
+      if (((lcbase(i, 1) > 0) && (it_lcbase(i, 1) > 0))) {
         lcbase(i, 1) = std::min<int>(lcbase(i, 1), it_lcbase(i, 1));
       } else {
         lcbase(i, 1) = std::max<int>(lcbase(i, 1), it_lcbase(i, 1));
       }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e45 = nlayers;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e45; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e46 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e46; ++i) {
+    { const int _e45 = nlayers;
+    for (k = 1; k <= _e45; ++k) {
+      { const int _e46 = ncells;
+      for (i = 1; i <= _e46; ++i) {
         ccw_3d(i, 1, k) = (ccw_3d(i, 1, k) + (one_over_conv_calls * it_ccw0(i, 1, k)));
         cca_3d(i, 1, k) = (cca_3d(i, 1, k) + (one_over_conv_calls * it_cca0(i, 1, k)));
         cca_3d(i, 1, k) = fmin2(cca_3d(i, 1, k), 1.0);
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e47 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e47; ++i) {
+    { const int _e47 = ncells;
+    for (i = 1; i <= _e47; ++i) {
       conv_rain(map_2d(1, i)) = (conv_rain(map_2d(1, i)) + (it_conv_rain(i, 1) * one_over_conv_calls));
       conv_snow(map_2d(1, i)) = (conv_snow(map_2d(1, i)) + (it_conv_snow(i, 1) * one_over_conv_calls));
       cca_2d(map_2d(1, i)) = (cca_2d(map_2d(1, i)) + (it_cca_2d(i, 1) * one_over_conv_calls));
       cape_diluted(map_2d(1, i)) = (cape_diluted(map_2d(1, i)) + (it_cape_diluted(i, 1) * one_over_conv_calls));
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((outer == outer_iterations)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(lowest_cca_2d_p == nullptr))) {
+    if ((outer == outer_iterations)) {
+      if ((!(lowest_cca_2d_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_in_col_p == nullptr))) {
+      if ((!(deep_in_col_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(shallow_in_col_p == nullptr))) {
+      if ((!(shallow_in_col_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(mid_in_col_p == nullptr))) {
+      if ((!(mid_in_col_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(freeze_level_p == nullptr))) {
+      if ((!(freeze_level_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_prec_p == nullptr))) {
+      if ((!(deep_prec_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(shallow_prec_p == nullptr))) {
+      if ((!(shallow_prec_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(mid_prec_p == nullptr))) {
+      if ((!(mid_prec_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_term_p == nullptr))) {
+      if ((!(deep_term_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(cape_timescale_p == nullptr))) {
+      if ((!(cape_timescale_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_cfl_limited_p == nullptr))) {
+      if ((!(deep_cfl_limited_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(mid_cfl_limited_p == nullptr))) {
+      if ((!(mid_cfl_limited_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_tops_p == nullptr))) {
+      if ((!(deep_tops_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e48 = n_conv_levels;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e48; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e49 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e49; ++i) {
+    { const int _e48 = n_conv_levels;
+    for (k = 1; k <= _e48; ++k) {
+      { const int _e49 = ncells;
+      for (i = 1; i <= _e49; ++i) {
         theta_conv(i, 1, k) = (theta_conv(i, 1, k) + (dthbydt(i, 1, k) * timestep_conv));
         q_conv(i, 1, k) = (q_conv(i, 1, k) + (dqbydt(i, 1, k) * timestep_conv));
         qcl_conv(i, 1, k) = (qcl_conv(i, 1, k) + ((dqclbydt(i, 1, k) * timestep_conv)));
@@ -11405,65 +11187,65 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
         conv_snow_3d((map_wth(1, i) + k)) = (conv_snow_3d((map_wth(1, i) + k)) + (it_conv_snow_3d(i, 1, k) * one_over_conv_calls));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((outer == outer_iterations)) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(entrain_up_p == nullptr))) {
+    if ((outer == outer_iterations)) {
+      if ((!(entrain_up_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(entrain_down_p == nullptr))) {
+      if ((!(entrain_down_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(detrain_up_p == nullptr))) {
+      if ((!(detrain_up_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(detrain_down_p == nullptr))) {
+      if ((!(detrain_down_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(dd_dt_p == nullptr))) {
+      if ((!(dd_dt_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(dd_dq_p == nullptr))) {
+      if ((!(dd_dq_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_massflux_p == nullptr))) {
+      if ((!(deep_massflux_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_dt_p == nullptr))) {
+      if ((!(deep_dt_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(deep_dq_p == nullptr))) {
+      if ((!(deep_dq_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(shallow_massflux_p == nullptr))) {
+      if ((!(shallow_massflux_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(shallow_dt_p == nullptr))) {
+      if ((!(shallow_dt_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(shallow_dq_p == nullptr))) {
+      if ((!(shallow_dq_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(mid_massflux_p == nullptr))) {
+      if ((!(mid_massflux_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(mid_dt_p == nullptr))) {
+      if ((!(mid_dt_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(mid_dq_p == nullptr))) {
+      if ((!(mid_dq_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(cca_unadjusted_p == nullptr))) {
+      if ((!(cca_unadjusted_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(ccw_unadjusted_p == nullptr))) {
+      if ((!(ccw_unadjusted_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((!(massflux_up_half_p == nullptr))) {
+      if ((!(massflux_up_half_p == nullptr))) {
         LFRIC_CDEV_FAIL();
       }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if (l_mom) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e50 = n_conv_levels;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e50; ++k) {
+    if (l_mom) {
+      { const int _e50 = n_conv_levels;
+      for (k = 1; k <= _e50; ++k) {
         { const int _e51 = ncells;
         for (i = 1; i <= _e51; ++i) {
           u_conv(i, 1, k) = (u_conv(i, 1, k) + (dubydt_p(i, 1, k) * timestep_conv));
@@ -11474,27 +11256,27 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       } }
     }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_safe_conv) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e52 = n_conv_levels;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e52; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e53 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e53; ++i) {
+  if (l_safe_conv) {
+    { const int _e52 = n_conv_levels;
+    for (k = 1; k <= _e52; ++k) {
+      { const int _e53 = ncells;
+      for (i = 1; i <= _e53; ++i) {
         dmv_conv((map_wth(1, i) + k)) = (dmv_conv((map_wth(1, i) + k)) + dq_add(i, 1, k));
       } }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((l_conv_prog_precip && (outer == outer_iterations))) {
-    LFRIC_CDEV_STAGE(__LINE__);    decay_amount = (timestep / tau_conv_prog_precip);
-    LFRIC_CDEV_STAGE(__LINE__);    theta_inc_threshold = (dthetadt_conv_active_threshold * timestep_conv);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e54 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e54; ++i) {
+  if ((l_conv_prog_precip && (outer == outer_iterations))) {
+    decay_amount = (timestep / tau_conv_prog_precip);
+    theta_inc_threshold = (dthetadt_conv_active_threshold * timestep_conv);
+    { const int _e54 = ncells;
+    for (i = 1; i <= _e54; ++i) {
       tot_conv_precip_2d(i, 1) = fmax2((conv_rain(map_2d(1, i)) + conv_snow(map_2d(1, i))), conv_prog_precip_min_threshold);
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    conv_active = 0.0;
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e55 = n_conv_levels;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e55; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e56 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e56; ++i) {
+    conv_active = 0.0;
+    { const int _e55 = n_conv_levels;
+    for (k = 1; k <= _e55; ++k) {
+      { const int _e56 = ncells;
+      for (i = 1; i <= _e56; ++i) {
         if ((std::abs(dtheta_conv(i, 1, k)) > theta_inc_threshold)) {
           conv_active = 1.0;
         } else {
@@ -11503,70 +11285,70 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
         conv_prog_precip((map_wth(1, i) + k)) = (((decay_amount * tot_conv_precip_2d(i, 1)) * conv_active) + (((1.0 - decay_amount)) * conv_prog_precip((map_wth(1, i) + k))));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e57 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e57; ++i) {
+    { const int _e57 = ncells;
+    for (i = 1; i <= _e57; ++i) {
       conv_prog_precip((map_wth(1, i) + 0)) = conv_prog_precip((map_wth(1, i) + 1));
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_conv_prog_dtheta) {
-    LFRIC_CDEV_STAGE(__LINE__);    decay_amount = (timestep / tau_conv_prog_dtheta);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e58 = n_conv_levels;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e58; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e59 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e59; ++i) {
+  if (l_conv_prog_dtheta) {
+    decay_amount = (timestep / tau_conv_prog_dtheta);
+    { const int _e58 = n_conv_levels;
+    for (k = 1; k <= _e58; ++k) {
+      { const int _e59 = ncells;
+      for (i = 1; i <= _e59; ++i) {
         dt_conv((map_wth(1, i) + k)) = ((((decay_amount * dtheta_conv(i, 1, k)) + (((1.0 - decay_amount)) * conv_prog_dtheta((map_wth(1, i) + k))))) * exner_in_wth((map_wth(1, i) + k)));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((outer == outer_iterations)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e60 = n_conv_levels;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e60; ++k) {
+    if ((outer == outer_iterations)) {
+      { const int _e60 = n_conv_levels;
+      for (k = 1; k <= _e60; ++k) {
         { const int _e61 = ncells;
         for (i = 1; i <= _e61; ++i) {
           conv_prog_dtheta((map_wth(1, i) + k)) = (dt_conv((map_wth(1, i) + k)) / exner_in_wth((map_wth(1, i) + k)));
         } }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e62 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e62; ++i) {
+      { const int _e62 = ncells;
+      for (i = 1; i <= _e62; ++i) {
         conv_prog_dtheta((map_wth(1, i) + 0)) = conv_prog_dtheta((map_wth(1, i) + 1));
       } }
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  if (l_conv_prog_dq) {
-    LFRIC_CDEV_STAGE(__LINE__);    decay_amount = (timestep / tau_conv_prog_dq);
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e63 = n_conv_levels;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e63; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e64 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e64; ++i) {
+  if (l_conv_prog_dq) {
+    decay_amount = (timestep / tau_conv_prog_dq);
+    { const int _e63 = n_conv_levels;
+    for (k = 1; k <= _e63; ++k) {
+      { const int _e64 = ncells;
+      for (i = 1; i <= _e64; ++i) {
         dmv_conv((map_wth(1, i) + k)) = ((decay_amount * dmv_conv((map_wth(1, i) + k))) + (((1.0 - decay_amount)) * conv_prog_dmv((map_wth(1, i) + k))));
       } }
     } }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((outer == outer_iterations)) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e65 = n_conv_levels;
-      LFRIC_CDEV_STAGE(__LINE__);      for (k = 1; k <= _e65; ++k) {
+    if ((outer == outer_iterations)) {
+      { const int _e65 = n_conv_levels;
+      for (k = 1; k <= _e65; ++k) {
         { const int _e66 = ncells;
         for (i = 1; i <= _e66; ++i) {
           conv_prog_dmv((map_wth(1, i) + k)) = dmv_conv((map_wth(1, i) + k));
         } }
       } }
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e67 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e67; ++i) {
+      { const int _e67 = ncells;
+      for (i = 1; i <= _e67; ++i) {
         conv_prog_dmv((map_wth(1, i) + 0)) = conv_prog_dmv((map_wth(1, i) + 1));
       } }
     }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  orig_value = 0.0;
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e68 = n_conv_levels;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e68; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e69 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e69; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((cf_liquid_conv(i, 1, k) > 0.0)) {
+  orig_value = 0.0;
+  { const int _e68 = n_conv_levels;
+  for (k = 1; k <= _e68; ++k) {
+    { const int _e69 = ncells;
+    for (i = 1; i <= _e69; ++i) {
+      if ((cf_liquid_conv(i, 1, k) > 0.0)) {
         if ((((qcl_conv(i, 1, k) / cf_liquid_conv(i, 1, k))) > 2.0e-3)) {
           orig_value = cf_liquid_conv(i, 1, k);
           cf_liquid_conv(i, 1, k) = fmin2(1.0, (qcl_conv(i, 1, k) / 2.0e-3));
           bulk_cf_conv(i, 1, k) = ((bulk_cf_conv(i, 1, k) + cf_liquid_conv(i, 1, k)) - orig_value);
         }
       }
-      LFRIC_CDEV_STAGE(__LINE__);      if ((cf_frozen_conv(i, 1, k) > 0.0)) {
+      if ((cf_frozen_conv(i, 1, k) > 0.0)) {
         if ((((qcf_conv(i, 1, k) / cf_frozen_conv(i, 1, k))) > 2.0e-3)) {
           orig_value = cf_frozen_conv(i, 1, k);
           cf_frozen_conv(i, 1, k) = fmin2(1.0, (qcf_conv(i, 1, k) / 2.0e-3));
@@ -11575,90 +11357,90 @@ KOKKOS_INLINE_FUNCTION void conv_gr_code(int nlayers, int ncells, int outer, dou
       }
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e70 = n_conv_levels;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e70; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e71 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e71; ++i) {
+  { const int _e70 = n_conv_levels;
+  for (k = 1; k <= _e70; ++k) {
+    { const int _e71 = ncells;
+    for (i = 1; i <= _e71; ++i) {
       dcfl_conv((map_wth(1, i) + k)) = (cf_liquid_conv(i, 1, k) - cf_liq((map_wth(1, i) + k)));
       dcff_conv((map_wth(1, i) + k)) = (cf_frozen_conv(i, 1, k) - cf_ice((map_wth(1, i) + k)));
       dbcf_conv((map_wth(1, i) + k)) = (bulk_cf_conv(i, 1, k) - cf_bulk((map_wth(1, i) + k)));
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e72 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e72; ++i) {
+  { const int _e72 = ncells;
+  for (i = 1; i <= _e72; ++i) {
     dcfl_conv((map_wth(1, i) + 0)) = dcfl_conv((map_wth(1, i) + 1));
     dcff_conv((map_wth(1, i) + 0)) = dcff_conv((map_wth(1, i) + 1));
     dbcf_conv((map_wth(1, i) + 0)) = dbcf_conv((map_wth(1, i) + 1));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e73 = ncells;
-  LFRIC_CDEV_STAGE(__LINE__);  for (i = 1; i <= _e73; ++i) {
+  { const int _e73 = ncells;
+  for (i = 1; i <= _e73; ++i) {
     dt_conv((map_wth(1, i) + 0)) = ((dt_conv((map_wth(1, i) + 1)) * exner_in_wth((map_wth(1, i) + 0))) / exner_in_wth((map_wth(1, i) + 1)));
     dmv_conv((map_wth(1, i) + 0)) = dmv_conv((map_wth(1, i) + 1));
     dmcl_conv((map_wth(1, i) + 0)) = dmcl_conv((map_wth(1, i) + 1));
     dms_conv((map_wth(1, i) + 0)) = dms_conv((map_wth(1, i) + 1));
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((srf_ex_cnv_gust == ip_srfexwithcnv)) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e74 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e74; ++i) {
-      LFRIC_CDEV_STAGE(__LINE__);      if ((ccb(i, 1) > 0)) {
+  if ((srf_ex_cnv_gust == ip_srfexwithcnv)) {
+    { const int _e74 = ncells;
+    for (i = 1; i <= _e74; ++i) {
+      if ((ccb(i, 1) > 0)) {
         dd_mf_cb(map_2d(1, i)) = massflux_down((map_wth(1, i) + ccb(i, 1)));
       } else {
         dd_mf_cb(map_2d(1, i)) = 0.0;
       }
     } }
   }
-  LFRIC_CDEV_STAGE(__LINE__);  { const int _e75 = n_conv_levels;
-  LFRIC_CDEV_STAGE(__LINE__);  for (k = 1; k <= _e75; ++k) {
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e76 = ncells;
-    LFRIC_CDEV_STAGE(__LINE__);    for (i = 1; i <= _e76; ++i) {
+  { const int _e75 = n_conv_levels;
+  for (k = 1; k <= _e75; ++k) {
+    { const int _e76 = ncells;
+    for (i = 1; i <= _e76; ++i) {
       cca((map_wth(1, i) + k)) = fmin2(cca_3d(i, 1, k), 1.0);
       ccw((map_wth(1, i) + k)) = ccw_3d(i, 1, k);
     } }
   } }
-  LFRIC_CDEV_STAGE(__LINE__);  if ((outer == outer_iterations)) {
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(cv_top_p == nullptr))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e77 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e77; ++i) {
+  if ((outer == outer_iterations)) {
+    if ((!(cv_top_p == nullptr))) {
+      { const int _e77 = ncells;
+      for (i = 1; i <= _e77; ++i) {
         cv_top(map_2d(1, i)) = static_cast<double>(cct(i, 1));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(cv_base_p == nullptr))) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e78 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e78; ++i) {
+    if ((!(cv_base_p == nullptr))) {
+      { const int _e78 = ncells;
+      for (i = 1; i <= _e78; ++i) {
         cv_base(map_2d(1, i)) = static_cast<double>(ccb(i, 1));
       } }
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(lowest_cv_top_p == nullptr))) {
+    if ((!(lowest_cv_top_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(lowest_cv_base_p == nullptr))) {
+    if ((!(lowest_cv_base_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(pres_cv_top_p == nullptr))) {
+    if ((!(pres_cv_top_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(pres_cv_base_p == nullptr))) {
+    if ((!(pres_cv_base_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(pres_lowest_cv_top_p == nullptr))) {
+    if ((!(pres_lowest_cv_top_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(pres_lowest_cv_base_p == nullptr))) {
+    if ((!(pres_lowest_cv_base_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(massflux_up_cmpta_p == nullptr))) {
+    if ((!(massflux_up_cmpta_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(dth_conv_noshal_p == nullptr))) {
+    if ((!(dth_conv_noshal_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    if ((!(dmv_conv_noshal_p == nullptr))) {
+    if ((!(dmv_conv_noshal_p == nullptr))) {
       LFRIC_CDEV_FAIL();
     }
-    LFRIC_CDEV_STAGE(__LINE__);    { const int _e79 = bl_levels;
-    LFRIC_CDEV_STAGE(__LINE__);    for (k = 1; k <= _e79; ++k) {
-      LFRIC_CDEV_STAGE(__LINE__);      { const int _e80 = ncells;
-      LFRIC_CDEV_STAGE(__LINE__);      for (i = 1; i <= _e80; ++i) {
+    { const int _e79 = bl_levels;
+    for (k = 1; k <= _e79; ++k) {
+      { const int _e80 = ncells;
+      for (i = 1; i <= _e80; ++i) {
         tke_bl((map_wth(1, i) + k)) = fmin2(max_tke, fmax2(tke_bl((map_wth(1, i) + k)), fipow(((massflux_up((map_wth(1, i) + k)) / (((g * rho_wet_tq(i, 1, k)) * fmin2(0.5, fmax2(0.05, cca_2d(map_2d(1, i)))))))), 2)));
       } }
     } }
@@ -12446,49 +12228,17 @@ inline void run_device(kcap::Record& r, const std::size_t slice, const std::size
   if (report) std::fprintf(stderr, "conv_gr device: %d columns, arena %zu bytes each, mirrored\n", ncol, slice);
   const int batch = int(std::max<std::size_t>(1, std::min<std::size_t>(std::size_t(ncol), max_arena_bytes / slice)));
   void* arena = devphys::scratch(slot, std::size_t(batch) * slice);
+  // The driver raises the per-thread stack to what the kernel needs by itself (about 13 kB; the call graph has no recursion).
+  // A fixed limit reserves it for every thread the device can hold, so it is only set on request, before the upload.
+  if (const char* e = std::getenv("LFRIC_CONV_STACK_BYTES")) {
+    static const cudaError_t set = cudaDeviceSetLimit(cudaLimitStackSize, std::strtoull(e, nullptr, 10));
+    if (set != cudaSuccess) throw std::runtime_error("conv_gr device: LFRIC_CONV_STACK_BYTES refused");
+  }
   cdev::upload(Kokkos::DefaultExecutionSpace().cuda_stream());
-#ifdef LFRIC_CDEV_STAGES
-  cdev::verify_upload();
-#endif
-#ifdef LFRIC_CDEV_STAGES
-  volatile int* hstage = nullptr;
-  {
-    void* hp = nullptr;
-    cudaHostAlloc(&hp, 4096 * sizeof(int), cudaHostAllocMapped);
-    hstage = static_cast<volatile int*>(hp);
-    for (int i = 0; i < 4096; ++i) hstage[i] = 0;
-    void* dp = nullptr;
-    cudaHostGetDevicePointer(&dp, hp, 0);
-    cudaMemcpyToSymbol(cdev_stage_p, &dp, sizeof(dp));
-  }
-#endif
-  {  // the call tree's frames are large: the per-thread stack limit (bytes; LFRIC_CONV_STACK_BYTES overrides)
-    static std::size_t stack_set = 0;
-    std::size_t want = 24576;
-    if (const char* e = std::getenv("LFRIC_CONV_STACK_BYTES")) want = std::strtoull(e, nullptr, 10);
-    if (want != stack_set) {
-      cudaDeviceSetLimit(cudaLimitStackSize, want);
-      stack_set = want;
-    }
-  }
   if (report) std::fprintf(stderr, "conv_gr device: launching %d columns per batch\n", batch);
   for (int first = 0; first < ncol; first += batch) {
     f.first = first;
     devarena::column_launch(f, std::min(batch, ncol - first), arena, slice);
-#ifdef LFRIC_CDEV_STAGES
-    {
-      cudaStream_t st = Kokkos::DefaultExecutionSpace().cuda_stream();
-      for (int w = 0; cudaStreamQuery(st) == cudaErrorNotReady; ++w) {
-        usleep(100000);
-        if (w > 300) {
-          std::fprintf(stderr, "conv_gr device: still running after 30 s; stages:");
-          for (int i = 0; i < std::min(batch, 64); ++i) std::fprintf(stderr, " %d", int(hstage[i]));
-          std::fprintf(stderr, "\n");
-          std::_Exit(3);
-        }
-      }
-    }
-#endif
     devphys::wait();
     if (std::getenv("LFRIC_CONV_ARENA_REPORT")) {  // the arena's peak use of the columns of this batch (SliceHead::peak)
       std::size_t peak = 0;
