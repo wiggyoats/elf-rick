@@ -7207,3 +7207,38 @@ NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
   stride), and `exp` is called one value at a time (no vector libm; the flags have no `-ffast-math`).
 - **Do the clean and main calculations disturb each other?** No routine under `radiance_calc` that this path reaches assigns to `atm`, `cld`, `aer` or `bound`, directly or
   through a dummy argument.
+## 2026-12-22 - The aerosol mesh: coarse_rad_aerosol and the coarse ancillaries (branch coarse-rad-aerosol). NOT BUILT, NOT TESTED
+
+Written with no build, test or model run. Every changed C++ file of `gungho_model` was put through `g++ -fsyntax-only` with the release flags; nothing
+was compiled for CUDA. The design is in ATM_SUITE_ROADMAP.md, "The aerosol mesh".
+
+- **Written.** `coarse_aerosol.{hpp,cpp}` (the second store, the maps, the GLOMAP, stratospheric and RADAER calls), `intermesh_kernels.hpp` (weighted restriction, its
+  weights, the masked linear prolongation), the mesh and its shifted mesh, orography and I/O domains in `gungho_model.cpp` and `diagnostics.cpp`, the coarse ozone and aerosol
+  files in `ancil.cpp` and `ancil_fill.cpp`, and the checkpoint fields. Reused: the coarse nudging's mesh set-up, surface altitude mapping and linear prolongation kernel, the
+  multigrid restriction and injection, and `obtain_shifted_rho`.
+- **Also written, because both suite tasks run on C48_MG:** the ancillary surface altitude for a multigrid chain, which `read_surface_altitude` refused.
+- **`glomap_mode 'climatology'`** (the no_dust opt of the threaded task) was still refused in `Settings::from_file`, although the roadmap called it supported. It is now
+  accepted together with `coarse_rad_aerosol` only.
+- **Decisions.** Only the vapour and snow of the mixing ratio bundle are mapped (the chain reads no other). The dust that `glomap_aerosol_alg` reads through the wrong dofmap is reproduced
+  (N51). Everything unported is refused by name.
+- **Doubts.** (1) N51's reproduction needs the port's local cell order to be the Fortran's on both meshes. (2) The moisture maps take a Wtheta column and a shifted W3 column to be numbered alike.
+  (3) The checkpoint's `_cf` grids for the aerosol mesh have not been tried in XIOS. (4) `lfric_atm` may refuse a two-mesh multigrid chain (`-mg`).
+- **Seen in passing, not changed.** `glomap_aerosol_alg` clips negative dust to zero at every call; the port's prime-mesh path does not, so it could differ from the Fortran in a run where
+  the transport leaves negative dust (the present cases match). `nudging.cpp` always prolongs linearly and does not look at `recovery_order`.
+
+**To verify** (the `caero` cases need `glob-gal10-dump-ancil` and `glob-gal10-dump-ancil-upd` made first; the `-mpi6` cases need `lfric_atm.xios-par`):
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+cd reference/scripts
+bash make_glob_cases.sh gal10-dump-ancil-caero gal10-dump-ancil-caero-nodust gal10-dump-ancil-caero-upd gal10-dump-ancil-caero-mg
+for v in "" -nodust -upd -mg; do bash run_atm.sh glob-gal10-dump-ancil-caero$v; done
+bash make_glob_cases.sh gal10-dump-ancil-caero-mpi6 gal10-dump-ancil-caero-nodust-mpi6 gal10-dump-ancil-caero-upd-mpi6 gal10-dump-ancil-caero-mg-mpi6
+for v in "" -nodust -upd -mg; do bash run_atm.sh glob-gal10-dump-ancil-caero$v-mpi6 "$PWD/../install/lfric_atm.xios-par" 6; done
+cd ../.. && cmake --preset release      # registers the tests that now have checksums
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R caero
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500    # nothing else changed
+```
+
+Start with `-nodust` on 1 rank (no dust indexing), then the plain case, then 6 ranks. A CUDA build has to compile `intermesh_kernels.hpp` for the device.

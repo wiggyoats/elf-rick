@@ -602,6 +602,18 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r3|atm/glob-gal10-nudge-spectral-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r2|atm/glob-gal10-nudge-newtonian-coarse-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r2|atm/glob-gal10-nudge-spectral-coarse-r2|1|1|--program-name=lfric_atm --reference-order"
+      # the suite's nwp_gal10_coarse_aero and _threaded: the GLOMAP climatology, stratospheric aerosol and RADAER chain and the ozone and
+      # aerosol ancillaries on a coarser mesh (coarse_rad_aerosol; C3 under C12), with the end checkpoint compared too. -nodust: glomap_mode
+      # 'climatology'; -upd: updating ancillaries and lowest_order_aero_flag; -mg: a multigrid chain with ancillary orography
+      # (make_glob_cases.sh; no Fortran reference generated yet, so they are skipped until there is one)
+      "gungho_model|atm_glob_gal10_dump_ancil_caero|atm/glob-gal10-dump-ancil-caero|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_nodust|atm/glob-gal10-dump-ancil-caero-nodust|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_upd|atm/glob-gal10-dump-ancil-caero-upd|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_mg|atm/glob-gal10-dump-ancil-caero-mg|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_mpi6|atm/glob-gal10-dump-ancil-caero-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_nodust_mpi6|atm/glob-gal10-dump-ancil-caero-nodust-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_upd_mpi6|atm/glob-gal10-dump-ancil-caero-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_caero_mg_mpi6|atm/glob-gal10-dump-ancil-caero-mg-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
       "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"

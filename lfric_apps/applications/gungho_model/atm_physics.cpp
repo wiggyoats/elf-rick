@@ -762,6 +762,10 @@ void AtmPhysics::initialise() {
     }
   }
 
+  // the aerosol mesh's fields (coarse_rad_aerosol). The fields of the same names in `store` stay at their start values: the convection and
+  // UKCA kernels are passed them, but read only the dust, which is on the prime mesh.
+  if (model_.aerosol_level) coarse_aerosol_ = std::make_shared<CoarseAerosol>(model_, store);
+
   // radiation increments (no kernel passes them, so no layout was recorded)
   if (sections().rad)
     for (const char* n : {"dtheta_rad", "dmv_pc2_rad"})
@@ -775,6 +779,7 @@ void AtmPhysics::initialise() {
   for (const auto& s : init_table) {
     if (!store.has(s.field)) continue;
     if (!init_condition(s.cond, nml_)) continue;
+    if (coarse_aerosol_ && coarse_aerosol_->holds(s.field)) Store::setval(coarse_aerosol_->store[s.field], init_value(s.value, nml_));
     atm::Fld& f = store[s.field];
     if (s.is_int)
       Store::setval(f, std::int32_t(std::atoi(s.value)));
@@ -810,7 +815,7 @@ void AtmPhysics::initialise() {
   // ancil_option 'fixed': the rest of the dump, the ancillary files, and process_inputs_alg
   // (a restart with updating ancillaries does this after the checkpoint is read: restart_ancillaries)
   if (model_.settings.ancil.on && !restart)
-    ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+    ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); }, coarse_aerosol_.get());
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }
@@ -820,7 +825,7 @@ void AtmPhysics::initialise() {
 // are skipped).
 void AtmPhysics::restart_ancillaries() {
   if (!model_.settings.ancil.on || !model_.settings.ancil.updating) return;
-  ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+  ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); }, coarse_aerosol_.get());
 }
 
 }  // namespace gungho_model
@@ -1110,6 +1115,21 @@ void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this) {
   store.call("set_n_cloud_layer", {{"cloud_fraction_min", 0.001}});
 }
 
+// slow_physics_alg's aerosol = 'um' block with coarse_rad_aerosol: the same calls, under the same conditions, on the aerosol mesh
+void AtmPhysics::coarse_slow_aerosol() {
+  const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");  // (climatology or dust_and_clim: read_aerosol_mesh)
+  const bool clim = gm == "climatology" || gm == "dust_and_clim";
+  const bool radaer = nml_.get_logical("aerosol", "l_radaer", false);
+  const int n_radstep = nml_.raw("radiation", "n_radstep") ? nml_.get_int("radiation", "n_radstep") : 1;
+  const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
+  CoarseAerosol::Calls calls;
+  calls.stratospheric = nml_.get_logical("aerosol", "sulphuric_strat_climatology", false);
+  calls.tropopause = calls.stratospheric || (clim && radaer);
+  calls.glomap = clim && (nml_.get_string("aerosol", "activation_scheme", "fixed") == "jones" || radaer);
+  calls.rad_this_tstep = (int(model_.timestep) - 1) % (n_radaer_step * n_radstep) == 0;
+  coarse_aerosol_->slow_aerosol(store, calls);
+}
+
 // radaer_alg: RADAER's modal optical properties for the radiation, every n_radaer_step * n_radstep steps (aerosol = um,
 // a GLOMAP mode with l_radaer; slow_physics_alg calls it after illuminate_alg)
 void AtmPhysics::radaer_alg() {
@@ -1120,6 +1140,10 @@ void AtmPhysics::radaer_alg() {
   const int n_radstep = nml_.get_int("radiation", "n_radstep");
   const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
   if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
+  if (coarse_aerosol_ && coarse_aerosol_->rad()) {  // coarse_rad_aerosol
+    coarse_aerosol_->radaer(store);
+    return;
+  }
   // (the optional diagnostics are not requested: write_diag and use_xios_io select output_main_diags_for_radaer)
   store.call("radaer", {}, {{"dz_in_wth", "dz_wth"}, {"exner_in_w3", "exner"}, {"theta_in_wth", "theta"}});
 }
@@ -1576,9 +1600,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // slow_physics_alg with aerosol = 'um' on the model's mesh: locate_tropopause_alg, glomap_aerosol_alg (the
   // GLOMAP climatology's particle properties and cloud droplet number) and strat_aerosol_alg
-  if (nml_.get_string("section_choice", "aerosol", "none") == "um") {
-    if (nml_.get_logical("multires_coupling", "coarse_rad_aerosol", false))
-      throw std::runtime_error("atm physics: coarse_rad_aerosol is not ported");
+  if (coarse_aerosol_ && coarse_aerosol_->rad()) {
+    if (sc.mphys || sc.rad) coarse_slow_aerosol();
+  } else if (nml_.get_string("section_choice", "aerosol", "none") == "um") {
     const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
     const bool radaer = nml_.get_logical("aerosol", "l_radaer", false);
     const bool strat = nml_.get_logical("aerosol", "sulphuric_strat_climatology", false);

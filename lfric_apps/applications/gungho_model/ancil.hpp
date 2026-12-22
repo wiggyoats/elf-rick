@@ -12,6 +12,10 @@
 #include "infrastructure/namelist.hpp"
 #include "components/lfric-xios/output.hpp"
 
+namespace gungho_model {
+class CoarseAerosol;  // coarse_aerosol.hpp
+}
+
 namespace gungho_model::ancil {
 
 // The file a &files key (e.g. "soil_ancil_path") names: <ancil_directory>/<path>.nc
@@ -37,8 +41,14 @@ struct SurfaceAltitude {
 // init_altitude (orog_init_option 'ancil'), then surface_altitude_alg and the two min/max log lines.
 SurfaceAltitude read_surface_altitude(Model& model);
 
-// The surface altitude of the prime mesh mapped to another mesh of the model (the nudging mesh): restricted, then averaged to the W0 nodes.
+// The surface altitude of a mesh mapped to a coarser one, `level` (the nudging mesh, the aerosol mesh; from the prime mesh, whose map the
+// level holds): restricted, then averaged to the W0 nodes.
 SurfaceAltitude map_surface_altitude(Model& model, const SurfaceAltitude& fine, const MeshLevel& level);
+SurfaceAltitude map_surface_altitude(Model& model, const SurfaceAltitude& fine, const lfric::Meshes& to, const lfric::MeshMap& map);
+
+// setup_orography_alg for the meshes of the multigrid chain: each gets the surface altitude of the mesh create_map_list maps it from
+// (breadth first from the prime mesh along the maps the mesh file has).
+std::vector<SurfaceAltitude> map_surface_altitude_to_chain(Model& model, const SurfaceAltitude& prime);
 
 // assign_orography_field for ancil orography (ancil_orography_spherical_sph): chi_3 from the surface altitude.
 void assign_orography(const Settings& s, const lfric::Config& config, const lfric::Coordinates& coords, const SurfaceAltitude& sa);
@@ -65,7 +75,9 @@ class Updater {
 // Runs after the store holds the defaults of init_physics_prognostics_alg and the dump's own fields.
 // `process_soil` calls the process_soil kernel on the store (its place is between the surface and snow kernels).
 // With ancil_option 'updating' it returns the Updater (the time axes), else null.
+// `aerosol_mesh`: with coarse_ozone_ancil and coarse_aerosol_ancil the ozone and aerosol files are read on it and mapped to the mesh of each
+// model field (map_scalar_intermesh, the regrid_operation of the time axes); it outlives the Updater.
 std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
-                                             const std::function<void()>& process_soil);
+                                             const std::function<void()>& process_soil, CoarseAerosol* aerosol_mesh = nullptr);
 
 }  // namespace gungho_model::ancil
