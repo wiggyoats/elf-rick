@@ -1593,6 +1593,10 @@ std::size_t device_arena_bytes(const int nlayers) {
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   init_conv_gr(ctx.config, r.i4s("ncell_2d_no_halos"));
+  // Without l_mom the scheme runs on nlayers levels and init_6a_npnts, as in the Fortran, zeroes du_deep .. dv_midlev one level
+  // past their end (UPSTREAM_ISSUES N61). No configuration can ask for it: um_physics_init_mod sets l_mom, as init_gr does.
+  if (!cv_run_mod::l_mom)
+    throw std::runtime_error("conv_gr: l_mom = .false. is refused: init_6a_npnts would write past the end of du_deep .. dv_midlev");
   check_unverified_options(r);
 #ifdef KOKKOS_ENABLE_CUDA
   if (devphys::enabled() && device_ok(r)) {
