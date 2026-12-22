@@ -179,7 +179,7 @@ void set_weight_blue(strspecdata& spec, Fa<double, 1> weight_blue_a, double* wav
   [[maybe_unused]] double blue_energy_range = uninit_value<double>();
   [[maybe_unused]] double wl_blue = uninit_value<double>();
   if ((wavelength_blue_p != nullptr)) {
-    throw std::runtime_error("set_weight_blue: lines 433-433 not ported (not run in the reference cases)");
+    wl_blue = (*wavelength_blue_p);
   } else {
     wl_blue = 6.9e-07;
   }
@@ -193,7 +193,17 @@ void set_weight_blue(strspecdata& spec, Fa<double, 1> weight_blue_a, double* wav
       blue_energy_range = ((1.0 / spec.basic.wavelength_short(i)) - (1.0 / wl_blue));
       total_energy_range = ((1.0 / spec.basic.wavelength_short(i)) - (1.0 / spec.basic.wavelength_long(i)));
       if (spec.basic.l_present(14)) {
-        throw std::runtime_error("set_weight_blue: lines 450-464 not ported (not run in the reference cases)");
+        // Remove contributions from excluded bands.
+        { const int _e2 = spec.basic.n_band_exclude(i);
+        for (j = 1; j <= _e2; ++j) {
+          i_exclude = spec.basic.index_exclude(j, i);
+          if ((spec.basic.wavelength_long(i_exclude) < wl_blue)) {
+            blue_energy_range = ((blue_energy_range - (1.0 / spec.basic.wavelength_short(i_exclude))) + (1.0 / spec.basic.wavelength_long(i_exclude)));
+          } else if ((spec.basic.wavelength_short(i_exclude) < wl_blue)) {
+            blue_energy_range = ((blue_energy_range - (1.0 / spec.basic.wavelength_short(i_exclude))) + (1.0 / wl_blue));
+          }
+          total_energy_range = ((total_energy_range - (1.0 / spec.basic.wavelength_short(i_exclude))) + (1.0 / spec.basic.wavelength_long(i_exclude)));
+        } }
       }
       weight_blue(i) = (blue_energy_range / total_energy_range);
     }

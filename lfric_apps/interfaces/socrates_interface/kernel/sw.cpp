@@ -42,6 +42,7 @@ void sw_code(int nlayers, int n_profile, double* sw_heating_rate_rts_p, double* 
   using aerosol_config_mod_soc::easyaerosol_sw;
   using jules_control_init_mod::n_surf_tile;
   using socrates_init_mod::n_sw_band;
+  using socrates_init_mod::sw_550nm;
   using socrates_init_mod::n_pathway;
   using socrates_init_mod::i_cloud_representation;
   using socrates_init_mod::i_overlap;
@@ -321,43 +322,75 @@ void sw_code(int nlayers, int n_profile, double* sw_heating_rate_rts_p, double* 
       sw_diag.flux_direct_toa(unlit_list.at(_i21)) = 0.0;
   }
   if ((!(sw_direct_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 544-546 not ported (not run in the reference cases)");
+    sw_diag.flux_direct.point(Fa<double, 2>(sw_direct_rts.sec<1>(RG(flux_0, flux_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i101 = 1; _i101 <= unlit_list.ext[0]; ++_i101)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_direct(_k, unlit_list.at(_i101)) = 0.0;
   }
   if ((!(sw_down_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 549-551 not ported (not run in the reference cases)");
+    sw_diag.flux_down.point(Fa<double, 2>(sw_down_rts.sec<1>(RG(flux_0, flux_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i102 = 1; _i102 <= unlit_list.ext[0]; ++_i102)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_down(_k, unlit_list.at(_i102)) = 0.0;
   }
   if ((!(sw_up_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 554-556 not ported (not run in the reference cases)");
+    sw_diag.flux_up.point(Fa<double, 2>(sw_up_rts.sec<1>(RG(flux_0, flux_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i103 = 1; _i103 <= unlit_list.ext[0]; ++_i103)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_up(_k, unlit_list.at(_i103)) = 0.0;
   }
   if ((!(sw_direct_clear_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 559-561 not ported (not run in the reference cases)");
+    sw_diag.flux_direct_clear.point(Fa<double, 2>(sw_direct_clear_rts.sec<1>(RG(flux_0, flux_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i104 = 1; _i104 <= unlit_list.ext[0]; ++_i104)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_direct_clear(_k, unlit_list.at(_i104)) = 0.0;
   }
   if ((!(sw_down_clear_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 564-566 not ported (not run in the reference cases)");
+    sw_diag.flux_down_clear.point(Fa<double, 2>(sw_down_clear_rts.sec<1>(RG(flux_0, flux_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i105 = 1; _i105 <= unlit_list.ext[0]; ++_i105)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_down_clear(_k, unlit_list.at(_i105)) = 0.0;
   }
   if ((!(sw_up_clear_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 569-571 not ported (not run in the reference cases)");
+    sw_diag.flux_up_clear.point(Fa<double, 2>(sw_up_clear_rts.sec<1>(RG(flux_0, flux_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i106 = 1; _i106 <= unlit_list.ext[0]; ++_i106)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_up_clear(_k, unlit_list.at(_i106)) = 0.0;
   }
   if ((!(sw_direct_band_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 575-577 not ported (not run in the reference cases)");
+    sw_diag.flux_direct_band.point(Fa<double, 3>(sw_direct_band_rts.sec<1>(RG(bflux_0, bflux_last, 1)).p, 0, nlayers, 1, n_sw_band, 1, n_profile));
+    for (int _i107 = 1; _i107 <= unlit_list.ext[0]; ++_i107)
+      for (int _b = 1; _b <= n_sw_band; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_direct_band(_k, _b, unlit_list.at(_i107)) = 0.0;
   }
   if ((!(sw_down_band_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 580-582 not ported (not run in the reference cases)");
+    sw_diag.flux_down_band.point(Fa<double, 3>(sw_down_band_rts.sec<1>(RG(bflux_0, bflux_last, 1)).p, 0, nlayers, 1, n_sw_band, 1, n_profile));
+    for (int _i108 = 1; _i108 <= unlit_list.ext[0]; ++_i108)
+      for (int _b = 1; _b <= n_sw_band; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_down_band(_k, _b, unlit_list.at(_i108)) = 0.0;
   }
   if ((!(sw_up_band_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 585-587 not ported (not run in the reference cases)");
+    sw_diag.flux_up_band.point(Fa<double, 3>(sw_up_band_rts.sec<1>(RG(bflux_0, bflux_last, 1)).p, 0, nlayers, 1, n_sw_band, 1, n_profile));
+    for (int _i109 = 1; _i109 <= unlit_list.ext[0]; ++_i109)
+      for (int _b = 1; _b <= n_sw_band; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_up_band(_k, _b, unlit_list.at(_i109)) = 0.0;
   }
   if ((!(sw_direct_clear_band_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 590-592 not ported (not run in the reference cases)");
+    sw_diag.flux_direct_clear_band.point(Fa<double, 3>(sw_direct_clear_band_rts.sec<1>(RG(bflux_0, bflux_last, 1)).p, 0, nlayers, 1, n_sw_band, 1, n_profile));
+    for (int _i110 = 1; _i110 <= unlit_list.ext[0]; ++_i110)
+      for (int _b = 1; _b <= n_sw_band; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_direct_clear_band(_k, _b, unlit_list.at(_i110)) = 0.0;
   }
   if ((!(sw_down_clear_band_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 595-597 not ported (not run in the reference cases)");
+    sw_diag.flux_down_clear_band.point(Fa<double, 3>(sw_down_clear_band_rts.sec<1>(RG(bflux_0, bflux_last, 1)).p, 0, nlayers, 1, n_sw_band, 1, n_profile));
+    for (int _i111 = 1; _i111 <= unlit_list.ext[0]; ++_i111)
+      for (int _b = 1; _b <= n_sw_band; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_down_clear_band(_k, _b, unlit_list.at(_i111)) = 0.0;
   }
   if ((!(sw_up_clear_band_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 600-602 not ported (not run in the reference cases)");
+    sw_diag.flux_up_clear_band.point(Fa<double, 3>(sw_up_clear_band_rts.sec<1>(RG(bflux_0, bflux_last, 1)).p, 0, nlayers, 1, n_sw_band, 1, n_profile));
+    for (int _i112 = 1; _i112 <= unlit_list.ext[0]; ++_i112)
+      for (int _b = 1; _b <= n_sw_band; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.flux_up_clear_band(_k, _b, unlit_list.at(_i112)) = 0.0;
   }
   if ((!(sw_down_clear_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 606-608 not ported (not run in the reference cases)");
+    sw_diag.flux_down_clear_surf.point(Fa<double, 1>(sw_down_clear_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i113 = 1; _i113 <= unlit_list.ext[0]; ++_i113)
+      sw_diag.flux_down_clear_surf(unlit_list.at(_i113)) = 0.0;
   }
   if ((!(sw_up_clear_surf_rts.p == nullptr))) {
     sw_diag.flux_up_clear_surf.point(Fa<double, 1>(sw_up_clear_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
@@ -374,58 +407,99 @@ void sw_code(int nlayers, int n_profile, double* sw_heating_rate_rts_p, double* 
     }
   }
   if ((!(sw_down_clean_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 622-624 not ported (not run in the reference cases)");
+    sw_diag.flux_down_clean_surf.point(Fa<double, 1>(sw_down_clean_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i116 = 1; _i116 <= unlit_list.ext[0]; ++_i116)
+      sw_diag.flux_down_clean_surf(unlit_list.at(_i116)) = 0.0;
   }
   if ((!(sw_up_clean_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 627-629 not ported (not run in the reference cases)");
+    sw_diag.flux_up_clean_surf.point(Fa<double, 1>(sw_up_clean_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i117 = 1; _i117 <= unlit_list.ext[0]; ++_i117)
+      sw_diag.flux_up_clean_surf(unlit_list.at(_i117)) = 0.0;
   }
   if ((!(sw_up_clean_toa_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 632-634 not ported (not run in the reference cases)");
+    sw_diag.flux_up_clean_toa.point(Fa<double, 1>(sw_up_clean_toa_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i118 = 1; _i118 <= unlit_list.ext[0]; ++_i118)
+      sw_diag.flux_up_clean_toa(unlit_list.at(_i118)) = 0.0;
   }
   if ((!(sw_down_clear_clean_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 638-640 not ported (not run in the reference cases)");
+    sw_diag.flux_down_clear_clean_surf.point(Fa<double, 1>(sw_down_clear_clean_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i119 = 1; _i119 <= unlit_list.ext[0]; ++_i119)
+      sw_diag.flux_down_clear_clean_surf(unlit_list.at(_i119)) = 0.0;
   }
   if ((!(sw_up_clear_clean_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 643-645 not ported (not run in the reference cases)");
+    sw_diag.flux_up_clear_clean_surf.point(Fa<double, 1>(sw_up_clear_clean_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i120 = 1; _i120 <= unlit_list.ext[0]; ++_i120)
+      sw_diag.flux_up_clear_clean_surf(unlit_list.at(_i120)) = 0.0;
   }
   if ((!(sw_up_clear_clean_toa_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 648-650 not ported (not run in the reference cases)");
+    sw_diag.flux_up_clear_clean_toa.point(Fa<double, 1>(sw_up_clear_clean_toa_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i121 = 1; _i121 <= unlit_list.ext[0]; ++_i121)
+      sw_diag.flux_up_clear_clean_toa(unlit_list.at(_i121)) = 0.0;
   }
   if ((!(sw_down_uv_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 654-656 not ported (not run in the reference cases)");
+    sw_diag.flux_down_uv_surf.point(Fa<double, 1>(sw_down_uv_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i122 = 1; _i122 <= unlit_list.ext[0]; ++_i122)
+      sw_diag.flux_down_uv_surf(unlit_list.at(_i122)) = 0.0;
   }
   if ((!(sw_down_uv_clear_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 659-661 not ported (not run in the reference cases)");
+    sw_diag.flux_down_uv_clear_surf.point(Fa<double, 1>(sw_down_uv_clear_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i123 = 1; _i123 <= unlit_list.ext[0]; ++_i123)
+      sw_diag.flux_down_uv_clear_surf(unlit_list.at(_i123)) = 0.0;
   }
   if ((!(sw_direct_uv_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 664-666 not ported (not run in the reference cases)");
+    sw_diag.flux_direct_uv_surf.point(Fa<double, 1>(sw_direct_uv_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i124 = 1; _i124 <= unlit_list.ext[0]; ++_i124)
+      sw_diag.flux_direct_uv_surf(unlit_list.at(_i124)) = 0.0;
   }
   if ((!(sw_direct_uv_clear_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 669-671 not ported (not run in the reference cases)");
+    sw_diag.flux_direct_uv_clear_surf.point(Fa<double, 1>(sw_direct_uv_clear_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i125 = 1; _i125 <= unlit_list.ext[0]; ++_i125)
+      sw_diag.flux_direct_uv_clear_surf(unlit_list.at(_i125)) = 0.0;
   }
   if ((!(sw_up_uv_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 674-676 not ported (not run in the reference cases)");
+    sw_diag.flux_up_uv_surf.point(Fa<double, 1>(sw_up_uv_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i126 = 1; _i126 <= unlit_list.ext[0]; ++_i126)
+      sw_diag.flux_up_uv_surf(unlit_list.at(_i126)) = 0.0;
   }
   if ((!(sw_up_uv_clear_surf_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 679-681 not ported (not run in the reference cases)");
+    sw_diag.flux_up_uv_clear_surf.point(Fa<double, 1>(sw_up_uv_clear_surf_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i127 = 1; _i127 <= unlit_list.ext[0]; ++_i127)
+      sw_diag.flux_up_uv_clear_surf(unlit_list.at(_i127)) = 0.0;
   }
   if (((!(cloud_top_re_rts.p == nullptr)) && (!(cloud_top_weight_rts.p == nullptr)))) {
-    throw std::runtime_error("sw_code: lines 686-691 not ported (not run in the reference cases)");
+    sw_diag.cloud_top_liq_dim.point(Fa<double, 1>(cloud_top_re_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i128 = 1; _i128 <= unlit_list.ext[0]; ++_i128)
+      sw_diag.cloud_top_liq_dim(unlit_list.at(_i128)) = 0.0;
+    sw_diag.cloud_top_liq_weight.point(Fa<double, 1>(cloud_top_weight_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i129 = 1; _i129 <= unlit_list.ext[0]; ++_i129)
+      sw_diag.cloud_top_liq_weight(unlit_list.at(_i129)) = 0.0;
   }
   if (((!(warm_cloud_top_re_rts.p == nullptr)) && (!(warm_cloud_top_weight_rts.p == nullptr)))) {
-    throw std::runtime_error("sw_code: lines 695-700 not ported (not run in the reference cases)");
+    sw_diag.cloud_top_warm_liq_dim.point(Fa<double, 1>(warm_cloud_top_re_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i130 = 1; _i130 <= unlit_list.ext[0]; ++_i130)
+      sw_diag.cloud_top_warm_liq_dim(unlit_list.at(_i130)) = 0.0;
+    sw_diag.cloud_top_warm_liq_weight.point(Fa<double, 1>(warm_cloud_top_weight_rts.sec<1>(RG(twod_1, twod_last, 1)).p, 1, n_profile));
+    for (int _i131 = 1; _i131 <= unlit_list.ext[0]; ++_i131)
+      sw_diag.cloud_top_warm_liq_weight(unlit_list.at(_i131)) = 0.0;
   }
   if ((!(cloud_extinction_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 703-705 not ported (not run in the reference cases)");
+    sw_diag.cloud_extinction.point(Fa<double, 2>(cloud_extinction_rts.sec<1>(RG(wth_0, wth_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i132 = 1; _i132 <= unlit_list.ext[0]; ++_i132)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.cloud_extinction(_k, unlit_list.at(_i132)) = 0.0;
   }
   if ((!(cloud_weight_extinction_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 708-710 not ported (not run in the reference cases)");
+    sw_diag.cloud_weight_extinction.point(Fa<double, 2>(cloud_weight_extinction_rts.sec<1>(RG(wth_0, wth_last, 1)).p, 0, nlayers, 1, n_profile));
+    for (int _i133 = 1; _i133 <= unlit_list.ext[0]; ++_i133)
+      for (int _k = 0; _k <= nlayers; ++_k) sw_diag.cloud_weight_extinction(_k, unlit_list.at(_i133)) = 0.0;
   }
   if ((!(photolysis_rates_rts.p == nullptr))) {
     throw std::runtime_error("sw_code: lines 714-716 not ported (not run in the reference cases)");
   }
   if ((!(sw_aer_optical_depth_rts.p == nullptr))) {
-    throw std::runtime_error("sw_code: lines 721-723 not ported (not run in the reference cases)");
+    sw_diag.aerosol_optical_depth.point(Fa<double, 3>(sw_aer_optical_depth_rts.sec<1>(RG(wth_0, wth_last, 1)).p, 0, nlayers, sw_550nm, sw_550nm, 1, n_profile));
+    for (int _i134 = 1; _i134 <= unlit_list.ext[0]; ++_i134)
+      for (int _b = sw_550nm; _b <= sw_550nm; ++_b)
+        for (int _k = 0; _k <= nlayers; ++_k) sw_diag.aerosol_optical_depth(_k, _b, unlit_list.at(_i134)) = 0.0;
   }
   if ((l_radaer || easyaerosol_sw)) {
     l_aerosol_mode = true;  // lines 728-728

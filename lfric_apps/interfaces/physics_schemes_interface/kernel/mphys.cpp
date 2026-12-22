@@ -72,11 +72,10 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   const double planet_radius = extrusion_config_mod::planet_radius;
   const double snan = std::numeric_limits<double>::signaling_NaN();
 
-  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km)
+  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow)
     throw std::runtime_error(std::string("mphys: diagnostic output fields not ported:") +
                              (superc_liq_wth ? " superc_liq" : "") + (superc_rain_wth ? " superc_rain" : "") +
-                             (sfwater ? " sfwater" : "") + (sfrain ? " sfrain" : "") + (sfsnow ? " sfsnow" : "") +
-                             (refl_tot ? " refl_tot" : "") + (refl_1km ? " refl_1km" : ""));
+                             (sfwater ? " sfwater" : "") + (sfrain ? " sfrain" : "") + (sfsnow ? " sfsnow" : ""));
   if (murk_inputs_mod::l_murk_advect && murk == nullptr) throw std::runtime_error("mphys: murk_prognostic without a murk field");
   if (!l_mcr_qrain) throw std::runtime_error("mphys: .not. l_mcr_qrain not ported");
   if (!l_fsd_generator) throw std::runtime_error("mphys: .not. cld_fsd_hill not ported");
@@ -249,6 +248,9 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   a.pracw = l_pracw_diag ? pracw.data() : nullptr;
   a.piacw = l_piacw_diag ? piacw.data() : nullptr;
   a.psacw = l_psacw_diag ? psacw.data() : nullptr;
+  // the radar reflectivity (dBZ): its least value where ls_ppnc has nothing to do
+  std::vector<double> dbz_tot(refl_tot || refl_1km ? n1 : 0, mphys_radar_mod::ref_lim);
+  a.dbz_tot = dbz_tot.empty() ? nullptr : dbz_tot.data();
   a.l_var_rainfrac = jules_hydrology_l_var_rainfrac;
   a.aerosol = murk_inputs_mod::l_murk_advect ? aerosol_work.data() : nullptr;
   ls_ppn(a);
@@ -308,6 +310,19 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
       ls_snow_3d[Mw(i) + k - 1] = ls_snow3d[K1(i, k)];
     }
   }
+
+  if (refl_tot)
+    for (int i = 1; i <= seg_len; ++i) {
+      refl_tot[Mw(i) + 0 - 1] = mphys_radar_mod::ref_lim;
+      for (int k = 1; k <= nlayers; ++k) refl_tot[Mw(i) + k - 1] = dbz_tot[K1(i, k)];
+    }
+  if (refl_1km)
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k)
+        if (height_wth[Mw(i) + k - 1] >= 1000.0) {  // the first level above 1 km
+          refl_1km[M2(i) - 1] = dbz_tot[K1(i, k)];
+          break;
+        }
 
   // Vertical integral of the qw sink, for comorph_kernel
   if (conv_ppn_frac) {

@@ -85,7 +85,6 @@ REFUSALS = {
     "lsp_ice: .not. l_mcr_qrain not ported": (QRAIN, SAME),
     "lsp_ice: sediment_loc /= all_sed_start not ported": ("sediment_loc != all_sed_start", SAME),
     "lsp_ice: .not. l_shape_rime not ported": ("!l_shape_rime", SAME),
-    "lsp_ice: l_ref_diag not ported": ("mphys_bypass_mod::l_ref_diag", SAME),
     "lsp_ice: .not. l_fix_mcr_frac_ice not ported": ("!science_fixes_mod::l_fix_mcr_frac_ice", SAME),
     "lsp_ice: .not. l_mr_physics not ported": ("!gen_phys_inputs_mod::l_mr_physics", SAME),
     "lsp_init: l_crystals not ported": ("mphys_bypass_mod::l_crystals", SAME),
@@ -114,7 +113,7 @@ REFUSALS = {
     "ls_ppnc: .not. l_fsd_generator not ported": ("!l_fsd_generator", SAME),
     "ls_ppnc: .not. l_mcr_qrain not ported": (QRAIN, SAME),
     "mphys: diagnostic output fields not ported:":
-        ("superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km",
+        ("superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow",
          RunDevice("""  for (const char* d : {"superc_liq_data", "superc_rain_data", "sfwater_data", "sfrain_data", "sfsnow_data",
                         "refl_tot_data", "refl_1km_data"})
     if (r.get(d).count() > 1) return false;""")),
@@ -446,6 +445,15 @@ PATCHES = [
      re.compile(r"  \}\);\n\}\n"),
      "  }\n}\n"),
     (UM + "/ls_ppnc.cpp", re.compile(r"struct PpncWork \{.*?\n\};\n", re.S), ""),
+    # the radar reflectivity is not made on the device: run_device sends a call that wants it to the host
+    (UM + "/lsp_ice-lspice3d.cpp",
+     re.compile(r"\n  // Radar reflectivity [^\n]*\n  if \(a.dbz_tot\)\n    mphys_reflec\([^;]*;\n"), ""),
+    (UM + "/ls_ppn.cpp", "        c.dbz_tot = a.dbz_tot ? a.dbz_tot + o : nullptr;\n", ""),
+    (UM + "/ls_ppnc.cpp", re.compile(r"    if \(a.dbz_tot\) \{\n.*?\n    \}\n", re.S), ""),
+    (UM + "/ls_ppnc.cpp", "      if (a.dbz_tot) a.dbz_tot[c] = double(l.dbz_tot[j]);\n", ""),
+    (KERNEL + "/mphys.cpp",
+     re.compile(r"  // the radar reflectivity \(dBZ\)[^\n]*\n  std::vector<double> dbz_tot[^\n]*\n  a.dbz_tot = [^\n]*\n"), ""),
+    (KERNEL + "/mphys.cpp", re.compile(r"  if \(refl_tot\)\n    for .*?          break;\n        \}\n", re.S), ""),
     # one column per thread
     (UM + "/ls_ppn.cpp", "  const int ni = a.ni, nz = a.nz;\n", "  constexpr int ni = 1;  // a.ni\n  const int nz = a.nz;\n"),
     (UM + "/lsp_ice-lspice3d.cpp", "  const int points = a.points;\n", "  constexpr int points = 1;  // a.points\n"),

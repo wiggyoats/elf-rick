@@ -9,6 +9,7 @@
 #include "interfaces/physics_schemes_interface/casim/casim_init.hpp"
 #include "science/physics_schemes/casim/casim_switches.hpp"
 #include "interfaces/physics_schemes_interface/casim/casim_ukca_aerosol.hpp"
+#include "casim/casim_reflec_mod.hpp"
 #include "casim/generic_diagnostic_variables.hpp"
 #include "interfaces/physics_schemes_interface/casim/casim_diagnostics_mod.hpp"
 #include "casim/micro_main.hpp"
@@ -204,8 +205,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const bool murk_prognostic = nml.get_logical("aerosol", "murk_prognostic", false);
   if (murk_prognostic && r.get("murk_data").count() <= 1) throw std::runtime_error("casim: murk_prognostic without a murk field");
   double* murk = murk_prognostic ? r.r8("murk_data") : nullptr;
-  if (r.get("refl_tot_data").count() > 1 || r.get("refl_1km_data").count() > 1)
-    throw std::runtime_error("casim: radar reflectivity diagnostics not ported");
+  double* refl_tot = r.get("refl_tot_data").count() > 1 ? r.r8("refl_tot_data") : nullptr;
+  double* refl_1km = r.get("refl_1km_data").count() > 1 ? r.r8("refl_1km_data") : nullptr;
   const bool l_superc_liq = r.get("superc_liq_data").count() > 1;
   const bool l_superc_rain = r.get("superc_rain_data").count() > 1;
   double* superc_liq = r.r8("superc_liq_data");
@@ -318,7 +319,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     }
 
     casdiags.l_graupfall_3d = ls_graup_3d_flag;
-    casdiags.l_radar = false;
+    casdiags.l_radar = refl_tot || refl_1km;
     if (murk_prognostic) casdiags.l_snowfall_3d = true;
     allocate_diagnostic_space(casim_switches::its, casim_switches::ite,
                                                             casim_switches::jts, casim_switches::jte,
@@ -451,6 +452,17 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
       if (ls_graup_3d_flag) ls_graup_3d[wb + k] = casdiags.graupfall_3d(1, 1, k);
     }
     lsca_2d[b2] = cfrain(1, 1, 1);
+
+    if (refl_1km)
+      for (int k = 1; k <= nl; ++k)
+        if (height_wth[wb + k] >= 1000.0) {  // the first level above 1 km
+          refl_1km[b2] = casdiags.dbz_tot(1, 1, k);
+          break;
+        }
+    if (refl_tot) {
+      refl_tot[wb] = casim::casim_reflec_mod::ref_lim;
+      for (int k = 1; k <= nl; ++k) refl_tot[wb + k] = casdiags.dbz_tot(1, 1, k);
+    }
 
     if (l_superc_liq || l_superc_rain) {
       for (int k = 1; k <= nl; ++k) {

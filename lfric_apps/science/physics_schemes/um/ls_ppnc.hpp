@@ -25,6 +25,7 @@ struct LsPpncArgs {
   const double *uk = nullptr, *vk = nullptr, *ukp1 = nullptr, *vkp1 = nullptr;
   // process rates (mphys_diags_mod) at this level: written when the l_*_diag switch is on
   double *praut = nullptr, *pracw = nullptr, *piacw = nullptr, *psacw = nullptr;
+  double* dbz_tot = nullptr;  // the total radar reflectivity (l_ref_diag)
 };
 
 // ls_ppnc_mod: ls_ppnc

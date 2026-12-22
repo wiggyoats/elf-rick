@@ -199,7 +199,6 @@ using lfric::physics::lsprec_mod::zerodegc;
 }  // namespace lsprec_mod
 namespace mphys_bypass_mod {
 __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::mphys_bypass_mod::l_crystals)>> l_crystals;
-__constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::mphys_bypass_mod::l_ref_diag)>> l_ref_diag;
 }  // namespace mphys_bypass_mod
 namespace mphys_constants_mod {
 using lfric::physics::mphys_constants_mod::l_inhomog;
@@ -385,7 +384,6 @@ __constant__ std::remove_cv_t<std::remove_reference_t<decltype(lfric::physics::t
   cache.update(mdev::lsprec_mod::tnuc, lfric::physics::lsprec_mod::tnuc);
   cache.update(mdev::lsprec_mod::two_d_fsd_factor, lfric::physics::lsprec_mod::two_d_fsd_factor);
   cache.update(mdev::mphys_bypass_mod::l_crystals, lfric::physics::mphys_bypass_mod::l_crystals);
-  cache.update(mdev::mphys_bypass_mod::l_ref_diag, lfric::physics::mphys_bypass_mod::l_ref_diag);
   cache.update(mdev::mphys_diags_mod::l_piacw_diag, lfric::physics::mphys_diags_mod::l_piacw_diag);
   cache.update(mdev::mphys_diags_mod::l_pracw_diag, lfric::physics::mphys_diags_mod::l_pracw_diag);
   cache.update(mdev::mphys_diags_mod::l_praut_diag, lfric::physics::mphys_diags_mod::l_praut_diag);
@@ -482,7 +480,7 @@ constexpr std::size_t column_words(int nlayers) { return std::size_t(43) * (nlay
 
 // ---- work arrays of ls_ppnc
 struct PpncWork {
-  pvec<float, 1> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used;
+  pvec<float, 1> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used, dbz_tot;
   pvec<float, 1> diag[33];
   pvec<char, 2> bland_store;
 };
@@ -537,6 +535,7 @@ struct LsPpnArgs {
   lptr<double> pracw;
   lptr<double> piacw;
   lptr<double> psacw;
+  lptr<double> dbz_tot;
 };
 
 // LsPpncArgs with the device's pointers to the arrays over the levels
@@ -593,6 +592,7 @@ struct LsPpncArgs {
   lptr<double> pracw;
   lptr<double> piacw;
   lptr<double> psacw;
+  lptr<double> dbz_tot;
 };
 
 // ---- forward declarations
@@ -2211,7 +2211,6 @@ KOKKOS_FORCEINLINE_FUNCTION void lsp_ice_dev(LspIceArgs& a) {
   if (!l_mcr_qrain) LFRIC_MDEV_FAIL();
   if (sediment_loc != all_sed_start) LFRIC_MDEV_FAIL();
   if (!l_shape_rime) LFRIC_MDEV_FAIL();
-  if (mphys_bypass_mod::l_ref_diag) LFRIC_MDEV_FAIL();
   if (!science_fixes_mod::l_fix_mcr_frac_ice) LFRIC_MDEV_FAIL();
   if (!gen_phys_inputs_mod::l_mr_physics) LFRIC_MDEV_FAIL();
 
@@ -4466,7 +4465,7 @@ KOKKOS_FORCEINLINE_FUNCTION void mphys_code(int32_t nlayers, int32_t /*seg_len =
   const double planet_radius = extrusion_config_mod::planet_radius;
   const double snan = std::numeric_limits<double>::signaling_NaN();
 
-  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km)
+  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow)
     LFRIC_MDEV_FAIL();
   if (murk_inputs_mod::l_murk_advect && murk == nullptr) LFRIC_MDEV_FAIL();
   if (!l_mcr_qrain) LFRIC_MDEV_FAIL();
@@ -4749,7 +4748,6 @@ namespace lfric::physics::mdev_host {
   if (l_mcr_qgraup && graupel_option != gr_srcols) return false;  // lsp_ice: graupel_option /= gr_srcols not ported
   if (sediment_loc != all_sed_start) return false;  // lsp_ice: sediment_loc /= all_sed_start not ported
   if (!l_shape_rime) return false;  // lsp_ice: .not. l_shape_rime not ported
-  if (mphys_bypass_mod::l_ref_diag) return false;  // lsp_ice: l_ref_diag not ported
   if (!science_fixes_mod::l_fix_mcr_frac_ice) return false;  // lsp_ice: .not. l_fix_mcr_frac_ice not ported
   if (!gen_phys_inputs_mod::l_mr_physics) return false;  // lsp_ice: .not. l_mr_physics not ported (and 1 more)
   if (l_het_freezing_rain) return false;  // lsp_nucleation: l_het_freezing_rain not ported

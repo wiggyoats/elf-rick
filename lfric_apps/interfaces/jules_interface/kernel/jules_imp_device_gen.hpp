@@ -316,6 +316,9 @@ struct strnewsfdiag {
   A2<double> z0m_gb, z0h_eff_gb, cdr10m_n, cd10m_n, chr10m;
   bool l_screen_store = false;
   A2<double> t1p5m, q1p5m, t1p5m_ssi, q1p5m_ssi, t1p5m_surft, q1p5m_surft;
+  bool l_lw_surft = false, l_lw_up_sice_weighted_cat = false;
+  A2<double> snomlt_surf_htf, lw_up_surft, lw_down_surft;
+  A3<double> lw_up_sice_weighted_cat;
   bool l_snice = false;  // snow mass-balance diagnostics (snow_jls throws if set)
 };
 
@@ -1063,7 +1066,7 @@ KOKKOS_INLINE_FUNCTION void jules_land_sf_implicit(int land_pts, V2<double> ei_l
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) {
       ei_land(i, j) = 0.0;
-      // snowmelt(i,j) = 0.0 (only used for the snomlt_surf_htf diagnostic)
+      // snowmelt(i,j) = 0.0 (only used for the snomlt_surf_htf diagnostic, which the kernel makes zero without land)
     }
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) surf_ht_flux_land(i, j) = 0.0;
@@ -1092,7 +1095,6 @@ KOKKOS_INLINE_FUNCTION void jules_land_sf_implicit_land(LandState& L, V2<double>
   const int land_pts = L.land_pts, nsurft = L.nsurft;
   const double timestep = timestep_mod::timestep;
   if (jules_surface_mod::l_flake_model) LFRIC_SDEV_FAIL();
-  if (sf_diag.smlt) LFRIC_SDEV_FAIL();
   V1<int> land_index = L.land_index;
   V2<int> surft_index = L.surft_index;
   V1<int> surft_pts = L.surft_pts;
@@ -1123,7 +1125,10 @@ KOKKOS_INLINE_FUNCTION void jules_land_sf_implicit_land(LandState& L, V2<double>
           L.esoil_surft, L.ei_surft, L.ext_soilt, sf_diag, L.non_lake_frac);
 
   for (int j = 1; j <= nj; ++j)
-    for (int i = 1; i <= ni; ++i) ei_land(i, j) = 0.0;
+    for (int i = 1; i <= ni; ++i) {
+      ei_land(i, j) = 0.0;
+      if (sf_diag.smlt) sf_diag.snomlt_surf_htf(i, j) = 0.0;  // (it holds snowmelt until the flux is made)
+    }
 
   // Snow and ice melt
   for (int n = 1; n <= nsurft; ++n) {
@@ -1137,8 +1142,12 @@ KOKKOS_INLINE_FUNCTION void jules_land_sf_implicit_land(LandState& L, V2<double>
       const int j = (land_index(l) - 1) / ni + 1;
       const int i = land_index(l) - (j - 1) * ni;
       ei_land(i, j) = ei_land(i, j) + tile_frac(l, n) * L.ei_surft(l, n);
+      if (sf_diag.smlt) sf_diag.snomlt_surf_htf(i, j) = sf_diag.snomlt_surf_htf(i, j) + tile_frac(l, n) * L.melt_surft(l, n);
     }
   }
+  if (sf_diag.smlt)
+    for (int j = 1; j <= nj; ++j)
+      for (int i = 1; i <= ni; ++i) sf_diag.snomlt_surf_htf(i, j) = lf * sf_diag.snomlt_surf_htf(i, j);
 
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) surf_ht_flux_land(i, j) = 0.0;
@@ -1169,6 +1178,30 @@ KOKKOS_INLINE_FUNCTION void jules_land_sf_implicit_land(LandState& L, V2<double>
             L.sw_surft(l, n) + L.emis_surft(l, n) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n) -
                                                      sbcon * fipow(L.tstar_surft(l, n), 4));
     }
+
+  // The longwave fluxes of the tiles (diagnostics)
+  if (sf_diag.l_lw_surft) {
+    for (int n = 1; n <= nsurft; ++n)
+      for (int l = 1; l <= land_pts; ++l) {
+        sf_diag.lw_up_surft(l, n) = 0.0;
+        sf_diag.lw_down_surft(l, n) = 0.0;
+      }
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= surft_pts(n); ++k) {
+        const int l = surft_index(k, n);
+        const int j = (land_index(l) - 1) / ni + 1;
+        const int i = land_index(l) - (j - 1) * ni;
+        if (L.l_skyview) {
+          sf_diag.lw_up_surft(l, n) = L.emis_surft(l, n) * L.sky(i, j) * sbcon * fipow(L.tstar_surft(l, n), 4) +
+                                      (1.0 - L.emis_surft(l, n)) * L.sky(i, j) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n));
+          sf_diag.lw_down_surft(l, n) = L.sky(i, j) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n));
+        } else {
+          sf_diag.lw_up_surft(l, n) = L.emis_surft(l, n) * sbcon * fipow(L.tstar_surft(l, n), 4) +
+                                      (1.0 - L.emis_surft(l, n)) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n));
+          sf_diag.lw_down_surft(l, n) = lw_down(i, j) + L.lw_down_elevcorr_surft(l, n);
+        }
+      }
+  }
 
   // lake_evap (lake_water_conserve_method = use_elake_surft)
   const int lake = jules_surface_types_mod::lake;
@@ -1453,8 +1486,20 @@ KOKKOS_INLINE_FUNCTION void jules_ssi_sf_implicit(int nice, int nice_use, V2<dou
         for (int n = 1; n <= nice_use; ++n)
           ei_sice_sm(i, j) = ei_sice_sm(i, j) + ice_fract_cat_use(i, j, n) * ei_sice(i, j, n);
       }
+    // Surface upward longwave over sea ice, weighted by ice fraction (a diagnostic)
+    if (sf_diag.l_lw_up_sice_weighted_cat)
+      for (int j = 1; j <= nj; ++j)
+        for (int i = 1; i <= ni; ++i)
+          for (int n = 1; n <= nice_use; ++n) {
+            if (ice_fract_cat_use(i, j, n) > 0.0 && flandg(i, j) < 1.0)
+              sf_diag.lw_up_sice_weighted_cat(i, j, n) =
+                  ice_fract_cat_use(i, j, n) *
+                  (emis_sice * sbcon * fipow(tstar_sice_cat(i, j, n), 4) + (1.0 - emis_sice) * lw_down(i, j));
+            else
+              sf_diag.lw_up_sice_weighted_cat(i, j, n) = 0.0;
+          }
     // (the optional sea-ice diagnostics sf_diag%l_ftl_ice_sm, l_lh_ssi, l_tstar_sice_weighted(_cat),
-    //  l_ice_present(_cat), l_lw_up_sice_weighted(_cat) are not requested)
+    //  l_ice_present(_cat), l_lw_up_sice_weighted are not requested)
   } else {
     // L_correct = true: 2nd stage of the scheme. sice_htf is called when l_sice_multilayers is false
     // (not coupled to a sea-ice model) or l_fix_lake_ice_temperatures (.true.).
@@ -1989,10 +2034,8 @@ KOKKOS_INLINE_FUNCTION void jules_imp_column(const bool l_horizon, int32_t nlaye
   // Fortran f(idx) = f[idx - 1]
   auto at = [](auto* a, int idx) -> decltype(a[0])& { return a[idx - 1]; };
 
-  // The optional diagnostics ported: the 1.5 m screen-level family. The others are not ported.
-  if (snomlt_surf_htf || soil_evap || soil_surf_ht_flux || t10m_ssi || q10m_ssi || surf_sw_net || surf_radnet ||
-      surf_lw_up || surf_lw_down)
-    LFRIC_SDEV_FAIL();
+  // The optional diagnostics ported: all but the temperature and humidity at 10 m over sea and sea ice.
+  if (t10m_ssi || q10m_ssi) LFRIC_SDEV_FAIL();
   const bool want_screen = t1p5m || q1p5m || rh1p5m || qcl1p5m || t1p5m_ssi || q1p5m_ssi || rh1p5m_ssi ||
                            qcl1p5m_ssi || t1p5m_land || q1p5m_land || rh1p5m_land || qcl1p5m_land || t1p5m_surft ||
                            q1p5m_surft;
@@ -2125,9 +2168,22 @@ KOKKOS_INLINE_FUNCTION void jules_imp_column(const bool l_horizon, int32_t nlaye
   progs.ti_sicat = A3<double>(1, n, 1, 1, 1, nice_use, 0.0);
   progs.di_ncat_sicat = A3<double>(1, n, 1, 1, 1, nice_use, 0.0);
 
-  // sf_diag flags (alloc_sf_imp leaves them for mt_lfric; none of the diagnostics is requested)
+  // sf_diag flags (alloc_sf_imp leaves them for mt_lfric)
   strnewsfdiag sf_diag;
   sf_diag.sq1p5 = true;
+  if (snomlt_surf_htf) {
+    sf_diag.smlt = true;
+    sf_diag.snomlt_surf_htf = A2<double>(1, n, 1, 1, 0.0);
+  }
+  if (surf_lw_up || surf_lw_down) {
+    sf_diag.l_lw_surft = true;
+    sf_diag.lw_up_surft = A2<double>(1, std::max(land_field, 1), 1, nsurft, 0.0);
+    sf_diag.lw_down_surft = A2<double>(1, std::max(land_field, 1), 1, nsurft, 0.0);
+  }
+  if (surf_lw_up) {
+    sf_diag.l_lw_up_sice_weighted_cat = true;
+    sf_diag.lw_up_sice_weighted_cat = A3<double>(1, n, 1, 1, 1, nice_use, 0.0);
+  }
   if (want_screen) {
     sf_diag.l_screen_store = true;
     sf_diag.t1p5m = A2<double>(1, n, 1, 1, 0.0);
@@ -2573,8 +2629,67 @@ KOKKOS_INLINE_FUNCTION void jules_imp_column(const bool l_horizon, int32_t nlaye
         at(lake_evap, m2d(1, LS.land_index(l))) =
             LS.lake_evap(l) * at(tile_fraction, mtile(1, LS.land_index(l)) + lake - 1);
 
+      if (snomlt_surf_htf)
+        for (int i = 1; i <= n; ++i) at(snomlt_surf_htf, m2d(1, i)) = sf_diag.snomlt_surf_htf(i, 1);
+      if (soil_evap)
+        for (int i = 1; i <= n; ++i) at(soil_evap, m2d(1, i)) = land_field > 0 ? LS.esoil_ij_soilt(i, 1, 1) : 0.0;
+      if (soil_surf_ht_flux)
+        for (int i = 1; i <= n; ++i) at(soil_surf_ht_flux, m2d(1, i)) = coast.surf_ht_flux_land_ij(i, 1);
+
       // 1.5 m screen-level diagnostics (grid-box mean, sea and sea-ice, land mean, land tiles)
       // (the 1.5 m diagnostics: run_device sends a call that wants one to the host)
+
+      // The radiative fluxes of each tile
+      const double emis_sea = jules_sea_seaice_mod::emis_sea, sbcon = csigma::sbcon;
+      const int last_sea_ice_tile = first_sea_ice_tile + n_sea_ice_tile - 1;
+      if (surf_sw_net) {
+        for (int nn = 1; nn <= n_land_tile; ++nn)
+          for (int l = 1; l <= land_field; ++l) {
+            const int i = LS.land_index(l);
+            at(surf_sw_net, mtile(1, i) + nn - 1) = at(sw_down_surf, m2d(1, i)) - at(sw_up_tile, mtile(1, i) + nn - 1);
+          }
+        for (int nn = first_sea_tile; nn <= last_sea_ice_tile; ++nn)  // (the sea tile, then the sea ice)
+          for (int i = 1; i <= n; ++i)
+            if (at(tile_fraction, mtile(1, i) + nn - 1) > 0.0)
+              at(surf_sw_net, mtile(1, i) + nn - 1) = at(sw_down_surf, m2d(1, i)) - at(sw_up_tile, mtile(1, i) + nn - 1);
+      }
+      if (surf_radnet) {
+        for (int nn = 1; nn <= n_land_tile; ++nn)
+          for (int l = 1; l <= land_field; ++l) at(surf_radnet, mtile(1, LS.land_index(l)) + nn - 1) = LS.radnet_surft(l, nn);
+        for (int nn = first_sea_ice_tile; nn <= last_sea_ice_tile; ++nn) {
+          const int i_sice = nn - first_sea_ice_tile + 1;
+          for (int i = 1; i <= n; ++i)
+            if (at(tile_fraction, mtile(1, i) + nn - 1) > 0.0)
+              at(surf_radnet, mtile(1, i) + nn - 1) = radnet_sice(i, 1, i_sice) / ainfo.ice_fract_ncat_sicat(i, 1, i_sice);
+        }
+        for (int i = 1; i <= n; ++i)
+          if (at(tile_fraction, mtile(1, i) + first_sea_tile - 1) > 0.0)
+            at(surf_radnet, mtile(1, i) + first_sea_tile - 1) =
+                at(sw_down_surf, m2d(1, i)) - at(sw_up_tile, mtile(1, i) + first_sea_tile - 1) +
+                emis_sea * (forcing.lw_down_ij(i, 1) - sbcon * frpow(coast.tstar_sea_ij(i, 1), 4.0));
+      }
+      if (surf_lw_up) {
+        for (int nn = 1; nn <= n_land_tile; ++nn)
+          for (int l = 1; l <= land_field; ++l) at(surf_lw_up, mtile(1, LS.land_index(l)) + nn - 1) = sf_diag.lw_up_surft(l, nn);
+        for (int nn = first_sea_ice_tile; nn <= last_sea_ice_tile; ++nn) {
+          const int i_sice = nn - first_sea_ice_tile + 1;
+          for (int i = 1; i <= n; ++i)
+            if (at(tile_fraction, mtile(1, i) + nn - 1) > 0.0)
+              at(surf_lw_up, mtile(1, i) + nn - 1) =
+                  sf_diag.lw_up_sice_weighted_cat(i, 1, i_sice) / ainfo.ice_fract_ncat_sicat(i, 1, i_sice);
+        }
+        for (int i = 1; i <= n; ++i)
+          if (at(tile_fraction, mtile(1, i) + first_sea_tile - 1) > 0.0)
+            at(surf_lw_up, mtile(1, i) + first_sea_tile - 1) =
+                (1.0 - emis_sea) * forcing.lw_down_ij(i, 1) + emis_sea * sbcon * frpow(coast.tstar_sea_ij(i, 1), 4.0);
+      }
+      if (surf_lw_down) {
+        for (int nn = 1; nn <= n_land_tile; ++nn)
+          for (int l = 1; l <= land_field; ++l) at(surf_lw_down, mtile(1, LS.land_index(l)) + nn - 1) = sf_diag.lw_down_surft(l, nn);
+        for (int nn = first_sea_tile; nn <= last_sea_ice_tile; ++nn)
+          for (int i = 1; i <= n; ++i)
+            if (at(tile_fraction, mtile(1, i) + nn - 1) > 0.0) at(surf_lw_down, mtile(1, i) + nn - 1) = forcing.lw_down_ij(i, 1);
+      }
 
       // diagnostics
       if (latent_heat) {

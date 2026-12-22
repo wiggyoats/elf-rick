@@ -4,8 +4,8 @@
 
 namespace lfric::physics {
 
-// The dummy arguments of lsp_ice, under the Fortran's names (the diagnostic outputs dbz_* of the
-// radar reflectivity are not ported, l_ref_diag = .false.).
+// The dummy arguments of lsp_ice, under the Fortran's names (of the radar reflectivity's dbz_* only the total; l_ref_diag is
+// dbz_tot not being null).
 struct LspIceArgs {
   int points = 0;
   int niters_mp = 0;
@@ -27,6 +27,7 @@ struct LspIceArgs {
   float *piprr = nullptr, *pidep = nullptr, *piacw = nullptr, *piacr = nullptr, *pimlt = nullptr;
   float *pimltevp = nullptr, *pifall = nullptr, *psfall = nullptr, *prfall = nullptr, *pgfall = nullptr;
   float *plset = nullptr, *plevpset = nullptr, *sfwater = nullptr, *sfrain = nullptr, *sfsnow = nullptr;
+  float* dbz_tot = nullptr;
   float *vm_cry = nullptr, *vm_agg = nullptr, *vtbranch_flag = nullptr, *vm_used = nullptr;
 };
 

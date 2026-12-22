@@ -34,7 +34,7 @@ CUTS = [(KERNEL, "      if (want_screen) {", "      // (the 1.5 m diagnostics: r
 
 F, V, S, X = "jules_surface_mod::", "jules_vegetation_mod::", "jules_sea_seaice_mod::", "jules_science_fixes_mod::"
 LAND = "land && "  # (device_options_ok's argument: the domain has land points)
-DIAGS = "sf_diag's switches are set in jules_imp_code: only sq1p5, and l_screen_store with the 1.5 m diagnostics"
+DIAGS = "sf_diag's switches are set in jules_imp_code: sq1p5, and with diagnostics that go to the host (jules_imp_wants_host) l_screen_store, smlt, l_lw_surft, l_lw_up_sice_weighted_cat"
 SNOW = X + "i_fix_neg_snow != " + X + "ip_fix_neg_snow_none"
 NEW_ICE = "nice_use == 1 && nice == 1 follows l_tstar_sice_new; jules_imp_code has nice_use == nice"
 # the refusals of the host code: message -> (condition in the code, what tests it before a launch); see device_traps.py
@@ -44,7 +44,6 @@ REFUSALS = {
     "jules_land_sf_implicit: land points not ported":
         ("land_pts > 0", Unreachable("surf_couple_implicit calls this version without land points")),
     "jules_land_sf_implicit: l_flake_model not ported": (F + "l_flake_model", LAND + F + "l_flake_model"),
-    "jules_land_sf_implicit: snow melt diagnostic not ported": ("sf_diag.smlt", Unreachable(DIAGS)),
     "jules_ssi_sf_implicit: old sea-ice temperature code not ported":
         (("!l_sice_new_code", "else"), "loop == 1 && !(" + S + "nice > 1 || (" + S + "nice == 1 && " + S + "l_tstar_sice_new))"),
     "screen_tq: land points not ported": ("land_pts > 0 && !L", Unreachable("surf_couple_implicit passes the land state with land points")),
@@ -60,8 +59,7 @@ REFUSALS = {
         ("nice_use != n_sea_ice_tile || nice != n_sea_ice_tile",
          S + "nice_use != jules_control_init_mod::n_sea_ice_tile || " + S + "nice != jules_control_init_mod::n_sea_ice_tile"),
     "jules_imp: optional diagnostics not ported":
-        ("snomlt_surf_htf || soil_evap || soil_surf_ht_flux || t10m_ssi || q10m_ssi || surf_sw_net || surf_radnet || surf_lw_up || "
-         "surf_lw_down", RunDevice("if (jules_imp_wants_host(r)) return false;")),
+        ("t10m_ssi || q10m_ssi", RunDevice("if (jules_imp_wants_host(r)) return false;")),
     "jules_imp: coupled ocean points not ported":
         ("else", RunDevice("if (jules_imp_wants_host(r)) return false;")),
 }

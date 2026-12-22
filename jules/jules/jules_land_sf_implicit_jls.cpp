@@ -26,7 +26,7 @@ void jules_land_sf_implicit(int land_pts, V2<double> ei_land, V2<double> surf_ht
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) {
       ei_land(i, j) = 0.0;
-      // snowmelt(i,j) = 0.0 (only used for the snomlt_surf_htf diagnostic)
+      // snowmelt(i,j) = 0.0 (only used for the snomlt_surf_htf diagnostic, which the kernel makes zero without land)
     }
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) surf_ht_flux_land(i, j) = 0.0;
@@ -55,7 +55,6 @@ void jules_land_sf_implicit_land(LandState& L, V2<double> flandg, double r_gamma
   const int land_pts = L.land_pts, nsurft = L.nsurft;
   const double timestep = timestep_mod::timestep;
   if (jules_surface_mod::l_flake_model) throw std::runtime_error("jules_land_sf_implicit: l_flake_model not ported");
-  if (sf_diag.smlt) throw std::runtime_error("jules_land_sf_implicit: snow melt diagnostic not ported");
   V1<int> land_index = L.land_index;
   V2<int> surft_index = L.surft_index;
   V1<int> surft_pts = L.surft_pts;
@@ -86,7 +85,10 @@ void jules_land_sf_implicit_land(LandState& L, V2<double> flandg, double r_gamma
           L.esoil_surft, L.ei_surft, L.ext_soilt, sf_diag, L.non_lake_frac);
 
   for (int j = 1; j <= nj; ++j)
-    for (int i = 1; i <= ni; ++i) ei_land(i, j) = 0.0;
+    for (int i = 1; i <= ni; ++i) {
+      ei_land(i, j) = 0.0;
+      if (sf_diag.smlt) sf_diag.snomlt_surf_htf(i, j) = 0.0;  // (it holds snowmelt until the flux is made)
+    }
 
   // Snow and ice melt
   for (int n = 1; n <= nsurft; ++n) {
@@ -100,8 +102,12 @@ void jules_land_sf_implicit_land(LandState& L, V2<double> flandg, double r_gamma
       const int j = (land_index(l) - 1) / ni + 1;
       const int i = land_index(l) - (j - 1) * ni;
       ei_land(i, j) = ei_land(i, j) + tile_frac(l, n) * L.ei_surft(l, n);
+      if (sf_diag.smlt) sf_diag.snomlt_surf_htf(i, j) = sf_diag.snomlt_surf_htf(i, j) + tile_frac(l, n) * L.melt_surft(l, n);
     }
   }
+  if (sf_diag.smlt)
+    for (int j = 1; j <= nj; ++j)
+      for (int i = 1; i <= ni; ++i) sf_diag.snomlt_surf_htf(i, j) = lf * sf_diag.snomlt_surf_htf(i, j);
 
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) surf_ht_flux_land(i, j) = 0.0;
@@ -132,6 +138,30 @@ void jules_land_sf_implicit_land(LandState& L, V2<double> flandg, double r_gamma
             L.sw_surft(l, n) + L.emis_surft(l, n) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n) -
                                                      sbcon * fipow(L.tstar_surft(l, n), 4));
     }
+
+  // The longwave fluxes of the tiles (diagnostics)
+  if (sf_diag.l_lw_surft) {
+    for (int n = 1; n <= nsurft; ++n)
+      for (int l = 1; l <= land_pts; ++l) {
+        sf_diag.lw_up_surft(l, n) = 0.0;
+        sf_diag.lw_down_surft(l, n) = 0.0;
+      }
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= surft_pts(n); ++k) {
+        const int l = surft_index(k, n);
+        const int j = (land_index(l) - 1) / ni + 1;
+        const int i = land_index(l) - (j - 1) * ni;
+        if (L.l_skyview) {
+          sf_diag.lw_up_surft(l, n) = L.emis_surft(l, n) * L.sky(i, j) * sbcon * fipow(L.tstar_surft(l, n), 4) +
+                                      (1.0 - L.emis_surft(l, n)) * L.sky(i, j) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n));
+          sf_diag.lw_down_surft(l, n) = L.sky(i, j) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n));
+        } else {
+          sf_diag.lw_up_surft(l, n) = L.emis_surft(l, n) * sbcon * fipow(L.tstar_surft(l, n), 4) +
+                                      (1.0 - L.emis_surft(l, n)) * (lw_down(i, j) + L.lw_down_elevcorr_surft(l, n));
+          sf_diag.lw_down_surft(l, n) = lw_down(i, j) + L.lw_down_elevcorr_surft(l, n);
+        }
+      }
+  }
 
   // lake_evap (lake_water_conserve_method = use_elake_surft)
   const int lake = jules_surface_types_mod::lake;

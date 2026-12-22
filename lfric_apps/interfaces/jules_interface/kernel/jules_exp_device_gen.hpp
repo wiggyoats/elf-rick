@@ -817,6 +817,9 @@ struct strnewsfdiag {
   A2<double> z0m_gb, z0h_eff_gb, cdr10m_n, cd10m_n, chr10m;
   bool l_screen_store = false;
   A2<double> t1p5m, q1p5m, t1p5m_ssi, q1p5m_ssi, t1p5m_surft, q1p5m_surft;
+  bool l_lw_surft = false, l_lw_up_sice_weighted_cat = false;
+  A2<double> snomlt_surf_htf, lw_up_surft, lw_down_surft;
+  A3<double> lw_up_sice_weighted_cat;
   bool l_snice = false;  // snow mass-balance diagnostics (snow_jls throws if set)
 };
 

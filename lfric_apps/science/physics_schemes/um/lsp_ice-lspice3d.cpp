@@ -5,6 +5,7 @@
 // (l_orograin, l_orogrime), no water tracers, no reflectivity diagnostics.
 #include "support/scratch_alloc.hpp"
 #include "science/physics_schemes/um/lsp_ice-lspice3d.hpp"
+#include "science/physics_schemes/um/mphys_reflec.hpp"
 
 #include <memory>
 #include <stdexcept>
@@ -73,7 +74,6 @@ void lsp_ice(LspIceArgs& a) {
   if (!l_mcr_qrain) throw std::runtime_error("lsp_ice: .not. l_mcr_qrain not ported");
   if (sediment_loc != all_sed_start) throw std::runtime_error("lsp_ice: sediment_loc /= all_sed_start not ported");
   if (!l_shape_rime) throw std::runtime_error("lsp_ice: .not. l_shape_rime not ported");
-  if (mphys_bypass_mod::l_ref_diag) throw std::runtime_error("lsp_ice: l_ref_diag not ported");
   if (!science_fixes_mod::l_fix_mcr_frac_ice) throw std::runtime_error("lsp_ice: .not. l_fix_mcr_frac_ice not ported");
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("lsp_ice: .not. l_mr_physics not ported");
 
@@ -506,6 +506,11 @@ void lsp_ice(LspIceArgs& a) {
            cff_transfer_diag, rf_transfer_diag, a.precfrac_k, a.precfrac_fall);
 
   for (int i = 1; i <= points; ++i) a.frac_ice_above[i - 1] = frac_ice_fall[i - 1];
+
+  // Radar reflectivity (the graupel's fraction is only used with the prognostic one)
+  if (a.dbz_tot)
+    mphys_reflec(points, rho, a.t, a.qgraup, a.qcf, a.qrain, a.qcl, a.n_drop_tpr, a.cficekeep, a.cfliqkeep,
+                 l_mcr_precfrac ? a.precfrac_k : a.rainfrac_impr, l_mcr_precfrac ? a.precfrac_k : dummy, tcg, a.dbz_tot);
 }
 
 }  // namespace lfric::physics

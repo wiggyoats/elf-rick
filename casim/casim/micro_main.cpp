@@ -505,7 +505,22 @@ void shipway_microphysics(int il, int iu, int jl, int ju, int kl, int ku, double
           for (k = k_start; k <= k_end; ++k) casdiags.graupfall_3d(i, j, k) = precip_g1d(k - k_start + 1, ixy_inner);
       }  // l_warm
 
-      if (casdiags.l_radar) throw std::runtime_error("shipway_microphysics: radar reflectivity (casim_reflec) not ported");
+      if (casdiags.l_radar) {
+        const V2<double> q_column = slice3(qfields.view(), ixy_inner), cf_column = slice3(cffields.view(), ixy_inner);
+        A1<double> rho_column(1, nz), dbz_tot_c(1, nz), dbz_g_c(1, nz), dbz_i_c(1, nz), dbz_s_c(1, nz), dbz_l_c(1, nz), dbz_r_c(1, nz);
+        for (k = k_start; k <= k_end; ++k) rho_column(k - k_start + 1) = rho(k, i, j);
+        tidy_qin(ixy_inner, q_column, nullptr);
+        casim_reflec(ixy_inner, nz, mphys_parameters::nq, rho_column, q_column, cf_column, dbz_tot_c, dbz_g_c, dbz_i_c, dbz_s_c, dbz_l_c, dbz_r_c);
+        for (k = k_start; k <= k_end; ++k) {
+          kc = k - k_start + 1;
+          casdiags.dbz_tot(i, j, k) = dbz_tot_c(kc);
+          casdiags.dbz_g(i, j, k) = dbz_g_c(kc);
+          casdiags.dbz_s(i, j, k) = dbz_s_c(kc);
+          casdiags.dbz_i(i, j, k) = dbz_i_c(kc);
+          casdiags.dbz_l(i, j, k) = dbz_l_c(kc);
+          casdiags.dbz_r(i, j, k) = dbz_r_c(kc);
+        }
+      }
 
       if (casdiags.l_hail) throw std::runtime_error("shipway_microphysics: hail diagnostics not ported");
 

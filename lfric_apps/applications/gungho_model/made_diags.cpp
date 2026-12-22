@@ -2,7 +2,9 @@
 // (sci_weighted_ave_kernel in jules_imp_diags_mod, jules_soil_diags_mod, jules_snow_diags_mod, jules_seaice_diags_mod), net and diffuse
 // radiative fluxes (radiation_diags_mod), and column totals and strong ascent (diagnostic_alg_mod). Each is made only when a file takes it at this
 // step (init_diag).
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "applications/gungho_model/atm_physics.hpp"
@@ -15,6 +17,8 @@
 #include "infrastructure/psy.hpp"
 #include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
 #include "interfaces/physics_schemes_interface/kernel/cld_diags.hpp"
+#include "interfaces/physics_schemes_interface/kernel/column_diags.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace gungho_model {
 
@@ -37,6 +41,44 @@ double weighted_ave(const Fld& data, const Fld* weight, const int start_ind, con
 }
 
 }  // namespace
+
+void AtmPhysics::optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, const bool needed) {
+  const bool writing = model_.output && nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false);
+  const bool wanted = writing && (needed || sampled(id));
+  const Fld& shape = store[like];
+  Fld f;
+  f.name = name;
+  f.fs = shape.fs;
+  f.ndf = shape.ndf;
+  f.ndata = shape.ndata;
+  f.nlay = shape.nlay;
+  f.empty = !wanted;
+  f.r.assign(wanted ? shape.r.size() : 1, 0.0);
+  store.add(std::move(f));
+}
+
+// initialise_diags_for_conv, but for cv_base and cv_top, which the kernel always makes
+void AtmPhysics::convection_diagnostics() {
+  const auto id = [](const std::string& n) { return "convection__" + n; };
+  // some are made from others
+  const std::map<std::string, bool> needed = {
+      {"pres_cv_base", sampled(id("conv_cloud_base_icao_height"))},
+      {"pres_cv_top", sampled(id("conv_cloud_top_icao_height"))},
+      {"pres_lowest_cv_base", sampled(id("lowest_conv_cloud_base_icao_height"))},
+      {"pres_lowest_cv_top", sampled(id("lowest_conv_cloud_top_icao_height"))},
+      {"massflux_up_half", sampled(id("massflux_up_cmpta"))},
+      {"shallow_in_col", sampled(id("massflux_up_cmpta")) || sampled(id("dth_conv_noshal")) || sampled(id("dmv_conv_noshal"))}};
+  const auto make = [&](const char* like, const std::vector<std::string>& names) {
+    for (const std::string& n : names) optional_diagnostic(id(n), n, like, needed.count(n) && needed.at(n));
+  };
+  make("zh", {"deep_in_col", "shallow_in_col", "mid_in_col", "freeze_level", "deep_prec", "shallow_prec", "mid_prec", "deep_term", "cape_timescale",
+              "lowest_cv_base", "lowest_cv_top", "pres_cv_base", "pres_cv_top", "pres_lowest_cv_base", "pres_lowest_cv_top", "lowest_cca_2d",
+              "deep_cfl_limited", "mid_cfl_limited"});
+  make("theta", {"entrain_up", "entrain_down", "detrain_up", "detrain_down", "dd_dt", "dd_dq", "deep_dt", "deep_dq", "deep_massflux", "shallow_dt",
+                 "shallow_dq", "shallow_massflux", "mid_dt", "mid_dq", "mid_massflux", "deep_tops", "cca_unadjusted", "ccw_unadjusted",
+                 "dth_conv_noshal", "dmv_conv_noshal"});
+  make("u_in_w3", {"massflux_up_half", "massflux_up_cmpta"});
+}
 
 // The made diagnostics of a site of diagnostic_table.inc: those with an empty field name there
 void AtmPhysics::write_made_fields(const std::string& site) {
@@ -119,7 +161,44 @@ void AtmPhysics::write_made_fields(const std::string& site) {
     }
   } else if (site == "cloud") {
     cloud_amounts();
+  } else if (site == "conv_gr") {
+    // icao_heights_kernel
+    const double g_over_r = lfric::physics::planet_constants_mod::g / lfric::physics::planet_constants_mod::r;
+    const std::pair<const char*, const char*> heights[] = {{"convection__conv_cloud_base_icao_height", "pres_cv_base"},
+                                                           {"convection__conv_cloud_top_icao_height", "pres_cv_top"},
+                                                           {"convection__lowest_conv_cloud_base_icao_height", "pres_lowest_cv_base"},
+                                                           {"convection__lowest_conv_cloud_top_icao_height", "pres_lowest_cv_top"}};
+    for (const auto& [id, pressure] : heights) {
+      if (!diagnostic_requested(id)) continue;
+      Fld f = store[pressure];
+      for (double& x : f.r) x = lfric::physics::icao_height(x, g_over_r);
+      write_diagnostic(id, f, store);
+    }
+  } else if (site == "bl_imp") {
+    // output_diags_for_bl_imp: the wind stress on every level (mapped to the cells for the friction velocity), and what is mapped at the surface
+    if (diagnostic_requested("turbulence__taux")) model_.output->write("turbulence__taux", port_tmp_.at("taux_diag"));
+    if (diagnostic_requested("turbulence__tauy")) model_.output->write("turbulence__tauy", port_tmp_.at("tauy_diag"));
+    const auto surface = [&](const char* w2_field, const char* id_u, const char* id_v, const char* id_speed) {
+      if (!diagnostic_requested(id_u) && !diagnostic_requested(id_v) && !(id_speed && diagnostic_requested(id_speed))) return;
+      const auto [pu, pv] = winds_of_the_surface(w2_field);
+      const auto du = pu.data(), dv = pv.data();
+      Fld u = twod(), v = twod(), speed = twod();
+      for (int c = 0; c < store.nowned; ++c) {
+        const std::size_t i = base(u, c);
+        u.r[i] = du(pu.fs().dofmap_host(c, 0));
+        v.r[i] = dv(pv.fs().dofmap_host(c, 0));
+        const double u2 = u.r[i] * u.r[i], v2 = v.r[i] * v.r[i];
+        speed.r[i] = std::pow(u2 + v2, 0.5);
+      }
+      write_diagnostic(id_u, u, store);
+      write_diagnostic(id_v, v, store);
+      if (id_speed) write_diagnostic(id_speed, speed, store);
+    };
+    surface("tau_ssi_w2", "surface__taux_ssi", "surface__tauy_ssi", nullptr);
+    surface("wind10m_neut_w2", "surface__u10m_neut", "surface__v10m_neut", "surface__wspd10m_neut");
+    surface("pseudotau_w2", "surface__pseudotaux", "surface__pseudotauy", nullptr);
   } else if (site == "derived") {
+    column_diagnostics();
     column_totals();
     const PhysicsFields& p = *model_.physics;
     if (diagnostic_requested("w_in_w3")) model_.output->write("w_in_w3", p.w_in_w3);
@@ -130,6 +209,84 @@ void AtmPhysics::write_made_fields(const std::string& site) {
       write_diagnostic("processed__wbig", f, store);
     }
   }
+}
+
+// rh_diag_alg (on the model levels), freeze_lev_alg, tropopause_diags_alg, zenith_delay_alg and height_lev_diags_alg, on the fields of the end of the step
+void AtmPhysics::column_diagnostics() {
+  namespace ph = lfric::physics;
+  namespace pc = lfric::physics::planet_constants_mod;
+  const Settings& s = model_.settings;
+  const int nl = store.nlayers;
+  const auto wanted = [&](const char* id) { return diagnostic_requested(id); };
+  const bool rh_ice = wanted("processed__rh_ice"), rh_water = wanted("processed__rh_water"), freeze = wanted("processed__freeze_lev"),
+             zenith = wanted("processed__zenith_total_delay"), u50m = wanted("processed__u50m"), v50m = wanted("processed__v50m");
+  const char* const trop_ids[] = {"aviation__trop_height", "aviation__trop_temperature", "aviation__trop_pressure", "aviation__trop_icao_height"};
+  bool trop = false;
+  for (const char* id : trop_ids) trop = trop || wanted(id);
+  if (!(rh_ice || rh_water || freeze || zenith || u50m || v50m || trop)) return;
+
+  pc::init(nml_);
+  // the prognostic fields, not the store's copies, which the physics changes in the step
+  Fld theta = store["theta"], mv = store["theta"], total_mass = store["theta"], exner_w3 = store["u_in_w3"];
+  atm::import_field(theta, model_.theta, store.ncells);
+  atm::import_field(mv, model_.mr[imr_v], store.ncells);
+  atm::import_field(total_mass, model_.moist_dyn[gungho_model::total_mass], store.ncells);
+  atm::import_field(exner_w3, model_.exner, store.ncells);
+  const Fld &exner = store["exner_in_wth"], &u = store["u_in_w3"], &v = store["v_in_w3"];
+  const auto z_wth = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model_.height_wth.data());
+  const auto z_w3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model_.height_w3.data());
+  const double g_over_r = pc::g / pc::r;
+
+  const std::pair<const char*, bool> humidities[] = {{"processed__rh_water", true}, {"processed__rh_ice", false}};
+  for (const auto& [id, water_only] : humidities) {
+    if (!wanted(id)) continue;
+    Fld rh = mv;
+    for (int c = 0; c < store.nowned; ++c)
+      for (int k = 0; k <= nl; ++k) {
+        const std::size_t i = base(theta, c) + static_cast<std::size_t>(k);
+        const double pressure = pc::p_zero * std::pow(exner.r[i], pc::recip_kappa), temperature = theta.r[i] * exner.r[i];
+        double msat;
+        if (water_only)
+          ph::qsat_wat_mix(&msat, &temperature, &pressure, 1);
+        else
+          ph::qsat_mix(&msat, &temperature, &pressure, 1);
+        rh.r[i] = 100.0 * (mv.r[i] / msat);
+      }
+    write_diagnostic(id, rh, store);
+  }
+
+  const auto twod = [&]() {
+    Fld f = store["zh"];
+    f.r.assign(f.r.size(), 0.0);
+    return f;
+  };
+  Fld freeze_lev = twod(), delay = twod(), trop_out[4] = {twod(), twod(), twod(), twod()}, wind[2] = {twod(), twod()};
+  std::vector<double> height_agl(static_cast<std::size_t>(nl));
+  for (int c = 0; c < store.nowned; ++c) {
+    const std::size_t w = base(theta, c), h = base(exner_w3, c), i = base(freeze_lev, c);
+    const double *t0 = &theta.r[w], *e0 = &exner.r[w], *zt = &z_wth(w), *zr = &z_w3(h);
+    if (freeze) ph::freeze_level(nl, t0, &mv.r[w], &total_mass.r[w], e0, zt, pc::p_zero, pc::kappa, freeze_lev.r[i]);
+    if (zenith)
+      delay.r[i] = ph::zenith_delay(nl, &exner_w3.r[h], e0, &mv.r[w], &total_mass.r[w], zr, zt, s.p_zero, s.cp / s.rd, s.rd, pc::g, pc::grcp,
+                                    pc::c_virtual, pc::repsilon);
+    if (trop) {
+      const ph::Tropopause t = ph::tropopause_diags(nl, t0, e0, zt, s.p_zero, s.kappa, g_over_r);
+      trop_out[0].r[i] = t.height;
+      trop_out[1].r[i] = t.temperature;
+      trop_out[2].r[i] = t.pressure;
+      trop_out[3].r[i] = ph::icao_height(t.pressure, g_over_r);
+    }
+    if (u50m || v50m) {
+      for (int k = 0; k < nl; ++k) height_agl[static_cast<std::size_t>(k)] = zr[k] - zt[0];  // (height_above_surface_kernel)
+      wind[0].r[i] = ph::level_interp_linear(nl, &u.r[h], height_agl.data(), 50.0);
+      wind[1].r[i] = ph::level_interp_linear(nl, &v.r[h], height_agl.data(), 50.0);
+    }
+  }
+  write_diagnostic("processed__freeze_lev", freeze_lev, store);
+  write_diagnostic("processed__zenith_total_delay", delay, store);
+  for (int j = 0; j < 4; ++j) write_diagnostic(trop_ids[j], trop_out[j], store);
+  write_diagnostic("processed__u50m", wind[0], store);
+  write_diagnostic("processed__v50m", wind[1], store);
 }
 
 // output_diags_for_cld's cloud amounts, bases and tops, from the large-scale and convective cloud together. (Not its icing indices.)

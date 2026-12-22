@@ -12,6 +12,8 @@ struct BLDiag {
   bool l_tke = false, l_elm3d = false, l_gradrich = false, l_weight1d = false;
   bool l_request_tke = false;  // set by um_ukca_init when UKCA asks for the BL TKE
   A2<double> tke, elm3d, gradrich, weight1d;  // (1:seg_len, 1:bl_levels)
+  bool l_zht = false, l_oblen = false;  // the turbulent mixing height and the Obukhov length, when a file takes them
+  A1<double> zht, oblen;                // (1:seg_len)
 };
 
 namespace bl_diags_mod {
