@@ -172,6 +172,29 @@ def files_of(path, dt, files, made_of, depth=0):
         files.append((attribute(m[1], 'id'), seconds(attribute(m[1], 'output_freq'), dt), fields))
 
 
+def check_tables():
+    """Stops on a row that the port could only fail on: a field name that neither atm_sites.inc nor the port's sources have, an unverified id that is
+    not in the table, or an output that conv_gr.cpp refuses in the middle of a run and unverified_diagnostics.inc does not refuse at its start."""
+    app = os.path.dirname(TABLE)
+    names = set()
+    for p in glob.glob(os.path.join(app, '*.cpp')) + [os.path.join(app, 'atm_sites.inc')]:
+        names.update(re.findall(r'"([^"\n]+)"', without_line_comments(open(p).read())))
+    wrong = ['diagnostic_table.inc: no field %s (%s, %s)' % (f, i, s)
+             for i, s, f in re.findall(r'^\{"([^"]+)", "([^"]*)", "([^"]*)"\}', open(TABLE).read(), re.M) if f and f not in names]
+    have, behind = ported(), unverified()
+    wrong += ['unverified_diagnostics.inc: %s is not in diagnostic_table.inc' % i for i in sorted(unverified('comorph') - set(have))]
+    conv = open(os.path.join(app, '..', '..', 'interfaces', 'physics_schemes_interface', 'kernel', 'conv_gr.cpp')).read()
+    outputs = re.findall(r'"(\w+)_data"', re.search(r'unverified_outputs\[\] = \{(.*?)\};', conv, re.S)[1])
+    wrong += ['unverified_diagnostics.inc: no convection__%s, which conv_gr.cpp refuses' % n for n in outputs
+              if 'convection__' + n in have and 'convection__' + n not in behind]
+    if wrong:
+        sys.exit('\n'.join(wrong))
+
+
+def without_line_comments(text):
+    return re.sub(r'(?m)//.*$', '', text)
+
+
 def refused_cases(directory, have):
     bad = 0
     count = 0
@@ -212,6 +235,8 @@ def refused_cases(directory, have):
         print('%-60s %s' % (os.path.relpath(d, directory), 'REFUSED: ' + ', '.join(sorted(missing)) if missing else 'accepted'))
         bad += bool(missing)
     print('%d cases, %d refused' % (count, bad))
+    if count == 0:
+        sys.exit('no case (a directory with configuration.nml and iodef.xml) under ' + directory)
     return bad
 
 
@@ -222,6 +247,7 @@ def main():
     a.add_argument('--cases')
     a.add_argument('--suite-file')
     a = a.parse_args()
+    check_tables()
     have = ported()
     if a.cases:
         sys.exit(1 if refused_cases(a.cases, have) else 0)
@@ -236,8 +262,6 @@ def main():
     if unknown:
         sys.exit('in the port\'s table but in no field definition: ' + ' '.join(unknown))
     behind = unverified()
-    if behind - set(have):
-        sys.exit('in unverified_diagnostics.inc but not in the port\'s table: ' + ' '.join(sorted(behind - set(have))))
 
     def status(i):
         parts = sent_for(i, made_of)

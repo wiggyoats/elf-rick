@@ -713,4 +713,4 @@
 {"turbulence__rhokm", "bl_hoc_exp", "rhokm_bl"},
 {"turbulence__rhokh", "bl_hoc_exp", "rhokh_bl"},
 {"turbulence__dtrdz_tq", "bl_hoc_exp", "dtrdz_tq_bl"},
-{"turbulence__rdz_tq", "bl_hoc_exp", "rdz_tq_bl"},
+{"turbulence__rdz_tq", "bl_hoc_exp", "rdz_w3"},
