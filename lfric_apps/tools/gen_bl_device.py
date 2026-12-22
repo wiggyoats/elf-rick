@@ -445,8 +445,8 @@ def generate_bl(apps):
                                 "    const std::size_t bytes = std::min<std::size_t>(e.size(), 512) * sizeof(double);\n"
                                 "    const bool changed = shadow[@K@].changed(e.data(), bytes);\n"
                                 "    if (changed || !cached)\n"
-                                "      cudaMemcpyToSymbolAsync(bdev::level_heights_mod::eta_theta_levels, e.data(), bytes, 0, "
-                                "cudaMemcpyHostToDevice, stream);\n  }")
+                                "      shadow[@K@].sent(cudaMemcpyToSymbolAsync(bdev::level_heights_mod::eta_theta_levels, e.data(), bytes, 0, "
+                                "cudaMemcpyHostToDevice, stream));\n  }")
             continue
         allv = parse_vars(path)
         if "*" in mods[mod]:
@@ -467,6 +467,7 @@ def generate_bl(apps):
         if missing:
             replica.append("// not variables of %s: %s" % (mod, ", ".join(sorted(missing))))
 
+    check_bodies(OUT, parts, set(uploads))
     out = [PRELUDE.replace("@MODULE_INCLUDES@", "\n".join(includes))]
     out.append("// ---- replica of the module variables the device code reads (internal to each translation unit that includes this)\n")
     out.append("namespace {\n" + "\n".join(replica) + "\n}  // namespace")
@@ -497,6 +498,99 @@ def generate_bl(apps):
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text
+
+
+# ---- checks of the device code (as gen_conv_device.py's). A mistake of these kinds is not a compile error: nvcc only warns
+# about a call of a host function (20011, 20014) and drops the device code after it, so a column runs on into whatever follows.
+
+# what the generated bodies may call besides the functions of the header itself and their own arrays and lambdas
+CALLS = set("""fipow frpow fmax2 fmin2 fsign fint fext uninit_value dmin dmax alpha_cd_dev qsat_wat_mix_point qsat_wat_point
+BDEV_FAIL int double bool sizeof static_cast if for while switch return Kokkos::abs std::size_t int32_t A1 A2 A3
+std::numeric_limits<double>::epsilon std::numeric_limits<double>::max std::numeric_limits<double>::min""".split())
+CALLS |= {"lfric::dlibm::" + f for f in ("exp", "log", "log10", "pow", "sin", "cos", "acos", "asin", "tanh")}
+# types, constexpr functions, and the functions for which CUDA's headers have device versions with the host's rounding
+STD_NAMES = {"abs", "fabs", "sqrt", "max", "min", "size_t", "numeric_limits", "isnan"}
+CALLS |= {"std::" + f for f in ("abs", "fabs", "sqrt", "max", "min", "isnan")}
+METHODS = {"assign", "data", "size", "lb", "ub", "view", "allocated", "empty",
+           "tke", "elm3d", "gradrich", "weight1d"}  # (the arrays of BLDiag)
+ARRAY_TYPES = r"(?:A[123]|V[123]|dvec)<\w+>"
+
+
+def func_name(sig):
+    return re.search(r"(\w+)\s*\(", sig).group(1)
+
+
+def declared_arrays(b):
+    """The arrays and views a function body (or signature) declares, `A2<double> a(...), b(...);` included."""
+    names = set(re.findall(ARRAY_TYPES + r"\s*&?\s*(\w+)", b))
+    for m in re.finditer(ARRAY_TYPES + r"\s+(?=\w)", b):
+        depth, i, cur = 0, m.end(), ""
+        while i < len(b) and depth >= 0 and not (b[i] == ";" and depth == 0):
+            depth += {"(": 1, "{": 1, "[": 1, ")": -1, "}": -1, "]": -1}.get(b[i], 0)
+            if b[i] == "," and depth == 0:
+                names.update(re.findall(r"^\s*(\w+)", cur))
+                cur = ""
+            else:
+                cur += b[i]
+            i += 1
+        names.update(re.findall(r"^\s*(\w+)", cur))
+    return names
+
+
+def check_bodies(name, parts, runtime, functions=(), traps=None):
+    """Stops the generation when a device function calls something not known to be callable on the device, names a host-only
+    facility, or writes a run-time module variable (constant memory there; `runtime`: (module, variable) pairs). `functions`:
+    callables of the replica namespaces. `traps`: function -> number of BDEV_FAIL() in it, each of which has a condition in
+    the runner's device_options_ok() that sends the call to the host code; another one stops the generation."""
+    errors = []
+    defined = {func_name(s) for (_, s, _) in parts if s} | set(functions)
+    found = {}
+    for rel, sig, body in parts:
+        if not sig:
+            continue
+        fn = func_name(sig)
+        b = strip_comments(sig + "\n" + body)
+        where = "%s (%s)" % (fn, rel)
+        n = b.count("BDEV_FAIL()")
+        if n:
+            found[fn] = found.get(fn, 0) + n
+        for nm in sorted(set(re.findall(r"\bstd::(\w+)", b)) - STD_NAMES):
+            errors.append("%s: std::%s is not for device code" % (where, nm))
+        for kw in ("static", "thread_local", "throw", "new", "delete", "try", "goto", "printf", "fprintf", "malloc", "free", "memcpy"):
+            if re.search(r"\b%s\b" % kw, b):
+                errors.append("%s: `%s` in device code" % (where, kw))
+        if '"' in b:
+            errors.append("%s: a string in device code" % where)
+        local = declared_arrays(b) | set(re.findall(r"\bauto\s*&?\s*(\w+)\s*=\s*\[", b))
+        for m in re.finditer(r"(?<![\w:])((?:\w+(?:<\w+>)?::)*)(\w+)\s*(?:<[\w:]+>)?\s*\(", b):
+            q, nm = m.groups()
+            if b[m.start() - 1] == ".":
+                if nm not in METHODS:
+                    errors.append("%s: unknown method .%s()" % (where, nm))
+            elif not (q + nm in CALLS or (not q and (nm in local or nm in defined)) or (not q and b[m.start() - 1] == "]")):
+                errors.append("%s: call of %s%s, not known to run on the device" % (where, q, nm))
+        alias = {m.group(1): m.group(2) for m in re.finditer(r"\bnamespace (\w+) = (\w+);", b)}
+        seen = {m.group(2): m.group(1) for m in re.finditer(r"\busing (\w+)::(\w+);", b)}
+        for m in re.finditer(r"\busing namespace (\w+);", b):
+            for mod, v in runtime:
+                if mod == m.group(1):
+                    seen.setdefault(v, mod)
+        write = r"\s*(\[[^\]]*\]\s*)?([-+*/%|&]?=(?!=)|\+\+|--)"
+        # (a local constant of the same name hides the module's: `const double g = planet_constants_mod::g;`)
+        for m in re.finditer(r"\bconst (?:double|int|bool) ([^;]*);", b):
+            for v in re.findall(r"(?:^|,)\s*(\w+) =", m.group(1)):
+                seen.pop(v, None)
+        for v, mod in seen.items():
+            if (mod, v) in runtime and re.search(r"(?<![\w.:&])" + v + write, b):
+                errors.append("%s: writes the module variable %s::%s" % (where, mod, v))
+        for m in re.finditer(r"\b(\w+)::(\w+)" + write, b):
+            if (alias.get(m.group(1), m.group(1)), m.group(2)) in runtime:
+                errors.append("%s: writes the module variable %s::%s" % (where, m.group(1), m.group(2)))
+    if traps is not None and found != traps:
+        errors.append("the traps are %s, not %s: give each new one its condition in device_options_ok() of the kernel file, then "
+                      "list it" % (found, traps))
+    if errors:
+        raise SystemExit("gen_bl_device.py: the device code of %s would be wrong:\n  %s" % (name, "\n  ".join(sorted(set(errors)))))
 
 
 # ---- the newer targets (LFRIC_BL2_DEVICE=1)
@@ -535,6 +629,7 @@ TARGETS = [
                         "      } else {\n        BDEV_FAIL();  // the Smith and bimodal schemes: host only\n      }\n\n"),
                 (re.compile(r"\bcfg\."), "prm.", None)],
         },
+        "traps": {"pc2_bl_forced_cu": 1, "bl_imp2_code": 2},
         "functors": [("bl_imp2_code", "BlImp2Columns")],
     },
     {
@@ -557,6 +652,7 @@ TARGETS = [
                 ("  using sci_face_selector_support_mod::face_from_face_selector;\n", "", 1),
                 (re.compile(r"\bg_(fric_heating|bl_mix_w|outer_iterations)\b"), r"prm.\1", 3)],
         },
+        "traps": {},
         "functors": [("bl_exp_du_code", "BlExpDuCells"), ("bl_imp_du_code", "BlImpDuCells")],
     },
     {
@@ -580,6 +676,7 @@ TARGETS = [
             "cnr_om": ("cnr_om_data", "KOKKOS_INLINE_FUNCTION double cnr_om(int i, int j, int k) "
                                       "{ return cnr_om_data[(i - 1) + 3 * (j - 1) + 6 * (k - 1)]; }")}},
         "sizes": [("jules_snow_mod", "cansnowtile")],
+        "includes": ["jules/host/water_constants_mod.hpp"],  # constants only, used from the host's namespace
         "patches": {
             JULES + "/tilepts_jls.cpp": [
                 # (sw_rad_tile.cpp checks that no tile is an elevated ice or rock one)
@@ -609,6 +706,8 @@ TARGETS = [
                  "  dvec<bool> l_lice_point_a(lf, false), l_lice_surft_a(ntype, false);\n", 1),
                 ("if (l_urban2t_cfg)", "if (false)", 1)],
         },
+        "traps": {"albpft": 2, "Jin11_check_inputs": 1, "Jin11_lin_interp_real": 1, "Jin11_regr_eq4": 1, "Jin11_get_r0": 2,
+                  "Jin11_osa": 1, "jules_land_albedo": 4, "jules_ssi_albedo": 2},
         "functors": [("sw_rad_tile_code", "SwRadTileColumns")],
     },
 ]
@@ -640,6 +739,12 @@ PRELUDE2 = r'''// GENERATED by tools/gen_bl_device.py from the host sources; do 
 #ifdef KOKKOS_ENABLE_CUDA
 
 #pragma nv_diag_suppress 20091  // (a __constant__ replica named in the host pass of a host-device function: never run there)
+
+// A call of a host function is only a warning (20011, 20014), but the device code after it is dropped. The generator refuses
+// the calls it does not know (check_bodies); -DLFRIC_BDEV_STRICT also makes the compiler's warnings errors.
+#ifdef LFRIC_BDEV_STRICT
+#pragma nv_diag_error 20011, 20014
+#endif
 
 #ifndef BDEV_FAIL
 #define BDEV_FAIL() ::lfric::physics::devarena::fail()
@@ -679,7 +784,7 @@ UPLOAD_HELPERS = r'''// Uploads one variable to its __constant__ copy; with cach
   {                                                                                                        \
     const bool changed_ = shadow[k].changed(&(host), sizeof(host));                                        \
     if (changed_ || !cached)                                                                               \
-      cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream);              \
+      shadow[k].sent(cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream)); \
   }
 #endif
 '''
@@ -877,7 +982,10 @@ def generate(apps, tgt):
 
     if any("qsat_wat" in f or "qsat_mod" in f for f in tgt["files"]):
         includes.append(UM + "/qsat_inline.hpp")
+    includes.extend(tgt.get("includes", []))
     pre = PRELUDE2.replace("@WHAT@", tgt["what"]).replace("@NS@", tgt["ns"])
+    runtime = {tuple(u[0].split("::")[1:]) for u in ups if u[0].count("::") == 2}
+    check_bodies(tgt["out"], parts, runtime, [v for d in views.values() for v in d], tgt["traps"])
     out = [pre.replace("@MODULE_INCLUDES@", "\n".join('#include "%s"' % i for i in includes)) + tgt["prelude"]]
     if "tables" in tgt:
         inc, path, hostns = tgt["tables"]

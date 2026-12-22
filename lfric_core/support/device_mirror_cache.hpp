@@ -23,7 +23,9 @@
 //   2. Record arrays held by reference (ext) are managed memory: there is a single coherent array and the CUDA driver keeps
 //      it so. Nothing is cached, so nothing can be stale; prefetches and the read-mostly advice only change where the
 //      pages are when they are next touched.
-//   3. Module constants (UploadShadow): the same rule as 1, and the device cannot write __constant__ memory.
+//   3. Module constants (UploadShadow): the same rule as 1, and the device cannot write __constant__ memory. This takes the
+//      program to stay loaded on the device from the first launch to the last: nothing in the port calls cudaDeviceReset,
+//      which would lose the values without a trace here.
 #pragma once
 
 #include "support/device_physics.hpp"
@@ -86,6 +88,12 @@ struct UploadShadow {
     bytes.assign(p, p + n);
     return true;
   }
+  // Takes the result of the upload: after a failed one nothing is known of the device's value.
+  void sent(const cudaError_t e) {
+    if (e == cudaSuccess) return;
+    bytes.clear();
+    cuda_require(e, "upload of a module variable");
+  }
 };
 
 namespace detail {
@@ -100,6 +108,25 @@ struct CachedBuffer {
 inline std::map<std::string, CachedBuffer>& mirror_cache() {
   static auto* c = new std::map<std::string, CachedBuffer>;  // never freed, as device_physics.cpp's slots
   return *c;
+}
+
+// Makes b.dev hold the n bytes at `host` (rule 1 above).
+inline void upload_if_changed(CachedBuffer& b, const void* host, const std::size_t n) {
+  if (n > b.cap) {
+    b.valid = false;
+    if (b.dev) cuda_require(cudaFree(b.dev), "free a mirror");
+    b.dev = nullptr;
+    b.cap = 0;
+    cuda_require(cudaMalloc(&b.dev, n), "allocate a mirror");
+    b.cap = n;
+  }
+  if (b.valid && b.shadow.size() == n && std::memcmp(b.shadow.data(), host, n) == 0) return;
+  b.valid = false;
+  const auto* p = static_cast<const unsigned char*>(host);
+  b.shadow.assign(p, p + n);
+  cuda_require(cudaMemcpyAsync(b.dev, b.shadow.data(), n, cudaMemcpyHostToDevice, Kokkos::DefaultExecutionSpace().cuda_stream()),
+               "copy to the device");
+  b.valid = true;
 }
 
 inline bool read_mostly(void* p, const std::size_t bytes) {
@@ -142,17 +169,31 @@ class MirrorSet {
     operator T*() const {
       using V = std::remove_const_t<T>;
       static_assert(std::is_same_v<V, double> || std::is_same_v<V, int32_t>, "MirrorSet: double and int32_t arrays only");
-      return static_cast<T*>(set_->acquire(name_, std::is_same_v<V, double> ? kcap::R8 : kcap::I4, !std::is_const_v<T>));
+      return static_cast<T*>(set_->acquire(name_, std::is_same_v<V, double> ? kcap::R8 : kcap::I4,
+                                               !std::is_const_v<T> && !input_, std::is_const_v<T>));
     }
 
    private:
     friend class MirrorSet;
-    Ref(MirrorSet* set, std::string name) : set_(set), name_(std::move(name)) {}
+    Ref(MirrorSet* set, std::string name, const bool input) : set_(set), name_(std::move(name)), input_(input) {}
     MirrorSet* set_;
     std::string name_;
+    bool input_;
   };
 
-  Ref operator()(const std::string& name) { return Ref(this, name); }
+  Ref operator()(const std::string& name) { return Ref(this, name, false); }
+
+  // An array that the kernel only reads although its functor's member is a pointer to non-const (bl_exp_code declares its
+  // inputs so). It is not copied back. As the compiler does not vouch for it, the mirror of a value-held one is not reused.
+  Ref input(const std::string& name) { return Ref(this, name, true); }
+
+  // The device copy of input values that are not in the record (a runner's own table). `key` names the table.
+  static const double* table(const std::string& key, const std::vector<double>& v) {
+    if (v.empty()) return nullptr;
+    detail::CachedBuffer& b = detail::mirror_cache()["table: " + key];
+    detail::upload_if_changed(b, v.data(), v.size() * sizeof(double));
+    return static_cast<const double*>(b.dev);
+  }
 
   // A written array that the next reader takes on the device: finish() does not send it back to the host (where it lives
   // is only a question of speed: managed memory). Ignored without caching.
@@ -194,7 +235,7 @@ class MirrorSet {
     bool in_place = false, written = false;
   };
 
-  void* acquire(const std::string& name, const kcap::Type type, const bool written) {
+  void* acquire(const std::string& name, const kcap::Type type, const bool written, const bool is_const) {
     for (const Item& it : items_)
       if (it.name == name) throw std::logic_error("MirrorSet: " + name + " is mirrored twice");
     kcap::Array& a = r_.get(name);
@@ -218,25 +259,9 @@ class MirrorSet {
       if (rm == written) detail::advise(p, a.ext_bytes, !written);
       prefetch(p, a.ext_bytes, true);
     } else if (!a.bytes.empty()) {
-      const std::size_t n = a.bytes.size();
       detail::CachedBuffer& b = detail::mirror_cache()[name];
-      if (n > b.cap) {
-        b.valid = false;
-        if (b.dev) cuda_require(cudaFree(b.dev), "free a mirror");
-        b.dev = nullptr;
-        b.cap = 0;
-        cuda_require(cudaMalloc(&b.dev, n), "allocate a mirror");
-        b.cap = n;
-      }
-      if (!(b.valid && b.shadow.size() == n && std::memcmp(b.shadow.data(), a.bytes.data(), n) == 0)) {
-        b.valid = false;
-        b.shadow = a.bytes;
-        cuda_require(cudaMemcpyAsync(b.dev, b.shadow.data(), n, cudaMemcpyHostToDevice,
-                                     Kokkos::DefaultExecutionSpace().cuda_stream()),
-                     "copy to the device");
-        b.valid = true;
-      }
-      if (written) b.valid = false;  // until finish()
+      detail::upload_if_changed(b, a.bytes.data(), a.bytes.size());
+      if (!is_const) b.valid = false;  // the kernel may write it: until finish() has copied it back, if it does
       it.cache = &b;
       p = b.dev;
     }

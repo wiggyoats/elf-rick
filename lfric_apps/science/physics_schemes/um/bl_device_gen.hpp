@@ -336,7 +336,7 @@ using lfric::physics::water_constants_mod::tm;
   {                                                                                                        \
     const bool changed_ = shadow[k].changed(&(host), sizeof(host));                                        \
     if (changed_ || !cached)                                                                               \
-      cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream);              \
+      shadow[k].sent(cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream)); \
   }
 #endif
 
@@ -464,7 +464,7 @@ static void upload(cudaStream_t stream, const bool cached = false) {
     const std::size_t bytes = std::min<std::size_t>(e.size(), 512) * sizeof(double);
     const bool changed = shadow[115].changed(e.data(), bytes);
     if (changed || !cached)
-      cudaMemcpyToSymbolAsync(bdev::level_heights_mod::eta_theta_levels, e.data(), bytes, 0, cudaMemcpyHostToDevice, stream);
+      shadow[115].sent(cudaMemcpyToSymbolAsync(bdev::level_heights_mod::eta_theta_levels, e.data(), bytes, 0, cudaMemcpyHostToDevice, stream));
   }
 }
 

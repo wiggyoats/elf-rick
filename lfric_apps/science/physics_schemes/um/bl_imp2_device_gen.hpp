@@ -41,6 +41,12 @@
 
 #pragma nv_diag_suppress 20091  // (a __constant__ replica named in the host pass of a host-device function: never run there)
 
+// A call of a host function is only a warning (20011, 20014), but the device code after it is dropped. The generator refuses
+// the calls it does not know (check_bodies); -DLFRIC_BDEV_STRICT also makes the compiler's warnings errors.
+#ifdef LFRIC_BDEV_STRICT
+#pragma nv_diag_error 20011, 20014
+#endif
+
 #ifndef BDEV_FAIL
 #define BDEV_FAIL() ::lfric::physics::devarena::fail()
 #endif
@@ -177,7 +183,7 @@ __constant__ Params prm;
   {                                                                                                        \
     const bool changed_ = shadow[k].changed(&(host), sizeof(host));                                        \
     if (changed_ || !cached)                                                                               \
-      cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream);              \
+      shadow[k].sent(cudaMemcpyToSymbolAsync(sym, &(host), sizeof(host), 0, cudaMemcpyHostToDevice, stream)); \
   }
 #endif
 
