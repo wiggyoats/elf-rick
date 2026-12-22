@@ -1,7 +1,7 @@
-// Checks the single-precision routines of lfric::glibc_libm (expf, logf, powf, tanf) against the installed libm, bit for bit.
+// Checks the single-precision routines of lfric::glibc_libm (expf, logf, powf, tanf, sinf, acosf) against the installed libm, bit for bit.
 //   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I lfric_core/support glibc_libm_f32_check.cpp -o fcheck
-//   ./fcheck <expf|logf|tanf|powf|all> [threads] [powf random pairs in millions]
-// expf, logf and tanf: every one of the 2^32 float bit patterns. powf: random pairs, edge neighbourhoods, and every x
+//   ./fcheck <expf|logf|tanf|sinf|acosf|powf|all> [threads] [powf random pairs in millions]
+// expf, logf, tanf, sinf and acosf: every one of the 2^32 float bit patterns. powf: random pairs, edge neighbourhoods, and every x
 // for a set of fixed exponents. NaNs compare equal to NaNs (any payload).
 // Build with -ffp-contract=off so only the explicit fma() calls fuse.
 #include <atomic>
@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 #include "glibc_libm.hpp"
+#include "glibc_libm_sincosf.hpp"
 
 namespace g = lfric::glibc_libm;
 static inline std::uint32_t bitsf(float x) { std::uint32_t u; std::memcpy(&u, &x, 4); return u; }
@@ -35,6 +36,8 @@ static int sweep1(const std::string& f, int nt) {
         float x, y;
         if (f == "expf") { x = std::exp(a); y = g::expf(a); }
         else if (f == "logf") { x = std::log(a); y = g::logf(a); }
+        else if (f == "sinf") { x = std::sin(a); y = g::sinf(a); }
+        else if (f == "acosf") { x = std::acos(a); y = g::acosf(a); }
         else { x = std::tan(a); y = g::tanf(a); }
         if (!samef(x, y) && bad++ < 5) std::printf("MISMATCH %s(%a): libm %a mine %a\n", f.c_str(), a, x, y);
       }
@@ -128,7 +131,7 @@ int main(int argc, char** argv) {
   const int nt = argc > 2 ? std::atoi(argv[2]) : 4;
   const long millions = argc > 3 ? std::atol(argv[3]) : 400;
   int rc = 0;
-  for (const char* f : {"expf", "logf", "tanf"})
+  for (const char* f : {"expf", "logf", "tanf", "sinf", "acosf"})
     if (which == "all" || which == f) rc |= sweep1(f, nt);
   if (which == "all" || which == "powf") rc |= check_powf(nt, millions);
   return rc;
