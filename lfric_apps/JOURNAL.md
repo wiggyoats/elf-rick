@@ -248,7 +248,6 @@ happen before the unit conversion.
   mesh generated as stretched.
 - Native coordinates are exercised with first-order coordinate spaces only.
 
-
 ## Pending: report to the Met Office (not drafted)
 
 (2026-12-11: superseded by `UPSTREAM_ISSUES.md`, which collects every finding and the later physics defects.)
@@ -2561,7 +2560,6 @@ minutes): all 28,085 log lines identical.
 
 Planar: all 22 planar tests in the main rose-stem task list are bit for bit.
 
-
 ## 2026-12-03 (evening) — The full model: lfric_atm builds and runs
 
 Chris asked whether I had looked for the full physics code. I had not, and had
@@ -2749,7 +2747,6 @@ calls the kernel's registered runner with `kcap::call`. With `LFRIC_KCAP_DIR`
 set, the port writes its own captures. `compare_captures.py` then finds the
 first call whose inputs (an integration error) or outputs (a kernel error)
 differ from the Fortran's.
-
 
 ## 2026-12-03 (night, later) — BOMEX with the full UM physics, bit for bit
 
@@ -4869,7 +4866,6 @@ The suite's XIOS diagnostics are off (`write_diag`): the Fortran stops in XIOS w
 iodef does not declare. The 1-rank and 6-rank Fortran runs differ in the last bits (global sums), and the port
 matches each; the test runs 6 ranks against the 6-rank reference, 12 steps.
 
-
 ## 2026-12-11 — rce on BiP64x64-1500x1500: bit for bit on 1 and 4 ranks
 
 rce is a 1.5 km biperiodic radiative-convective equilibrium run with no parametrised convection or radiation.
@@ -5026,7 +5022,6 @@ The new ones include:
 
 Seven claims were refuted on checking. The file says how each entry was verified, and it is the place to add
 new ones as they turn up.
-
 
 ## 2026-12-11 — Full UKCA in gungho_model: glob-gal10-ukca bit for bit
 
@@ -5600,7 +5595,6 @@ Two wiring faults were found on the way: the radiation fields were created befor
 aerosol-mode axes had size 1 (heap corruption in the kernel), and the RADAER alias map lacked `theta_in_wth`.
 The global UKCA cases still run with RADAER off (waiting for memory).
 
-
 ## 2026-12-14 — RADAER on the global UKCA cases, on 1 and 6 ranks
 
 `glob-gal10-ukca` and `glob-gal10-casim-ukca` now run with `l_radaer=.true.`, linking the supplied tables
@@ -5747,7 +5741,6 @@ N25). The port refuses at `chemistry='um'` with strattrop: FastJX (~10k lines wi
 emission time axes and the StratTrop chemistry are all unported. Where it stopped and the list of work: reference/kcap/ANCIL_PORT_NOTES.md,
 section "StratTrop". No test is registered.
 
-
 ## 2026-12-14 — StratTrop, step 1: tracers, their start file and the emission axes
 
 The port accepts `chem_scheme='strattrop'` (with `glomap_mode='ukca'`) far enough to set up: the 80 chemistry
@@ -5769,7 +5762,6 @@ set-up stops before it). `um_ukca_init_strattrop_tracers` now supplies the list 
 zero mode tracers, until the StratTrop UKCA set-up is ported). With UKCA bypassed temporarily, conv_gr calls 1-2, bl_imp calls 1-2 and the inputs of
 aerosol_ukca call 1 (every tracer after step 1) are bit for bit identical to the Fortran; the transport itself and tr_mix were already right. The
 port still stops at the first UKCA call (`um_ukca_init`). Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
-
 
 ## 2026-12-15 — StratTrop: UKCA's set-up and chemistry; aerosol_ukca matches on all 8 steps given FastJX's output
 
@@ -6016,7 +6008,6 @@ Tried on a variant of `glob-gal10-clim-cosp` (`write_diag=.true.`, `diag_active_
 Nothing in the port changed for this part: with an XIOS file that has COSP fields active the port's `cosp_alg` still runs and
 `output_diags_for_cosp` is still not called (no reference to compare against). A port of the write is small (`out->write` of the 16
 `cosp__*` fields in `cosp_diags_mod` order, guarded by `write_diag`, with the axes already defined in `multidata_axis_dimensions`) once there is a reference file.
-
 
 ## 2026-12-16 - The Fortran lfric_atm linked against the parallel-NetCDF XIOS
 
@@ -6434,7 +6425,6 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   (858 / 691 MB per process). The extra memory is XIOS holding each file's fields (the multifile contexts included); the time is
   within the start-up cost of the extra contexts.
 
-
 ## 2026-12-19 - Checkpoint and restart: start dump with ancillaries, casim, StratTrop, COSP, limited area (1 rank), bit for bit
 
 - **Cases** (`make_glob_cases.sh`, the shared checkpoint branch; Fortran `lfric_atm.fast-debug`, 1 rank): `glob-gal10-dump-ancil-ckpt-{w2,w3,r2,r3}`, `glob-gal10-casim-ukca-ckpt-{w2,w3,r2,r3}`, `glob-gal10-dump-strattrop-ckpt-{w4,w5,r4,r5,w6}`, `glob-gal10-clim-cosp-ckpt-{w2,w3,r2,r3}`, `lam-ral4-seuk-ckpt-{w3,w4,r3,r4}` (analytic LBCs) and `lam-ral4-lbcfile-seuk-ckpt-{w3,w4,r3,r4}` (LBCs from file). Their iodef gets the `grid_def_radaer_ctl.xml` include (without it the Fortran stops on `var_full_face_grid_cf`). Restart files and the case's Fortran outputs are not committed (`.gitignore`).
@@ -6632,7 +6622,6 @@ Branch `gpu-next`. All results bit for bit (`RESULT: IDENTICAL`), no tolerance.
 - GPU suites: only the known failures (planar default-128-layer and memory cases: agnesi_mountain, bryan_fritsch x2, grabowski_clark,
   warm3dbubble x2, robert_moist x5, robert_moist_lam x2 and the 300-level case; the two 8-rank 2T LAM cases need `build/cuda80`).
 
-
 ## 2026-12-20/21 - Six repositories, as the Fortran's
 
 The Fortran is in separate repositories: lfric_core, lfric_apps, and the physics libraries JULES, SOCRATES, UKCA and
@@ -6806,7 +6795,6 @@ A survey of the suite's 101 task configurations against the values the reference
 
 Not done: `coarse_rad_aerosol` (2 tasks; a second mesh and 14 inter-mesh maps), see the roadmap. `iau_ts_start` > 1 stays refused (no suite task uses it; N27).
 
-
 ## 2026-12-21 - Boundary layer on the device: bl_exp and bl_imp (branch device-bl)
 
 - **What runs on the GPU.** `bl_exp` and `bl_imp`, one thread per column, with the scratch in a per-thread arena, as the other
@@ -6880,6 +6868,7 @@ script that lists them `tools/option_audit.py`.
 To verify: build, then the whole suite on the host (no case may stop with "is not ported" that ran before), and copies of a case with a refused value,
 e.g. `glob-gal10` with `calculate_detj='averaged'` and a Smagorinsky case without boundary layer with `smag_l_calc='use_geo'`, which must stop with the
 option's name. `python3 lfric_apps/tools/gen_bl_device.py --check` and `python3 lfric_apps/tools/bl_device_traps.py`.
+
 ## 2026-12-22 - The rest of the translator scripts follow the six-repository layout (branch f2c-paths-2)
 
 Closes the "Not done" of the 2026-12-21 entry on the translators. Python and shell scripts and docs only: no C++ changed, nothing built, no
@@ -6959,6 +6948,7 @@ To verify, in lfric_apps:
 - CPU: `cmake --build --preset release -j8 && ctest --preset release -R 'nudge|stph_fe|lint_device_libm'`.
 - GPU (configure line in TESTING.md), through `gpu_run.py`, the 6-rank ones under `tests/gpu_mps_run.sh`:
   `ctest --test-dir build/cuda -R 'regression_atm_glob_gal10_(nudge|stph_fe)'`; then `cuobjdump -res-usage build/cuda/gungho_model` for the largest kernel stack.
+
 ## 2026-12-21 — conv_gr on the device (WIP, paused, NOT verified)
 
 Work paused at Chris's request. State of branch `device-conv`:
@@ -7073,6 +7063,49 @@ Work paused at Chris's request. State of branch `device-conv`:
   - `LFRIC_CONV_ARENA_REPORT=1` says when the host code was used or device results were dropped. If `kcap_conv_gr_bomex` drops them, the
     test passes without having tested the device.
   - A run with `conv_gr_segment=1` against 16 shows whether a case meets the `shallow_base_stress` dependence.
+
+### 2026-12-22 (third) - Results that depend on the segment or chunk size: all host physics (read, NOT BUILT, NOT TESTED)
+
+- **Method.** A script (not kept) read the preprocessed Fortran of every routine whose name the port defines (UM, HoC, CoMorph, CASIM,
+  JULES, UKCA, SOCRATES with COSP, and the kernels). In each loop over columns it listed: whole arrays or sections assigned without the
+  loop index; scalars read before they are surely set in that turn of the loop; scalars left by such a loop and read after it; and every
+  `maxval`, `minval`, `any`, `all`, `count`, `sum`. It finds the known `shallow_base_stress` case. I read the source of each hit that was not
+  plainly a counter, a list length, a loop over species, bands or levels, or a print.
+  **It does not see:** arrays by level kept from the previous column, components of derived types, module variables written in a callee, and
+  routines the port has under another name. CASIM's shared aerosol (below) was found by reading.
+- **Where the size changes a result, or could:**
+
+| Where | What | The port's split | Threads |
+| --- | --- | --- | --- |
+| `shallow_base_stress` (`conv_gr`) | whole-array `omg1_jump=0.0`, `omg2_jump=0.0` (N60) | the Fortran's segments: `conv_gr_segment` | no effect |
+| `calc_3d_cca` (`conv_gr`) | `anv_lev` kept from the previous column (N63) | the same | no effect; option 3 is not allowed |
+| CASIM `microphysics_common` | aerosol properties and sedimentation substeps shared by a block of `nxy_inner` columns (N62) | `nxy_inner = 1`, as the Fortran | no effect |
+| UKCA `asad_spimpmjp`, `asad_ftoy` | convergence tested on the largest error of the call; the source says so | one call per column (or `ukca_chem_seg_size` levels of one), as the Fortran; `l_ukca_asad_full` is refused | no effect |
+| COSP `lidar_simulator` | point 1's pressure used for every point (N24) | one call per cloud-layer group, as the Fortran; the output it feeds is not ported | no effect |
+| JULES `jules_extra`, `hydrol` | early return without land; branch on `soil_pts` | flags for the whole domain are worked out before the chunks (entry of 2026-12-09) | no effect |
+
+- **The size only decides which work is skipped, or how long a loop runs:** `kmax_term`, `ntpar_max`, `kterm_max` in convection; `any(prekp1 > 1e-30)`;
+  `L_chop2` in `gw_ussp_core`; CoMorph's `any(temperature < melt_temp)`, `all(l_within_bl)`, `i_next_max`, `n_conv_layers`, and its root
+  finder, which tests convergence point by point; `lw_rad_tile`'s `update_required` (without snow the factor is zero either way);
+  UKCA `asad_hetero`'s `any(cld_l > qcl_min)`; SOCRATES `n_cloud_top`; and `cloud_gen`'s `k_top` and `k_base`. In `cloud_gen` a layer uses up random
+  numbers, but the segments hold only columns with the same `n_cloud_layer`, so `k_top` is the same for all of them.
+- **Scalars that looked kept but are set again under the same condition:** `ex_coef` (`zbot`, `ztop`, `kb`), `excf_nl_9c` (`wslng`, `wqwng`, `z_pr`,
+  `zh_pr`), `kmkhz_9c` (`z_cbase`, `dsl`, `dqw`, `w_m`), `bm_cld` (`idn`, `iup`: the iterations are inside the loop over points), the PC2 erosion terms
+  (`g_mqc`, `qc`, `al`, `dcl`, `dqcl`), `calc_w_eqn`, `visbty`, `vistoqt`, `albpft`, `ukca_rainout`.
+- **Does the port split as the Fortran does?** `conv_gr`, `ls_ppnc`, `orographic_drag`, GLOMAP (`ukca_mode_seg_size`) and the `lw`/`sw` segments: yes. The last
+  take their number from the thread count, in both codes. CoMorph runs one segment; the Fortran runs as many as it has threads. The kernels with
+  `for_column_chunks` run chunks of 32 (mphys 128) where the Fortran takes the rank's columns together. None of the last two groups
+  has an item of the first table that the size reaches, so I found **no difference to fix in the port, and no result
+  that depends on its thread count**. The chunk sizes are constants.
+- **`l_mom = .false.` is refused** by name in `conv_gr`'s `run()`. The overrun of `init_6a_npnts` is in the Fortran too (N61). No configuration can set
+  it: there is no namelist item, and `um_physics_init_mod` and `init_gr` set it true.
+- **UPSTREAM_ISSUES:** N60 to N63 added, and a line on ASAD under reproducibility.
+- **To verify** (from `lfric_apps`): `python3 tools/gen_conv_device.py --check`; build; `ctest --test-dir build/release -R 'kcap_conv_gr|atm_glob_gal10'`. To test
+  the claim itself: `regression_atm_glob_gal10_threads_4`, and a `glob-comorph-tb` run with `segments` in `conv_comorph_kernel_mod.cpp` set to 4 by hand.
+- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp` (host) and the generator's `--check`.
+- **Read against the host code, no defect found:** the device ports on `device-physics-2` (at `03e98111`), `device-radiation` (`e755f64d`) and
+  `device-bl-2` (`0221c338`). Reading only; later commits on `device-radiation-2` and `device-bl-3` were not read.
+
 ## 2026-12-22 - Device microphysics: sinf and acosf, new storage and transfers (branch device-physics-2). NOT BUILT, NOT TESTED
 
 Coding only: g++ `-fsyntax-only` on the host build of `mphys.cpp`, and on the device branch with stand-ins for the CUDA names (types and
@@ -7207,6 +7240,7 @@ NOT BUILT, NOT TESTED; `rad_device.cpp` syntax-checked again after the fixes.
   stride), and `exp` is called one value at a time (no vector libm; the flags have no `-ffast-math`).
 - **Do the clean and main calculations disturb each other?** No routine under `radiance_calc` that this path reaches assigns to `atm`, `cld`, `aer` or `bound`, directly or
   through a dummy argument.
+
 ## 2026-12-22 - The aerosol mesh: coarse_rad_aerosol and the coarse ancillaries (branch coarse-rad-aerosol). NOT BUILT, NOT TESTED
 
 Written with no build, test or model run. Every changed C++ file of `gungho_model` was put through `g++ -fsyntax-only` with the release flags; nothing
@@ -7243,6 +7277,7 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500    
 ```
 
 Start with `-nodust` on 1 rank (no dust indexing), then the plain case, then 6 ranks. A CUDA build has to compile `intermesh_kernels.hpp` for the device.
+
 ## 2026-12-22 - More boundary layer and surface kernels on the device, and cheaper launches (branch device-bl-2, opt-in)
 
 **NOT BUILT, NOT TESTED.** Written without a build or a run. The CPU side of the changed files and, with stand-ins for the CUDA
@@ -7406,48 +7441,6 @@ Syntax-checked (g++, one file at a time): `gungho_model.cpp`, `atm_physics.cpp`,
 
 To verify: the entries of the nine branches, in the order of the plan kept beside the worktrees (`verify/PLAN.md`).
 
-### 2026-12-22 (third) - Results that depend on the segment or chunk size: all host physics (read, NOT BUILT, NOT TESTED)
-
-- **Method.** A script (not kept) read the preprocessed Fortran of every routine whose name the port defines (UM, HoC, CoMorph, CASIM,
-  JULES, UKCA, SOCRATES with COSP, and the kernels). In each loop over columns it listed: whole arrays or sections assigned without the
-  loop index; scalars read before they are surely set in that turn of the loop; scalars left by such a loop and read after it; and every
-  `maxval`, `minval`, `any`, `all`, `count`, `sum`. It finds the known `shallow_base_stress` case. I read the source of each hit that was not
-  plainly a counter, a list length, a loop over species, bands or levels, or a print.
-  **It does not see:** arrays by level kept from the previous column, components of derived types, module variables written in a callee, and
-  routines the port has under another name. CASIM's shared aerosol (below) was found by reading.
-- **Where the size changes a result, or could:**
-
-| Where | What | The port's split | Threads |
-| --- | --- | --- | --- |
-| `shallow_base_stress` (`conv_gr`) | whole-array `omg1_jump=0.0`, `omg2_jump=0.0` (N60) | the Fortran's segments: `conv_gr_segment` | no effect |
-| `calc_3d_cca` (`conv_gr`) | `anv_lev` kept from the previous column (N63) | the same | no effect; option 3 is not allowed |
-| CASIM `microphysics_common` | aerosol properties and sedimentation substeps shared by a block of `nxy_inner` columns (N62) | `nxy_inner = 1`, as the Fortran | no effect |
-| UKCA `asad_spimpmjp`, `asad_ftoy` | convergence tested on the largest error of the call; the source says so | one call per column (or `ukca_chem_seg_size` levels of one), as the Fortran; `l_ukca_asad_full` is refused | no effect |
-| COSP `lidar_simulator` | point 1's pressure used for every point (N24) | one call per cloud-layer group, as the Fortran; the output it feeds is not ported | no effect |
-| JULES `jules_extra`, `hydrol` | early return without land; branch on `soil_pts` | flags for the whole domain are worked out before the chunks (entry of 2026-12-09) | no effect |
-
-- **The size only decides which work is skipped, or how long a loop runs:** `kmax_term`, `ntpar_max`, `kterm_max` in convection; `any(prekp1 > 1e-30)`;
-  `L_chop2` in `gw_ussp_core`; CoMorph's `any(temperature < melt_temp)`, `all(l_within_bl)`, `i_next_max`, `n_conv_layers`, and its root
-  finder, which tests convergence point by point; `lw_rad_tile`'s `update_required` (without snow the factor is zero either way);
-  UKCA `asad_hetero`'s `any(cld_l > qcl_min)`; SOCRATES `n_cloud_top`; and `cloud_gen`'s `k_top` and `k_base`. In `cloud_gen` a layer uses up random
-  numbers, but the segments hold only columns with the same `n_cloud_layer`, so `k_top` is the same for all of them.
-- **Scalars that looked kept but are set again under the same condition:** `ex_coef` (`zbot`, `ztop`, `kb`), `excf_nl_9c` (`wslng`, `wqwng`, `z_pr`,
-  `zh_pr`), `kmkhz_9c` (`z_cbase`, `dsl`, `dqw`, `w_m`), `bm_cld` (`idn`, `iup`: the iterations are inside the loop over points), the PC2 erosion terms
-  (`g_mqc`, `qc`, `al`, `dcl`, `dqcl`), `calc_w_eqn`, `visbty`, `vistoqt`, `albpft`, `ukca_rainout`.
-- **Does the port split as the Fortran does?** `conv_gr`, `ls_ppnc`, `orographic_drag`, GLOMAP (`ukca_mode_seg_size`) and the `lw`/`sw` segments: yes. The last
-  take their number from the thread count, in both codes. CoMorph runs one segment; the Fortran runs as many as it has threads. The kernels with
-  `for_column_chunks` run chunks of 32 (mphys 128) where the Fortran takes the rank's columns together. None of the last two groups
-  has an item of the first table that the size reaches, so I found **no difference to fix in the port, and no result
-  that depends on its thread count**. The chunk sizes are constants.
-- **`l_mom = .false.` is refused** by name in `conv_gr`'s `run()`. The overrun of `init_6a_npnts` is in the Fortran too (N61). No configuration can set
-  it: there is no namelist item, and `um_physics_init_mod` and `init_gr` set it true.
-- **UPSTREAM_ISSUES:** N60 to N63 added, and a line on ASAD under reproducibility.
-- **To verify** (from `lfric_apps`): `python3 tools/gen_conv_device.py --check`; build; `ctest --test-dir build/release -R 'kcap_conv_gr|atm_glob_gal10'`. To test
-  the claim itself: `regression_atm_glob_gal10_threads_4`, and a `glob-comorph-tb` run with `segments` in `conv_comorph_kernel_mod.cpp` set to 4 by hand.
-- **Checked:** `g++ -fsyntax-only` on `conv_gr.cpp` (host) and the generator's `--check`.
-- **Read against the host code, no defect found:** the device ports on `device-physics-2` (at `03e98111`), `device-radiation` (`e755f64d`) and
-  `device-bl-2` (`0221c338`). Reading only; later commits on `device-radiation-2` and `device-bl-3` were not read.
-
 ## 2026-12-22 The aerosol mesh read again against the Fortran (branch `coarse-rad-aerosol`; NOT BUILT, NOT TESTED)
 
 The diff was re-read as a reviewer, with the four doubts of the entry above settled by reading:
@@ -7532,7 +7525,9 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 
 
 No existing test shows the partition change. The cheapest check is a C24_MG case with the four-mesh chain (`gm-baroclinic-c24`'s configuration) on 18 ranks against the Fortran: the port used to share the third mesh 3 x 1 and
 the others 1 x 3; the Fortran shares them all 1 x 3.
+
 ## 2026-12-22 - Surface and gravity-wave kernels for the device (branch device-surface). NOT BUILT, NOT TESTED
+
 Coding only, as the entry before: g++ `-fsyntax-only` on the host builds, and on the device branches with stand-ins for the CUDA names and the
 launches removed. nvcc has not seen any of it, nothing has run, there is no timing. Host code unchanged; every path is opt-in.
 
@@ -7693,6 +7688,7 @@ To verify (from `lfric_apps`, CUDA environment as in TESTING.md, GPU runs throug
   LFRIC_SPECTRAL_DEVICE=1 LFRIC_MDEV_PEAK=1`, first one switch at a time: the same kcap tests, then
   `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`; "host fallback" lines are expected only from calls that want diagnostics
 - the same with the `_TIMING=1` switches and `LFRIC_PHYS_TIMING=1`
+
 ## 2026-12-22 - erf on the device, all three cloud schemes in bl_imp2, kept dofmaps, interleaved arrays (branch device-bl-3)
 
 **NOT BUILT, NOT TESTED** (syntax-checked only; the CUDA parts with stand-ins for the CUDA names). The device kernels still need
@@ -7767,7 +7763,7 @@ tests/bench/run_bench.py run --cases aqua --meshes 12,24 && tests/bench/run_benc
 tests/bench/run_bench.py run && tests/bench/run_bench.py table
 # the interleaved arrays: tools/gen_bl_device.py --interleaved, CUDA build, then
 LFRIC_BL2_DEVICE=1 LFRIC_BDEV_PEAK=1 ctest --test-dir build/cuda -V -R 'kcap_bl_(exp|imp)_|regression_atm_(glob_(aqua|gal10|gal10_dump_ancil_murk)|lam_ral4_seuk)$'
-
+```
 
 ## 2026-12-22 - Radiation on the device, second stage (branch device-radiation-2)
 
@@ -7843,7 +7839,6 @@ ctest -R 'rad_device$|rad_device_hostsum|rad_device_hostgas'
 LFRIC_RAD_DEVICE=1 LFRIC_RAD_DEVICE_TIMING=1 LFRIC_PHYS_TIMING=1 ctest -V -R 'regression_atm_glob_gal10$'
 ```
 
-
 ## 2026-12-22 - Radiation on the device: tests without reference data, and a comparison of the sources (branch device-radiation-2)
 
 **NOT BUILT, NOT TESTED.** `test_rad_device.cpp` and `rad_device.cpp` are syntax-checked as host C++. The one thing that was run is the Python script below, which
@@ -7874,7 +7869,6 @@ python3 tools/check_rad_kernels.py -v
 cmake --preset release && cmake --build --preset release --target rad_device_tests -j8
 ctest -R 'unit_rad_device|lint_rad'
 ```
-
 
 ## 2026-12-22 - UKCA and GLOMAP on the device: a survey on paper
 
@@ -8108,6 +8102,24 @@ for c in w3 r3; do bash make_glob_cases.sh scm-hd209458b-ckpt-$c && bash run_atm
 cd ../.. && cmake --preset release
 flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'dump_fields|dump_seuk|dump_2T|regrav|dump_sd|nonuniform|ckpt|bomex_out|fields_out'
 ```
+
+## 2026-12-22 - Integration rehearsal, third round: start-dump-options (branch integration-next)
+
+NOT BUILT, NOT TESTED. start-dump-options (2407766c, which has aerosol-gaps and suite-options-3 in it) is merged on 6b02bccf, with the same checks as before, and `diagnostic_audit.py --cases`
+(401 cases, none refused) and `suite_status.py --check` (350 cases, none refused).
+
+- **Refusals:** its own merge of the two branches had none of those that the second round removed. The HoC scheme's checkpoint fields are ported there, so that refusal is gone. `w0_multigrid_mapping`
+  is refused for the nudging and the aerosol mesh, now with orography from the start dump too.
+- **This file:** git's union merge scrambled an entry this time, and had damaged two in the second round (a part of `conv_gr`'s stood in the middle of another entry; the end of a code block was lost). The check
+  of single lines did not show it. Entries are now merged and compared whole; the two are repaired.
+- **From the review of the branch:** with `ancil_option='start_dump'` the port ran `process_soil` at the start and the Fortran does not (fixed); the regional stand-in dump had no wind along y (fixed, before any
+  reference was made from it; the global case takes the dump's own wind, 5.7 m/s along y on average); `suite_status.py` took a new refusal in silence in 26 of 33 files (now an error); SUITE_STATUS.md says which tasks its 26 are.
+- **Tests on more than 10 processes:** the 30-rank case is the first. Its logs are called PET00, which `run_regression.cmake` did not know; `run_atm.sh` now asks Open MPI for more processes than cores;
+  the case has no test in a CUDA build.
+
+Syntax-checked: every changed .cpp of `gungho_model`, `xios_output.cpp`, `coordinates.cpp`, `global_mesh.cpp`, `config.cpp`, `test_partition.cpp`.
+
+To verify: `verify/PLAN.md`, beside the worktrees.
 
 ## 2026-12-22 The rest of the suite's cheap diagnostics (branch `more-diagnostics`, from `start-dump-options` at 2407766c with `integration-next` merged in; NOT BUILT, NOT TESTED)
 

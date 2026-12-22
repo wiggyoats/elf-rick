@@ -1,0 +1,172 @@
+# Stop statements that the last, empty line of a file in SITES (suite_status.py) classifies: "<file> | <the literal parts of the message>". The script fails
+# on one that is not here and prints the line to add. Add it only after reading the statement: does its kind in SITES fit, or does an option need a rule?
+# (The statements of 2026-12-22 were listed by a script, with the kind that SITES already gave them; they were not read again for it.)
+aerosol_diags.cpp | the diagnostic ... is requested, but its field is empty in this configuration (the Fortran would send values outside it)
+aerosol_diags.cpp | the diagnostic ... is requested, but the port has no field ... in this configuration
+atm_fields.cpp | atm physics: ... : ... has no space in the call's fields
+atm_fields.cpp | atm physics: ... : ... names no field of the call
+atm_fields.cpp | atm physics: ... : no value for scalar argument
+atm_fields.cpp | atm physics: ... : the call has ... spaces but its fields are in
+atm_fields.cpp | atm physics: ... of fields ... and ... of different layouts
+atm_fields.cpp | atm physics: call site ... has no argument table
+atm_fields.cpp | atm physics: clip_negative of ... : not a single-valued real field
+atm_fields.cpp | atm physics: field ... has ... values per point on axis ... but the capture recorded
+atm_fields.cpp | atm physics: field ... is in a space that is not ported
+atm_fields.cpp | atm physics: field ... is in another space than the model's
+atm_fields.cpp | atm physics: field ... would hold ... values ( ... per dof): its layout is not ported
+atm_fields.cpp | atm physics: halo exchange of ... : not a real field
+atm_fields.cpp | atm physics: halo exchange of the multidata field ... with levels is not ported
+atm_fields.cpp | atm physics: no field ... in the store
+atm_fields.cpp | atm physics: no layout recorded for field
+atm_fields.cpp | atm physics: odd layout for field
+atm_fields.cpp | atm physics: setval of a real into integer field
+atm_fields.cpp | atm physics: setval of an integer into real field
+atm_fields.cpp | atm physics: the size of field ... with ... surface tiles is not ported
+checkpoint.cpp | Checkpointing has been turned on but no checkpoint times have been specified.
+checkpoint.cpp | checkpoint: no energy correction state
+checkpoint.cpp | checkpoint: no limited-area field
+checkpoint.cpp | checkpoint: no limited-area fields for
+checkpoint.cpp | checkpoint: no physics for
+checkpoint.cpp | checkpoint: reading a checkpoint needs use_xios_io
+checkpoint.cpp | checkpoint: the field ... is empty
+checkpoint.cpp | checkpoint: the port has no field
+checkpoint.cpp | checkpoint: the size of ... is not a multiple of the cells
+checkpoint.cpp | checkpoint: writing needs use_xios_io
+coarse_aerosol.cpp | aerosol mesh: ... has another number of data values on the aerosol mesh
+coarse_aerosol.cpp | aerosol mesh: ... is in another space than the mapped field
+coarse_aerosol.cpp | aerosol mesh: ... is not a real field with values
+coarse_aerosol.cpp | aerosol mesh: the prolongation of ... needs a mask
+coarse_aerosol.cpp | aerosol mesh: the restriction of the multidata field ... is not ported
+config.cpp | Pilot port does not support ... = ' ... '
+config.cpp | Pilot port does not support panel_decomposition = ' ... '
+config.cpp | coord_space
+config.cpp | coord_system
+config.cpp | extrusion method
+config.cpp | geometry
+config.cpp | topology
+conservation.cpp | gungho_model port: conservation diagnostics are ported for native coordinates only
+diagnostic_requests.cpp | throw std::runtime_error(message);
+energy_correction.cpp | gungho_model port: Energy correction valid for spherical geometry only.
+energy_correction.cpp | gungho_model port: the energy correction is ported for moist models only
+ffsl.cpp | FluxPrecomputations: prime reference flux for step ... not set
+ffsl.cpp | FluxPrecomputations: reference flux for step ... not set
+ffsl.cpp | Trying to initialise flux_precomputations but it is already initialised
+ffsl.cpp | compute_ref_mass_x_and_y: not a horizontal step
+ffsl.cpp | get_ffsl_mesh_constants: panel_id is not on the 2D mesh
+ffsl.cpp | get_split_ffsl_precomputations: fraction out of range
+ffsl.cpp | gungho_model port: consistent FFSL is ported for Wtheta and W3 fields only
+ffsl.cpp | gungho_model port: field statistics beyond the print range are ported for Wtheta and W3 only
+ffsl.cpp | gungho_model port: the shifted mesh has not been built
+ffsl.cpp | gungho_model port: transport splitting ... is not ported
+ffsl.cpp | w3_to_w2_average: lowest order only
+gungho_model_kernels.hpp | profile_interp: a profile has at most 100 points
+iau.cpp | iau: a file of the ... increments starts after the collection was removed
+iau.cpp | iau: no XIOS field ' ... ' to read the increments into (not in lfric_atm's XML)
+iau.cpp | iau: reading the increments needs XIOS (use_xios_io)
+iau.cpp | iau: the ... increments were removed before their step
+iau.cpp | iau: the increments need the UM physics (section_choice iau)
+iau.cpp | iau: the snow layers per cell differ from the tiles' layers
+input.cpp | assertion failed for field ... : hdim*vdim must equal undf
+input.cpp | io: reading a field of this function space is not ported
+input.cpp | io: reading the layer-first multidata field ... is not ported
+lam.cpp | limited-area fields used before lam_initialise
+lam.cpp | overwrite_blending_zone: meshes differ in columns
+lam.cpp | overwrite_blending_zone: the limited area has no onion layers
+lbc_file.cpp | lbc file: reading the LBC file needs XIOS (use_xios_io)
+lbc_file.cpp | lbc file: the window of ... does not match the field's owned dofs
+momentum.cpp | gungho_model port: only W1 vorticity is ported
+momentum.cpp | kinetic_energy_gradient: space or quadrature too large
+momentum.cpp | vorticity_advection: space or quadrature too large
+nudging.cpp | Spectral nudging only implemented for spherical geometry
+nudging.cpp | nudging file: the XIOS domain ... has ... cells, the mesh owns
+nudging.cpp | nudging file: the axis nudging_levels is not num_ref_data_levels long
+nudging.cpp | nudging: reading the nudging file needs XIOS (use_xios_io)
+nudging.cpp | nudging: the weights are ported for native spherical coordinates only
+nudging.cpp | nudging: too many layers for the kernel
+physics.cpp | gungho_model port: physics fields are not initialised
+semi_implicit.cpp | gungho_model port: TR-BDF2 without wave dynamics is not ported
+semi_implicit.cpp | gungho_model port: mixed preconditioner ' ... ' is not ported
+semi_implicit.cpp | gungho_model port: mixed solver ' ... ' is not ported
+semi_implicit.cpp | gungho_model port: pressure solver ' ... ' is not ported
+semi_implicit.cpp | gungho_model port: split_w = .false. is ported at higher order only
+semi_implicit.cpp | gungho_model port: this combination of TR-BDF2 options is not ported
+semi_implicit.cpp | gungho_model port: this combination of semi-implicit options is not ported
+semi_implicit.cpp | gungho_model: use_wavedynamics and use_physics are both off
+si_operators.cpp | gungho_model port: analytic elimination is ported with the projected equation of state only
+si_operators.cpp | gungho_model port: only the tridiagonal and multigrid pressure preconditioners (and the diagonal one above lowest order) are ported
+si_operators.cpp | gungho_model port: the multigrid preconditioner needs l_multigrid
+si_operators.cpp | gungho_model port: unknown eliminate_variables ' ... '
+si_operators.cpp | gungho_model port: unrecognised equation-of-state method
+smagorinsky.cpp | gungho_model port: Smagorinsky fast mixing needs conservative, density weighted diffusion
+smagorinsky.cpp | gungho_model port: Smagorinsky mixing without density weighting is not ported
+smagorinsky.cpp | gungho_model port: smag_l_calc = 'use_geo' is not ported
+start_dump.cpp | start dump: the chemistry field ... is not allocated
+start_dump.cpp | start dump: the field ozone is not allocated
+stochastic_physics.cpp | checkpoint: ... has ... values, expected
+stochastic_physics.cpp | checkpoint: no stochastic physics value
+stochastic_physics.cpp | checkpoint: random_seed has not 8 values
+stochastic_physics.cpp | checkpoint: the stochastic physics is not set up for
+stochastic_physics.cpp | stochastic physics: scale_by_lat needs the 2D W2 to have the 3D W2's dofs
+stochastic_physics.cpp | stochastic physics: the finite-element numerical dissipation needs the wind at the start of the step
+time_axis.cpp | ancillary: ... has no time variable (a month_number axis is not ported)
+time_axis.cpp | ancillary: NetCDF error ( ... ):
+time_axis.cpp | ancillary: cannot align the yearly time axis of
+time_axis.cpp | ancillary: cannot read
+time_axis.cpp | ancillary: cannot read the date ' ... '
+time_axis.cpp | ancillary: model start date out of bounds for time axis
+time_axis.cpp | ancillary: no output_freq for the file ... in iodef.xml
+time_axis.cpp | ancillary: odd time units ' ... ' in
+time_axis.cpp | ancillary: output_freq ' ... ' is not ported
+time_axis.cpp | ancillary: the single time of ... is not within 24 hours of the model start
+time_axis.cpp | ancillary: the window of ... moved past the records read (the update frequency is too long)
+time_axis.cpp | ancillary: time units ' ... ' of ... are not ported
+tracer_transport.cpp | gungho_model port: StratTrop is ported with GLOMAP-mode UKCA only
+tracer_transport.cpp | gungho_model port: conservative tracer transport is not ported
+tracer_transport.cpp | gungho_model port: murk_prognostic needs aerosol 'um' (otherwise murk is uninitialised)
+tracer_transport.cpp | gungho_model port: tracer transport is ported for split FFSL and 3D method of lines only
+tracer_transport.cpp | gungho_model port: transport of the chemistry tracers of chem_scheme ... is not ported
+tracer_transport.cpp | gungho_model port: transport of the prognostic gas ... is not ported
+transport.cpp | Cheap transport update not implemented for this stepper
+transport.cpp | gungho_model port: ... 1D ... 2D ... horizontal reconstruction is ported for order 2 only
+transport.cpp | gungho_model port: ... transport must be 3D method of lines
+transport.cpp | gungho_model port: FFSL wind transport must be advective
+transport.cpp | gungho_model port: above lowest order only max_vert_cfl_calc = 'uniform' is ported
+transport.cpp | gungho_model port: advective W3 method of lines is ported for the wind only
+transport.cpp | gungho_model port: cheap_update with method of lines is not ported
+transport.cpp | gungho_model port: conservative moisture transport is not ported
+transport.cpp | gungho_model port: conservative split theta transport is not ported
+transport.cpp | gungho_model port: consistent method of lines is ported for 'fv'
+transport.cpp | gungho_model port: consistent method of lines is ported for Wtheta fields only
+transport.cpp | gungho_model port: consistent method of lines is ported with the Koren limiter only
+transport.cpp | gungho_model port: consistent_metric with TR-BDF2 is not ported
+transport.cpp | gungho_model port: density transport must be 3D method of lines, conservative
+transport.cpp | gungho_model port: enforce_min_value is not ported
+transport.cpp | gungho_model port: native W2 wind transport is ported for the FFSL steps only
+transport.cpp | gungho_model port: native W2 wind transport on the sphere is ported for limited areas only
+transport.cpp | gungho_model port: only the 'timeaverage' vertical departure method is ported
+transport.cpp | gungho_model port: panel_edge_treatment ' ... ' with method-of-lines transport is not ported
+transport.cpp | gungho_model port: split consistent method-of-lines transport is not ported
+transport.cpp | gungho_model port: split method-of-lines transport is ported for 'fv' at lowest order only
+transport.cpp | gungho_model port: split method-of-lines transport on a limited area is not ported
+transport.cpp | gungho_model port: split method-of-lines with minimum values is not ported
+transport.cpp | gungho_model port: the cheap update is ported for dry split transport only
+transport.cpp | gungho_model port: theta_variable ' ... ' is not ported
+transport.cpp | gungho_model port: this combination of FFSL transport options is not ported
+transport.cpp | gungho_model port: this combination of transport options is not ported
+transport.cpp | gungho_model port: this horizontal monotonicity is not ported for split method of lines
+transport.cpp | gungho_model port: this monotone method-of-lines transport is not ported
+transport.cpp | gungho_model port: this vertical monotonicity is not ported for split method of lines
+transport.cpp | gungho_model port: unknown max_vert_cfl_calc
+transport.cpp | gungho_model port: wind transport must be 3D method of lines, advective
+transport.cpp | gungho_model: the namelist does not set ... cfl_mol_2d_stab ... cfl_mol_1d_stab ... in &transport
+xios_output.cpp | Frequency for file [ ... ] not defined in XIOS or LFRic
+xios_output.cpp | Invalid XIOS field:
+xios_output.cpp | assertion failed for field ... : hdim*vdim == undf
+xios_output.cpp | io: a field made in code on this space ( ... ) is not ported
+xios_output.cpp | io: a multidata field made in code ( ... ) is not ported
+xios_output.cpp | io: cannot read the date ' ... '
+xios_output.cpp | io: no XIOS field ' ... ' in the dictionary for the checkpoint
+xios_output.cpp | io: no XIOS field ' ... ' to read
+xios_output.cpp | io: output of this function space is not ported
+xios_output.cpp | io: the coordinates of ... :
+xios_output.cpp | non-positive frequency for file
