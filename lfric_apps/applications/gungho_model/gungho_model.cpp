@@ -85,10 +85,79 @@ void read_aerosol_mesh(const NamelistFile& nml, Settings& s) {
   }
 }
 
+// Options the Fortran acts on and nothing in the port reads: a value other than the one the port computes stops the run here
+// instead of being run as that one. (lfric_apps/OPTION_AUDIT.md lists every option; tools/option_audit.py finds them.)
+void refuse_ignored_options(const NamelistFile& nml) {
+  const auto refuse = [](const std::string& what) { throw std::runtime_error("gungho_model port: " + what + " is not ported"); };
+  const auto on = [&](const char* group, const char* key) { return nml.get_logical(group, key, false); };
+  const auto str = [&](const char* group, const char* key, const char* fallback) { return nml.get_string(group, key, fallback); };
+  const bool use_physics = on("formulation", "use_physics");
+
+  // semi_implicit_timestep_alg: alpha = 1 while the clock is spinning up
+  if (on("timestepping", "spinup_alpha") && str("timestepping", "method", "") == "semi_implicit" &&
+      nml.raw("timestepping", "spinup_period") && nml.get_real("timestepping", "spinup_period") > 0.0)
+    refuse("spinup_alpha with a spinup_period");
+
+  if (nml.get_logical("formulation", "use_wavedynamics", true)) {
+    // wind_transport_alg: the three-component wind transport's projection back to W2
+    if (on("transport", "broken_w2_projection") && !on("transport", "native_w2_wind_transport")) refuse("broken_w2_projection");
+    // select_detj_at_w2 (the method of lines tests this too)
+    const std::string detj = str("transport", "calculate_detj", "upwind");
+    if (detj != "upwind") refuse("calculate_detj='" + detj + "'");
+    // calc_dep_pts_alg: the departure points of the split (FFSL and semi-Lagrangian) schemes. ('n*3' is a repeat)
+    bool split = false;
+    if (nml.raw("transport", "scheme"))
+      for (const std::string& v : nml.get_string_list("transport", "scheme")) split = split || v.substr(v.find('*') + 1) == "3";
+    const std::string hori = str("departure_points", "horizontal_method", "ffsl");
+    const std::string vert = str("departure_points", "vertical_method", "timeaverage");
+    if (split && hori != "ffsl") refuse("departure_points horizontal_method='" + hori + "'");
+    if (split && vert != "timeaverage") refuse("departure_points vertical_method='" + vert + "'");
+  }
+
+  const std::string init_option = str("initialization", "init_option", "analytic");
+  // (the Fortran stops too)
+  if (init_option == "fe_start_dump") refuse("init_option='fe_start_dump'");
+  // the ancillaries of 'fixed' and 'updating' are read with a start dump or a checkpoint dump only
+  const std::string ancil = str("initialization", "ancil_option", "none");
+  if (use_physics && init_option == "analytic" && ancil != "none" && ancil != "idealised")
+    refuse("ancil_option='" + ancil + "' with init_option='analytic'");
+
+  // init_altitude: smoothing of the ancillary's surface altitude
+  const std::string orog = str("orography", "orog_init_option", "none");
+  if (orog == "ancil" && nml.raw("orography", "n_orog_smooth") && nml.get_int("orography", "n_orog_smooth") > 0)
+    refuse("n_orog_smooth > 0");
+
+  if (on("formulation", "use_multires_coupling")) {
+    // gungho_transport_control_alg: aerosol transport on the aerosol mesh
+    if (on("multires_coupling", "coarse_aerosol_transport")) refuse("coarse_aerosol_transport");
+    // setup_orography_alg: the mesh the orography is defined on, and how it is mapped to the others
+    const std::string prime = str("base_mesh", "prime_mesh_name", "dynamics");
+    const std::string orog_mesh = str("multires_coupling", "orography_mesh_name", prime.c_str());
+    if (orog != "none" && orog_mesh != prime) refuse("orography_mesh_name='" + orog_mesh + "' (not the prime mesh)");
+    if (orog == "ancil" && on("multires_coupling", "coarse_nudging") && on("orography", "w0_multigrid_mapping"))
+      refuse("w0_multigrid_mapping of the ancillary orography to the nudging mesh");
+  }
+
+  if (!use_physics) return;
+  // the dates the physics uses are worked out for the Gregorian calendar
+  const std::string calendar = str("time", "calendar_type", "gregorian");
+  if (calendar != "gregorian") refuse("calendar_type='" + calendar + "' with physics");
+  // mphys_alg: PC2 erosion before the UM microphysics
+  if (on("cloud", "mphys_erosion") && str("section_choice", "microphysics", "none") == "um" && !on("microphysics", "microphysics_casim"))
+    refuse("mphys_erosion");
+  // fast_physics_alg: the Lambert-Lewis scheme in place of the chosen one in the first outer iteration
+  if (on("convection", "llcs_first_outer") && str("section_choice", "convection", "none") == "um" &&
+      str("convection", "cv_scheme", "none") != "lambert_lewis")
+    refuse("llcs_first_outer");
+  // surf_hyd (point rather than grid-box precipitation: ported, but the option is not read into jules_surface_mod)
+  if (on("jules_surface", "l_point_data") && str("section_choice", "surface", "none") == "jules") refuse("l_point_data");
+}
+
 }  // namespace
 
 Settings Settings::from_file(const std::string& path) {
   const NamelistFile nml(path);
+  refuse_ignored_options(nml);
   Settings s;
   s.method = nml.get_string("timestepping", "method");
   s.runge_kutta_method = nml.get_string("timestepping", "runge_kutta_method", "");
@@ -120,7 +189,7 @@ Settings Settings::from_file(const std::string& path) {
     }
     si.split_w = nml.get_logical("mixed_solver", "split_w", true);
     si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
-    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", true);
+    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", false);
     si.guess_np1 = nml.get_logical("mixed_solver", "guess_np1", false);
     si.pressure_method = nml.get_string("helmholtz_solver", "method");
     si.pressure_preconditioner = nml.get_string("helmholtz_solver", "preconditioner");
@@ -128,7 +197,7 @@ Settings Settings::from_file(const std::string& path) {
     si.si_pressure_a_tol = nml.get_real("helmholtz_solver", "si_pressure_a_tol");
     si.si_pressure_maximum_iterations = nml.get_int("helmholtz_solver", "si_pressure_maximum_iterations");
     si.pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", true);
-    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", true);
+    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", false);
     si.normalise = nml.get_logical("helmholtz_solver", "normalise", false);
   }
   s.exner_from_eos = nml.get_logical("formulation", "exner_from_eos", false);
@@ -496,7 +565,7 @@ Settings Settings::from_file(const std::string& path) {
   s.solver.maximum_iterations = nml.get_int("solver", "maximum_iterations");
   s.solver.tolerance = nml.get_real("solver", "tolerance");
   s.solver.monitor_convergence = nml.get_logical("solver", "monitor_convergence", true);
-  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", true);
+  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", false);
 
   s.transport.max_vert_cfl_calc = nml.get_string("transport", "max_vert_cfl_calc", "uniform");
   s.transport.cfl_mol_3d_stab = nml.get_real("transport", "cfl_mol_3d_stab");
@@ -610,7 +679,7 @@ Settings Settings::from_file(const std::string& path) {
     sm.conservative_diffusion = nml.get_logical("mixing", "conservative_diffusion");
     sm.density_weighted = nml.get_logical("mixing", "density_weighted");
     sm.fullstress = nml.get_logical("mixing", "fullstress", false);
-    sm.use_geo = nml.get_string("mixing", "smag_l_calc") == "UseGeo";
+    sm.use_geo = nml.get_string("mixing", "smag_l_calc") == "use_geo";
   }
   if (s.smagorinsky.on) {
     Settings::Smagorinsky& sm = s.smagorinsky;
@@ -619,7 +688,7 @@ Settings Settings::from_file(const std::string& path) {
     sm.conservative_diffusion = nml.get_logical("mixing", "conservative_diffusion");
     sm.density_weighted = nml.get_logical("mixing", "density_weighted");
     sm.fullstress = nml.get_logical("mixing", "fullstress", false);
-    sm.use_geo = nml.get_string("mixing", "smag_l_calc") == "UseGeo";
+    sm.use_geo = nml.get_string("mixing", "smag_l_calc") == "use_geo";
     if (!nml.get_logical("formulation", "use_physics", false))
       throw std::runtime_error("gungho_model port: Smagorinsky mixing needs use_physics (its shear is a derived field)");
     if (nml.get_string("physics", "smagorinsky_placement") != "end")
@@ -641,9 +710,11 @@ Settings Settings::from_file(const std::string& path) {
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
   s.smp_init_wind = nml.get_logical("initial_wind", "smp_init_wind", false);
-  if (nml.get_string("initialization", "init_option", "analytic") == "fd_start_dump") {
-    if (!nml.get_logical("formulation", "use_physics", false))
-      throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+  const std::string init_option = nml.get_string("initialization", "init_option", "analytic");
+  const bool use_physics = nml.get_logical("formulation", "use_physics", false);
+  if (init_option == "fd_start_dump" && !use_physics)
+    throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+  if (init_option == "fd_start_dump" || (init_option == "checkpoint_dump" && use_physics)) {
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
     if (ancil != "none" && ancil != "fixed" && ancil != "updating")
       throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
@@ -657,7 +728,7 @@ Settings Settings::from_file(const std::string& path) {
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
                               "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
                               "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",
-                              "surface_frac_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
+                              "surface_frac_ancil_path", "snow_analysis_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
                               "emiss_bc_fossil_ancil_path", "emiss_bc_biomass_hi_ancil_path", "emiss_bc_biomass_lo_ancil_path",
                               "emiss_dms_land_ancil_path", "emiss_monoterp_ancil_path", "emiss_om_biofuel_ancil_path",
                               "emiss_om_fossil_ancil_path", "emiss_om_biomass_hi_ancil_path", "emiss_om_biomass_lo_ancil_path",
@@ -672,6 +743,26 @@ Settings Settings::from_file(const std::string& path) {
                               "easy_asymmetry_lw_ancil_path", "easy_absorption_lw_ancil_path", "easy_extinction_lw_ancil_path"})
         a.path[key] = nml.get_string("files", key, "");
     }
+  }
+  if (init_option == "analytic" && use_physics && nml.get_string("initialization", "ancil_option", "none") == "idealised") {
+    s.ancil.idealised = true;
+    s.ancil.directory = nml.get_string("files", "ancil_directory", "");
+    s.ancil.path["gas_mmr_ancil_path"] = nml.get_string("files", "gas_mmr_ancil_path", "");
+  }
+  if (ancil::int_flux_from_file(nml)) {
+    s.ancil.directory = nml.get_string("files", "ancil_directory", "");
+    s.ancil.path["internal_flux_ancil_path"] = nml.get_string("files", "internal_flux_ancil_path", "");
+  }
+  if (init_option == "checkpoint_dump") {
+    // init_gungho_files: the dump is a checkpoint file. (The Fortran reads it at any first step, but fills the time-varying
+    // ancillaries at step 1 only)
+    if (nml.get_int("time", "timestep_start") != 1 && !nml.get_logical("io", "checkpoint_read", false))
+      throw std::runtime_error("gungho_model port: init_option 'checkpoint_dump' is ported for runs that start at step 1");
+    s.checkpoint_dump.on = true;
+    s.checkpoint_dump.path =
+        nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename");
+  }
+  if (init_option == "fd_start_dump") {
     if (nml.get_logical("initialization", "read_w2h_wind", false))
       throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
     if (nml.get_logical("initialization", "regrav_interp", false))
@@ -1827,7 +1918,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
-  const bool restart = model.config.io.checkpoint_read;
+  const bool restart = starts_from_checkpoint(model);  // (a restart, or init_option 'checkpoint_dump')
   if (restart) {
     // gungho_init_fields' checkpoint branch (the physics fields follow with initialise_physics)
     read_checkpoint_prognostics(model);

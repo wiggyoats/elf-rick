@@ -74,6 +74,12 @@ smooth_passes=0,
 NML
   (cd "$R/mesh-$n" && HWLOC_COMPONENTS=-gl "$R/src/lfric_core/mesh_tools/bin/cubedsphere_mesh_generator" mesh_generation.nml > gen.log 2>&1)
 }
+link_ancils() {  # <base> <case>: the case's own ancil directory with links to the entries of glob-<base>'s, for files of its own beside them
+  local d=$R/atm/glob-$2/ancil x
+  [ -L "$d" ] && rm "$d"
+  mkdir -p "$d"
+  for x in "$R/atm/glob-$1/ancil"/*; do ln -sfn "../../glob-$1/ancil/$(basename "$x")" "$d/$(basename "$x")"; done
+}
 radaer_data() {  # RADAER's look-up tables (lut) and precalculated data (precalc): Met Office data in the main checkout's
                  # reference/data-incoming, linked and never copied
   ln -sfn ../../data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$R/atm/$1/lut"
@@ -1227,6 +1233,68 @@ PY
       python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12_MG_l2.nc"
       python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12_MG_l2.nc" --coarse=multigrid_l2
       echo "glob-$b with the suite's coarse_aero opt ($t): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    camembert|camembert-nonuni)   # rose-stem camembert_case3_gj1214b-C12 (the sub-Neptune GJ 1214b, 66 levels to 4000 km, dry, no surface scheme): the grey
+                 # surface warmed by the internal flux (surf_temp_forcing 'int_flux') and the radiatively active gases from a file (ancil_option
+                 # 'idealised'), the task's 24 steps. Differs from the task in the spectral files (socrates-spectral gj1214b is not available here: the ga9
+                 # files, as thai-isot does), the gas file (a stand-in, make_standin_option_inputs.py) and the output (write_diag off). 1 rank.
+                 # -nonuni: the internal flux from a stand-in file too (internal_flux_method 'non_uniform').
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      python3 -I "$R/scripts/make_rose_stem_atm_case.py" camembert_case3_gj1214b-C12 "$d" 24 > "$d/case_info.txt"
+      cp "$R/mesh-C12/mesh_C12.nc" "$d/"
+      cp "$R/atm/scm-bomex/iodef.xml" "$d/"
+      sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      $P "$d/configuration.nml" radiation.spectral_file_lw="'spec/sp_lw_ga9'" radiation.spectral_file_sw="'spec/sp_sw_ga9'" \
+        files.ancil_directory="'ancil'" files.gas_mmr_ancil_path="'gas_mmr'"
+      [ $t = camembert-nonuni ] && $P "$d/configuration.nml" specified_surface.internal_flux_method="'non_uniform'" files.internal_flux_ancil_path="'internal_flux'"
+      python3 -I "$R/scripts/make_standin_option_inputs.py" idealised "$d" "$d/mesh_C12.nc" 67
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+fd = '<field_definition src="../metadata/field_def_initial_diags.xml"/>'
+assert fd in s
+s = s.replace(fd, fd + '\n    <file_definition src="../../src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_ancil_idealised.xml"/>')
+open(p, "w").write(s)
+PY
+      printf '%s\n' "note: ga9 spectra in place of the task's, stand-in gas (and internal flux) files; see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    gal10-ckptdump|gal10-ckptdump-anc)   # a new run whose start dump is a checkpoint file (init_option 'checkpoint_dump', as the suite's da, eda and eda_jada
+                 # opts), 4 steps: the checkpoint of step 2 of glob-gal10-dump-ancil-ckpt-w2 (made and run first), orography from the ancillary,
+                 # ancil_option 'fixed', the vertical wind kept (zero_w2v_wind .false.).
+                 # gal10-ckptdump: the sea surface temperature, sea ice and snow from analyses (the sources 'surf', the suite's file_def_ancil_surf.xml;
+                 # stand-ins of one record, make_standin_option_inputs.py). -anc: the sea surface temperature and sea ice from the climatologies
+                 # (sources 'ancillary'), the snow from the checkpoint. (No IAU: the glob-gal10-iau-* cases have it.)
+      b=gal10-dump-ancil-ckpt-w2; f=restart_gal10_dump_ancil_0000000002; d=$R/atm/glob-$t; mkdir -p "$d"
+      for x in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$b/$x" "$d/"; done
+      for l in spec lut precalc; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      [ $t = gal10-ckptdump-anc ] && ln -sfn ../glob-gal10-dump-ancil/ancil "$d/ancil"
+      [ -f "$R/atm/glob-$b/$f.nc" ] && cp "$R/atm/glob-$b/$f.nc" "$d/"
+      echo "$f.nc" > "$d/restart_in.txt"
+      $P "$d/configuration.nml" io.checkpoint_write=.false. time.timestep_end="'4'" \
+        initialization.init_option="'checkpoint_dump'" files.start_dump_directory="'.'" files.start_dump_filename="'$f'" initialization.zero_w2v_wind=.false.
+      if [ $t = gal10-ckptdump ]; then
+        link_ancils gal10-dump-ancil $t
+        python3 -I "$R/scripts/make_standin_option_inputs.py" surf "$d" "$d/mesh_C12.nc" "2021-03-23 12:00"
+        $P "$d/configuration.nml" initialization.sst_source="'surf'" initialization.sea_ice_source="'surf'" initialization.snow_source="'surf'" \
+          files.sst_ancil_path="'surf/sst'" files.sea_ice_ancil_path="'surf/sea_ice'" \
+          files.snow_analysis_ancil_path="'surf/snow'"
+        grep -q file_def_ancil_hadisst.xml "$d/iodef.xml" || { echo "no file_def_ancil_hadisst.xml in $d/iodef.xml"; exit 1; }
+        sed -i 's/file_def_ancil_hadisst.xml/file_def_ancil_surf.xml/' "$d/iodef.xml"
+      fi
+      echo "glob-$t: a new run from the checkpoint of glob-$b; see make_glob_cases.sh. 1 rank, 4 steps, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+    gal10-dump-ancil-upd-reynolds)   # glob-gal10-dump-ancil-upd with the sea surface temperature and sea ice from daily series of real dates (the climate
+                 # tasks' reynolds opt: file_def_ancil_reynolds.xml) and amip_ice_thick, as those tasks: the axes are not yearly, and the model date
+                 # passes a record at midnight, step 6. Stand-in series (make_standin_option_inputs.py), each day different.
+      b=gal10-dump-ancil-upd; d=$R/atm/glob-$t; mkdir -p "$d"
+      for x in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$b/$x" "$d/"; done
+      for l in spec lut precalc dump; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      link_ancils $b $t
+      python3 -I "$R/scripts/make_standin_option_inputs.py" reynolds "$d" "$d/mesh_C12.nc" 2021-04-10 11
+      $P "$d/configuration.nml" files.sst_ancil_path="'reynolds/sst'" files.sea_ice_ancil_path="'reynolds/sea_ice'" \
+        jules_sea_seaice.amip_ice_thick=.true.
+      grep -q file_def_ancil_hadisst.xml "$d/iodef.xml" || { echo "no file_def_ancil_hadisst.xml in $d/iodef.xml"; exit 1; }
+      sed -i 's/file_def_ancil_hadisst.xml/file_def_ancil_reynolds.xml/' "$d/iodef.xml"
+      echo "glob-$t: see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done
