@@ -39,6 +39,7 @@ TEST_CASE("column arrays keep their values across a call that takes its own") {
   for (const int nlayers : {5, 85, 300}) {
     const lfric::psy::Column col{0, nlayers};
     LFRIC_COLUMN_SCRATCH(col);
+    if (nlayers + 1 > column_levels) continue;  // longer than the fixed arrays of this build (128 layers on CUDA)
     LFRIC_COLUMN_ARRAY(int, level, column_levels);
     LFRIC_COLUMN_ARRAY(r_def, x, column_levels);
     for (int k = 0; k <= nlayers; ++k) {
