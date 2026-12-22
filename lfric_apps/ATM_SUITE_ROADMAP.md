@@ -190,7 +190,7 @@ prime store keeps unused fields of the same names, because the convection and UK
 |---|---|---|---|
 | state | theta, exner, exner_in_wth: mean (`map_scalar_field`); rho: volume-weighted (`map_rho_intermesh`); vapour and snow: rho m on the shifted meshes, volume-weighted, over the shifted coarse rho, clipped at 0 (`map_mr_bundle_intermesh`) | rho_in_wth sampled from the coarse rho with the coarse heights (`map_physics_scalars`) | |
 | `locate_tropopause_alg` | | trop_level | |
-| `glomap_aerosol_alg` | bulk_fraction, liquid_fraction, cloud_drop_no_conc: mean | the kernel (the dust: see N48) | cloud_drop_no_conc |
+| `glomap_aerosol_alg` | bulk_fraction, liquid_fraction, cloud_drop_no_conc: mean | the kernel (the dust: see N51) | cloud_drop_no_conc |
 | `strat_aerosol_alg` | | sulphuric | sulphuric |
 | `radaer_alg` (radiation steps) | lit_fraction_rts: mean; the four dust fields: as the mixing ratios | the `aer_*` fields zeroed, the kernel | the seven `aer_*` fields, value by value, with lit_fraction_rts as mask |
 
