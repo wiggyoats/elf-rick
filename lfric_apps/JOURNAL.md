@@ -7368,3 +7368,39 @@ To verify, in lfric_apps:
 - CUDA: the configure line in TESTING.md with `-B build/cudascratch -DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON`; `cuobjdump -res-usage build/cudascratch/gungho_model` (the
   largest stack should be 7840); then, through `gpu_run.py`, the 15 known failures (TESTING.md) and the whole GPU gate, and the times of glob_aqua and
   glob_gal10 against the default build.
+
+## 2026-12-22 - Integration rehearsal: the nine branches of the day on merge-bl (branch integration-next)
+
+NOT BUILT, NOT TESTED. One merge commit a branch, on accdde3d (merge-bl), in this order. Every generator's `--check`, both Python and shell lints and the
+completeness of this file (every line of every branch's version is in it) were checked after each merge.
+
+| branch | commit | conflicts beside this file |
+|---|---|---|
+| review-fixes | fa6782f0 | none |
+| f2c-paths-2 | 180cca48 | none |
+| host-libm | 12b6e852 | none |
+| device-conv | c76b4b1b | none |
+| device-physics-2 | 03e98111 | none |
+| device-radiation | e755f64d | none |
+| coarse-rad-aerosol | c99069d6 | `gungho_model.cpp`, `UPSTREAM_ISSUES.md` |
+| device-bl-2 | 3ca81ae7 | `tools/gen_bl_device.py` |
+| column-scratch | 7aa1e8f1 | `tests/CMakeLists.txt` |
+
+Clashes that git did not see, and what was done:
+
+- **`w0_multigrid_mapping` with the aerosol mesh.** review-fixes refused it for the nudging mesh, coarse-rad-aerosol for a multigrid chain; with the aerosol mesh
+  and no chain it would have been ignored. `refuse_ignored_options` now covers the aerosol mesh. `OPTION_AUDIT.md` said that the options of the aerosol mesh
+  are refused; it now says which are used.
+- **A new kernel with a fixed column array.** `restrict_scalar_weighted_kernel` (coarse-rad-aerosol) used `max_restrict_layers`; `lint_column_scratch` found it. It now declares
+  its scratch.
+- **`conv_gr` on the device was on by default**, though it has never given a result; the other new device paths are opt-in. It now needs
+  `LFRIC_CONV_DEVICE=1` (a commit of its own after the merges).
+- **Looked at and left:** three tools with the same purpose (`bl_device_traps.py`, `device_traps.py` with `device_checks.py`, the checks inside `gen_conv_device.py`),
+  and two launch supports (`dev_arena.hpp` with `device_mirror_cache.hpp`, `dev_column.hpp`), which could be one; the names do not collide. `bl_du_device_gen.hpp` is
+  included by two files, each with its own `static` upload and constants. The switches of the branches have different names. `N21` is used twice
+  in `UPSTREAM_ISSUES.md`, since before these branches.
+
+Syntax-checked (g++, one file at a time): `gungho_model.cpp`, `atm_physics.cpp`, `ancil.cpp`, `coarse_aerosol.cpp`, `nudging.cpp`, `stochastic_physics.cpp`, `bl_exp.cpp`,
+`bl_imp.cpp`, `conv_gr.cpp`, `mphys.cpp`; the ones with column arrays also with `LFRIC_DYNAMIC_COLUMN_SCRATCH`. No CUDA code was seen by a compiler.
+
+To verify: the entries of the nine branches, in the order of the plan kept beside the worktrees (`verify/PLAN.md`).

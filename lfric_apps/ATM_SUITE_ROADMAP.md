@@ -262,8 +262,19 @@ Done since (2026-12-19 to 2026-12-21, details in JOURNAL.md):
   `tools/gen_bl_device.py`. `bl_exp` stays on the host with `l_use_surf_in_ri`, `cldbase_opt_dp` or `cldbase_opt_md` 3, `l_rp2`
   or a non-scalar `zht`, `oblen` or `cape` argument (no suite case).
 
+Written on 2026-12-22, NOT BUILT, NOT TESTED, and off unless asked for (all in one CUDA build; `LFRIC_PHYS_DEVICE=0` turns every one off):
+
+| switch | what runs on the device |
+|---|---|
+| `LFRIC_CONV_DEVICE=1` | `conv_gr` (not UKCA tracers, nor deep convection) |
+| `LFRIC_MPHYS_DEVICE=1` | `mphys`; an earlier version matched glob_aqua bit for bit and was slower than the host |
+| `LFRIC_RAD_DEVICE=1` | the k-term loop of `lw` and `sw` (`=host`: the same kernels on the host; `LFRIC_RAD_DEVICE_REQUIRE=1`: no silent fall-back) |
+| `LFRIC_BL2_DEVICE=1` | `sw_rad_tile`, `bl_exp_du`, `bl_imp_du`, `bl_imp2`, and fewer transfers for `bl_exp` and `bl_imp` |
+
+`LFRIC_UNVERIFIED=1` is something else: it lets `conv_gr` write optional outputs that were never compared with the Fortran, on host and device.
+
 Not done:
-- **Physics still on the host**: `lw` and `sw` (SOCRATES), `mphys`, `conv_gr`, `sw_rad_tile`, `bl_imp2`, `bl_exp_du`, `bl_imp_du` and every other
+- **Physics still on the host** (without those switches): `lw` and `sw` (SOCRATES), `mphys`, `conv_gr`, `sw_rad_tile`, `bl_imp2`, `bl_exp_du`, `bl_imp_du` and every other
   physics kernel not in the table above. What stands in the way is `std::vector` scratch, module variables and deep call trees; the `_du` kernels
   also update dofs shared between cells, so their columns are not independent. This is the next speed lever: before the threads, the
   physics was a third of the time steps' 22 s (glob_aqua) and 34 s (glob_gal10).
