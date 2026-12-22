@@ -8019,3 +8019,40 @@ The same gate showed a difference: with `transport_ageofair` in a dry model the 
 reference or suite configuration has both.
 
 To verify: build, then `ctest -R "atm_scm_gal10_cbl_dry|ageofair|ageenc"`, and the host suite with the parent branch.
+
+## 2026-12-22 - Integration rehearsal, second round (branch integration-next)
+
+NOT BUILT, NOT TESTED. One merge commit a branch, on the first round (cb1954dd), with the same checks after each: every generator's `--check`, the libm and
+column-scratch lints, the boundary-layer traps, and that every line of every branch's version of this file is in it. From device-radiation-2 on also
+`check_rad_kernels.py` (68 cases, none differs).
+
+| branch | commit | conflicts beside this file |
+|---|---|---|
+| device-conv | 0bc7ec08 | `UPSTREAM_ISSUES.md` |
+| coarse-rad-aerosol | 890990e2 | none |
+| aerosol-gaps | 0131ce8d | none |
+| device-physics-2 | 4d0553d9 | none |
+| device-surface-2 (with device-surface) | 08e419d4 | none |
+| device-gwd-bench (with device-bl-3) | 4b54bd60 | `dev_column.hpp`: device-surface-2's, of which the other is an earlier state |
+| device-radiation-2 | 572dd2d8 | none |
+| suite-options-3 | 1b71e9c5 | `ancil.cpp`, `ancil_fill.cpp`, `atm_physics.cpp`, `checkpoint.cpp`, `gungho_model.cpp`, `OPTION_AUDIT.md`, `UPSTREAM_ISSUES.md`, `make_glob_cases.sh` |
+| dry-h2o | 2da1043a | none |
+
+- **Refusals of what another branch ports.** suite-options-3 still refused the coarse ozone and aerosol ancillaries and a checkpoint with `coarse_rad_aerosol`;
+  the other side still refused a checkpoint with `int_flux` and the sources 'surf'. All of these are gone. What stays refused: `coarse_orography_ancil`, and the
+  narrower lists of each port. The aerosol mesh together with a checkpoint dump, or with the sources 'surf', has no case and was only read.
+- **Options left out of the namelist.** `option_defaults.py` did not see a fallback that is a variable. Now it does, and it found one: `orography_mesh_name` left
+  out was the prime mesh in the port, where the Fortran looks up a mesh without a name whenever `use_multires_coupling` is on. It is in `required_options` now.
+  With `--against` the first round (cb1954dd) and against review-fixes the script finds no namelist, of the 353 `gungho_model` reference cases and the 101 of the
+  suite, whose run changes.
+- **Diagnostics.** aerosol-gaps' check at the start and `conv_gr`'s refusal of outputs that were never compared concern different fields; both stay.
+- **`tests/bench`** knows the switches of `jules_imp` and `jules_extra`.
+- **Correction:** the roadmap said that `LFRIC_PHYS_DEVICE=0` turns every new device path off. It does not turn off the radiation's, which looks at its own switch only.
+- **Looked at and left:** two sets of Fortran-style arrays over the interleaved arena, `farray_dev_col.hpp` (boundary layer, off by default) and `farray_column.hpp`
+  (surface and drag), in different namespaces and never included together. Three tools still have one purpose (`device_traps.py` with `device_checks.py`,
+  `bl_device_traps.py`, the checks of `gen_conv_device.py`). With `LFRIC_BL2_DEVICE` five fields (`dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq`) stay on the device between
+  `bl_imp` and `bl_imp2`; `jules_imp` takes other fields (`dqw1`, `ct_ctq1`), so by reading its switch can be on at the same time.
+
+Syntax-checked (g++, one file at a time): the files named in each merge commit. No CUDA code was seen by a compiler.
+
+To verify: `verify/PLAN.md`, beside the worktrees.
