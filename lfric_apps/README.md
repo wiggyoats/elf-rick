@@ -42,10 +42,11 @@ Everything below matches the Fortran built on the reference machine, bit for bit
   and the data paths (start dumps, ancillaries, LBC files, IAU increments) are checked
   on stand-in files in the same formats. `ATM_SUITE_ROADMAP.md` gives the state of
   every configuration.
-- **On the GPU** (one RTX 3070, CUDA), every one-rank test that fits in the card's
-  memory and all 20 six-rank `lfric_atm` cases give the same bits as the CPU. Loops that call `exp`,
-  `sin` and the like still run on the CPU, because CUDA's versions differ from glibc's
-  in the last bits.
+- **On the GPU** (one RTX 3070, CUDA), 539 of the 554 tests in the last full run (2026-12-21) give the
+  same bits as the CPU. The other 15 need more layers than the CUDA build allows by default or more
+  memory than the card has (listed in `TESTING.md`). CUDA's `exp`, `sin` and the like differ from glibc's in the last bits, so loops that
+  call them use ports of glibc's own routines on the device (three kernels still run on the CPU).
+  Most of the physics also still runs on the CPU in this build.
 
 An option the port has not ported stops the run with a message rather than running
 something different.
