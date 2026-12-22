@@ -6881,3 +6881,36 @@ Two faults found and fixed, neither in the prepared cases: the aerosol mesh take
 the coarse and fine partitions do not line up is refused (the Fortran's `enforce_constraints` avoids it; the port's decomposition does not know it, nor for multigrid chains, which are unchanged).
 
 **To verify**: as in the entry above.
+
+## 2026-12-22 Aerosol differences from the Fortran on the model's own mesh (branch `aerosol-gaps`, from `coarse-rad-aerosol`; NOT BUILT, NOT TESTED)
+
+- **Negative dust.** `glomap_aerosol_alg` (247-251) sets values below zero of `acc_ins_du`, `n_acc_ins`, `cor_ins_du` and `n_cor_ins` to zero: the prognostic fields themselves, all levels, after `mr_ice` is made and
+  before the kernel, at every call. It is called every step in `slow_physics_alg` when aerosol is `um`, microphysics or radiation is on, `glomap_mode` is `climatology` or `dust_and_clim`, and
+  `activation_scheme` is `jones` or `l_radaer` is on; never with `ukca`. The port now does it (`atm::clip_negative`). The cases on this path are the `dust_and_clim` ones: `glob-gal10-glomap`, `-dump`, `-dump-ancil` and its
+  variants without `-clim`, `-iau-eda`, and the coarse nudging ones with the ancillary orography. The dust is transported in `pos_tracer`, which is clipped at zero (`enforce_min_value`), so only the physics after the
+  transport can leave a negative value. The step 3 checkpoint of `glob-gal10-dump-ancil-ckpt-w3` holds none in the four fields (0 of 61344 values each). That is one case at one time; the
+  others show it only through their checksums.
+- **Nudging.** Nothing to do: the Fortran fixes the linear recovery itself. The entry of `coarse-rad-aerosol` that called it a gap was wrong and is corrected.
+- **Diagnostics.** They were silently left out of the output. First (own commit) every one is refused by name when a file requests it; then written: the fields of `glomap_aerosol_alg` and `aerosol_ukca_alg`, the condensation nuclei
+  and dust concentrations (`glomap_ccn_diag_kernel`), the 12 modal optical depths (`ukca_radaer_compute_aod`, by hand) and `processed__trop_level`. EasyAerosol's own stay refused (no suite file has them). XIOS takes a field
+  once a step, so with `dust_and_clim` a file gets the values of the slow physics, not those at the end of the step.
+- **N54**: the optical depth routine takes the levels upside down in LFRic. Reproduced.
+- **Still silently missing:** the `chemistry__*` diagnostics of `aerosol_ukca_alg`, and `aerosol__dust_flux` (`jules_exp_diags_mod`).
+- **Doubts.** (1) The optical depths: no capture of the kernel has them, so the first check is the new cases. (2) The `lfric_aero` file on the aerosol mesh has two UGRID meshes in one file, which no case has written.
+  (3) Whether the checkpoint fields and `var_face` grids of `grid_def_radaer_ctl.xml` sit well beside `grid_def_aero_ctl.xml` in one iodef.
+
+**To verify** (after the `caero` cases and tests of `coarse-rad-aerosol`; needs `glob-gal10-dump-ancil`, `-clim` and their `-mpi6` cases made, and `lfric_atm.xios-par-notrap`):
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500      # nothing existing may change
+cd reference/scripts
+for v in "" -clim -caero -caero-nodust; do
+  bash make_glob_cases.sh gal10-dump-ancil$v-aero-out gal10-dump-ancil$v-aero-out-mpi6
+  bash run_atm.sh glob-gal10-dump-ancil$v-aero-out "$PWD/../install/lfric_atm.xios-par-notrap" 1
+  bash run_atm.sh glob-gal10-dump-ancil$v-aero-out-mpi6 "$PWD/../install/lfric_atm.xios-par-notrap" 6
+done
+cd ../.. && cmake --preset release                                                  # registers the tests that now have checksums
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R aero_out
+```
