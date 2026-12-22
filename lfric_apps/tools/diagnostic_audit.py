@@ -23,6 +23,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = os.path.join(HERE, '..', 'applications', 'gungho_model', 'diagnostic_table.inc')
+UNVERIFIED = os.path.join(HERE, '..', 'applications', 'gungho_model', 'unverified_diagnostics.inc')
 MIXING_RATIOS = ['m_v', 'm_cl', 'm_r', 'm_s', 'm_g', 'm_ci']
 
 
@@ -45,6 +46,13 @@ def ported():
         for m in re.finditer(r'^\{"([^"]+)", "([^"]*)", "([^"]*)"\}', f.read(), re.M):
             have[m[1]].append(m[2])
         return dict(have)
+
+
+def unverified(cv_scheme=None):
+    """The ids the port writes only with LFRIC_UNVERIFIED=1 (diagnostic_unverified): with this cv_scheme, or for None with any."""
+    with open(UNVERIFIED) as f:
+        rows = re.findall(r'^\{"([^"]+)", "([^"]*)"\}', f.read(), re.M)
+    return {i for i, scheme in rows if not scheme or cv_scheme == scheme}
 
 
 def not_with(get):
@@ -227,13 +235,16 @@ def main():
     unknown = sorted(set(have) - set(ids))
     if unknown:
         sys.exit('in the port\'s table but in no field definition: ' + ' '.join(unknown))
+    behind = unverified()
+    if behind - set(have):
+        sys.exit('in unverified_diagnostics.inc but not in the port\'s table: ' + ' '.join(sorted(behind - set(have))))
 
     def status(i):
         parts = sent_for(i, made_of)
         lacking = [p for p in parts if p not in have]
         if i in made_of:
-            return ('from XML', 'of ' + ', '.join(parts)) if not lacking else ('refused', 'XML, of ' + ', '.join(parts) + '; not written: ' + ', '.join(lacking))
-        return ('written', ', '.join(dict.fromkeys(have[i]))) if not lacking else ('refused', '')
+            return ('from XML' + (' (U)' if behind & set(parts) else ''), 'of ' + ', '.join(parts)) if not lacking else ('refused', 'XML, of ' + ', '.join(parts) + '; not written: ' + ', '.join(lacking))
+        return ('written' + (' (U)' if i in behind else ''), ', '.join(dict.fromkeys(have[i]))) if not lacking else ('refused', '')
 
     rows = [(i, *status(i), ', '.join(sorted(sent[i])) or ('the XML' if i in made_of else 'no sender'), ', '.join(sorted(asked[i])) if i in asked else '')
             for i in ids]
@@ -252,7 +263,7 @@ def main():
     n = collections.Counter(r[1] for r in rows)
     asked_n = collections.Counter(r[1] for r in rows if r[4])
     print('| port | ids | asked for by a suite file |\n|---|---|---|')
-    for k in ('written', 'from XML', 'refused'):
+    for k in ('written', 'written (U)', 'from XML', 'from XML (U)', 'refused'):
         print('| %s | %d | %d |' % (k, n[k], asked_n[k]))
     group = None
     for r in sorted(rows, key=lambda r: r[0].split('__')[0] if '__' in r[0] else ''):

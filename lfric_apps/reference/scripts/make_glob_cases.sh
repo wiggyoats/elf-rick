@@ -572,7 +572,7 @@ with open(d + "/nc_bits_args.txt", "w") as f:
     f.writelines("lfric_%s.nc --skip Mesh2d\n" % g for g in groups)
 PY
       { echo "$b with optional diagnostics (groups $groups of optional_diags.txt), 4 steps, steps=4: see make_glob_cases.sh. Reference: run_atm.sh $c reference/install/lfric_atm.xios-par-notrap 1"
-        case $groups in *conv*) echo "(the port needs LFRIC_UNVERIFIED=1 for the convection's optional outputs, until they have been compared)" ;; esac; } >> "$d/case_info.txt" ;;
+        echo "(the port needs LFRIC_UNVERIFIED=1 for these until they have been compared: unverified_diagnostics.inc)"; } >> "$d/case_info.txt" ;;
     gal10-dump-ancil-aero-out|gal10-dump-ancil-clim-aero-out|gal10-dump-ancil-caero-aero-out|gal10-dump-ancil-caero-nodust-aero-out|gal10-dump-ancil-nodust-aero-out)
                        # the GLOMAP and RADAER diagnostics in a lfric_aero file, on glob-gal10-dump-ancil (dust_and_clim: glomap_aerosol_alg and, a second time in
                        # the step, aerosol_ukca_alg), -clim (ukca; with the nucleation mode) and -caero, -caero-nodust (the aerosol mesh; make those cases first).
