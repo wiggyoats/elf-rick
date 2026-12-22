@@ -344,7 +344,7 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-fields-mpi6|gal10-dump-fields-co1-mpi6|gal10-dump-fields-mg-mpi6|gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-opt-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-fields-mpi6|gal10-dump-fields-co1-mpi6|gal10-dump-fields-mg-mpi6|gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-opt-out-mpi6|gal10-dump-ancil-plev-opt-out-mpi6|gal10-dump-ancil-plevclim-opt-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
@@ -355,7 +355,7 @@ PY
       # nc_open_par, which a NetCDF classic file (as make_standin_ancils.py writes) cannot be opened with ("Attempt to use feature
       # that was not turned on"). Same names and values; the case's ancil/ is git-ignored.
       if [ -L "$R/atm/glob-$b/ancil" ]; then   # (gal10-iau-eda: the start-dump case's ancillaries, here its 6-rank copy)
-        a=gal10-dump-ancil; case $b in *-aero-out) a=${b%-aero-out} ;; *-fields-out) a=${b%-fields-out} ;; *-opt-out) a=${b%-opt-out} ;; esac   # (-aero-out, -fields-out: the base case's 6-rank copy; make that case first)
+        a=gal10-dump-ancil; case $b in *-aero-out) a=${b%-aero-out} ;; *-fields-out) a=${b%-fields-out} ;; *-opt-out) a=${b%-opt-out}; a=${a%-plev}; a=${a%-plevclim} ;; esac   # (-aero-out, -fields-out: the base case's 6-rank copy; make that case first)
         ln -sfn ../glob-$a-mpi6/ancil "$d/ancil"
       elif [ -d "$R/atm/glob-$b/ancil" ]; then
         rm -rf "${d:?}/ancil"
@@ -511,7 +511,7 @@ lfric_vis.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
       ln -sfn ../glob-$b/ancil "$d/ancil"
       $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_fields'" io.write_initial=.false. io.checkpoint_write=.false.
       python3 -B "$R/../tools/diagnostic_audit.py" "$R/src/lfric_apps" --suite-file $sf | grep -v 'aod_ukca\|^cosp__\|^init_' |
-        grep -vxF -f <(grep '^\(rad\|conv\|surface\|drag\|column\|refl\) ' "$R/scripts/optional_diags.txt" | cut -d' ' -f2) > "$d/fields.txt"   # (-opt-out has these)
+        grep -vxF -f <(grep '^\(rad\|conv\|surface\|drag\|column\|refl\|pmsl\|plev\|plevclim\|pv\) ' "$R/scripts/optional_diags.txt" | cut -d' ' -f2) > "$d/fields.txt"   # (-opt-out has these)
       python3 -I - "$d/iodef.xml" "$d/fields.txt" <<'PY'
 import sys
 p, f = sys.argv[1:3]
@@ -530,28 +530,32 @@ PY
       echo "glob-$b with the suite's $sf diagnostics that the port writes, in lfric_fields.nc (4ts averages): see make_glob_cases.sh. Reference: run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 1" >> "$d/case_info.txt"
       echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
 lfric_fields.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
-    gal10-dump-ancil-opt-out|gal10-dump-ancil-murk-casim-opt-out|coma9-opt-out|scm-llcs-opt-out|3dte-seuk-opt-out)
+    gal10-dump-ancil-opt-out|gal10-dump-ancil-plev-opt-out|gal10-dump-ancil-plevclim-opt-out|gal10-dump-ancil-murk-casim-opt-out|coma9-opt-out|scm-llcs-opt-out|3dte-seuk-opt-out)
                        # the optional outputs of the physics kernels and what is made from the fields of the end of the step (optional_diags.txt), each group in a file of
                        # its own, lfric_<group>.nc: averages over the first four steps, of 1ts values, or for the group rad of the radiation steps' values (the Fortran leaves
                        # those fields unset on the others). On glob-gal10-dump-ancil everything that Gregory-Rowntree convection and the UM microphysics give; on -murk-casim
                        # CASIM's reflectivity; on glob-coma9 CoMorph's diagnostics, scm-llcs Lambert-Lewis's, lam-3dte-seuk the HoC boundary layer's. Make the base case first.
+                       # On glob-gal10-dump-ancil also -plev-opt-out, the mean sea level pressure, pressure levels and potential vorticity, and -plevclim-opt-out, the
+                       # pressure levels as the climate files take them, with the others in the same step, which the Fortran then makes from the zeroed fields (N59).
                        # Fortran install/lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS writes the UGRID files).
       case $t in
         gal10-dump-ancil-opt-out) c=glob-$t; groups="rad conv surface drag column refl" ;;
+        gal10-dump-ancil-plev-opt-out) c=glob-$t; groups="pmsl plev pv" ;;
+        gal10-dump-ancil-plevclim-opt-out) c=glob-$t; groups="plevclim plev" ;;
         gal10-dump-ancil-murk-casim-opt-out) c=glob-$t; groups="refl column" ;;
         coma9-opt-out) c=glob-$t; groups="comorph rad surface drag column refl" ;;
         scm-llcs-opt-out) c=$t; groups="llcs" ;;
-        3dte-seuk-opt-out) c=lam-$t; groups="hoc column refl" ;;
+        3dte-seuk-opt-out) c=lam-$t; groups="hoc column refl pmsl plev pv" ;;
       esac
-      b=${c%-opt-out}; d=$R/atm/$c; mkdir -p "$d"
+      b=${c%-opt-out}; b=${b%-plev}; b=${b%-plevclim}; d=$R/atm/$c; mkdir -p "$d"
       for f in "$R/atm/$b"/mesh_*.nc "$R/atm/$b"/{configuration.nml,iodef.xml,case_info.txt}; do cp "$f" "$d/"; done
       for l in spec lut precalc dump fastj; do [ -L "$R/atm/$b/$l" ] && cp -P "$R/atm/$b/$l" "$d/"; done
       [ -e "$R/atm/$b/ancil" ] && ln -sfn "../$b/ancil" "$d/ancil"
       active=$(for g in $groups; do echo -n "'lfric_$g',"; done)
       $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="${active%,}" io.write_initial=.false. io.checkpoint_write=.false. time.timestep_end="'4'"
-      python3 -I - "$d" "$R/scripts/optional_diags.txt" $groups <<'PY'
+      python3 -I - "$d" "$R/scripts/optional_diags.txt" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/axis_def_plev.xml" $groups <<'PY'
 import re, sys
-d, ids, groups = sys.argv[1], sys.argv[2], sys.argv[3:]
+d, ids, plev, groups = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 have = {}
 for line in open(ids):
     if not line.startswith("#"):
@@ -566,7 +570,16 @@ for g in groups:
     blk += "".join('          <field field_ref="%s" />\n' % i for i in have[g]) + "        </field_group>\n      </file>\n\n"
 s = open(d + "/iodef.xml").read()
 k = s.index('      <file id="lfric_averages"')
-open(d + "/iodef.xml", "w").write(s[:k] + blk + s[k:])
+s = s[:k] + blk + s[k:]
+if {"plev", "plevclim", "pv"} & set(groups):  # the levels' axes that the base case's file does not have
+    axes = re.findall(r'<axis id="(theta_levels|pressure_levels|pressure_levels_xi3)"[^>]*/>', open(plev).read())
+    text = {a: re.search(r'<axis id="%s"[^>]*/>' % a, open(plev).read()).group(0) for a in axes}
+    new = "".join("      %s\n" % t for a, t in text.items() if '<axis id="%s"' % a not in s)
+    main = '<axis_definition src="../metadata/axis_def_main.xml"/>\n'
+    assert len(text) == 3 and main in s
+    if new:
+        s = s.replace(main, main + "    <axis_definition>\n" + new + "    </axis_definition>\n", 1)
+open(d + "/iodef.xml", "w").write(s)
 with open(d + "/nc_bits_args.txt", "w") as f:
     f.write("# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).\n")
     f.writelines("lfric_%s.nc --skip Mesh2d\n" % g for g in groups)
