@@ -26,6 +26,7 @@
 #include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
 #include "science/physics_schemes/um/modules/cv_run_mod.hpp"
 #include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
 #include "science/physics_schemes/um/modules/level_heights_mod.hpp"
 #include "science/physics_schemes/um/modules/mixing_config_mod.hpp"
 #include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
@@ -33,6 +34,7 @@
 #include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 #include "science/physics_schemes/um/modules/timestep_mod.hpp"
 #include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
+#include "science/physics_schemes/um/modules/turb_diff_mod.hpp"
 #ifdef KOKKOS_ENABLE_CUDA
 #include "science/physics_schemes/um/bl_device_gen.hpp"
 #endif
@@ -953,13 +955,45 @@ namespace {
 // Bytes of arena per column thread (bl_exp_code keeps a few hundred work arrays of nlayers doubles).
 std::size_t bl_exp_arena_bytes(const int nlayers) { return std::size_t(2400) * nlayers + 65536; }
 
+// True when the options are ones the device copy runs. Each refusal of the host call tree ("... not ported") is a trap in the
+// device copy, which would end the run with a bare "launch failed": those options go to the host code instead, which throws
+// the refusal by name (or runs, where the refusal is only reached by some columns). A new refusal in one of the files of
+// tools/gen_bl_device.py needs its condition here.
+bool device_options_ok() {
+  using namespace bl_option_mod;
+  namespace ci = cloud_inputs_mod;
+  namespace cv = cv_run_mod;
+  // bl_exp_code; ex_coef's l_rp2 branch writes ritrans, a module variable
+  if (l_use_surf_in_ri || cv::cldbase_opt_dp == 3 || cv::cldbase_opt_md == 3 || stochastic_physics_run_mod::l_rp2) return false;
+  // buoy_tq, bdy_expl2, kmkhz_9c, lift_cond_lev, parcel_ascent
+  if (!gen_phys_inputs_mod::l_mr_physics) return false;
+  // bdy_expl2, ex_coef
+  if (idyndiag != DynDiag_ZL_CuOnly || nl_bl_levels > nlsizes_namelist_mod::bl_levels) return false;
+  if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys) return false;
+  if (sg_orog_mixing != off && sg_orog_mixing != sg_shear && sg_orog_mixing != sg_shear_enh_lambda) return false;
+  if (sbl_op != sharp_sea_mes_land && sbl_op != sharpest) return false;
+  if (cbl_op != lem_conven) return false;
+  if (ci::i_rhcpt != ci::rhcpt_tke_based && ci::i_rhcpt != ci::imdi_rhcpt && ci::i_rhcpt != ci::rhcpt_off) return false;
+  if (turb_diff_mod::l_subfilter_vert && (blending_option == off || !turb_diff_mod::l_blend_isotropic)) return false;
+  // kmkh, excf_nl_9c, ex_flux_tq, kmkhz_9c (its bl_res_inv refusal is reached only by columns with a resolved inversion)
+  if (Keep_Ri_FA != except_disc_inv || kprof_cu == off || kprof_cu == klcl_entr) return false;
+  if (flux_grad != Locketal2000 || !l_new_kcloudtop) return false;
+  if (bl_res_inv != off && bl_res_inv != cosine_inv_flux) return false;
+  // conv_diag_6a, conv_diag_comp_6a (its iconv_deep refusal is reached only by some cumulus columns), parcel_ascent
+  if (!cv::l_jules_flux || cv::cnv_cold_pools > 0 || cv::icvdiag != 1 || cv::cvdiag_inv != 0 || cv::limit_pert_opt != 2 ||
+      cv::iwtcs_diag2 != 0 || cv::cldbase_opt_sh == 1 || cv::iconv_deep == 2 || cv::plume_water_load != 0)
+    return false;
+  if (cv::iconv_congestus != 0 && cv::iconv_congestus != cv::imdi) return false;
+  if (ci::forced_cu != ci::cbl_and_cu && ci::forced_cu != ci::forced_cu_cca && ci::forced_cu != ci::forced_cu_off) return false;
+  // the device's copy of eta_theta_levels has a fixed size (bl_device_gen.hpp)
+  return level_heights_mod::eta_theta_levels.size() <= 512;
+}
+
 // Runs the columns on the device; false when this call needs the host code (the options and diagnostics the device copy
 // does not do, for which the host code throws).
 bool run_device(kcap::Record& r, const int nlayers, const int seg_len) {
   using bl_exp_dev::BlExpDevice;
-  if (bl_option_mod::l_use_surf_in_ri || cv_run_mod::cldbase_opt_dp == 3 || cv_run_mod::cldbase_opt_md == 3 ||
-      stochastic_physics_run_mod::l_rp2)
-    return false;
+  if (!device_options_ok()) return false;
   for (const char* d : {"zht_data", "oblen_data", "cape_undilute_data"})
     if (r.get(d).count() > 1) return false;
   if (seg_len < 1) return true;

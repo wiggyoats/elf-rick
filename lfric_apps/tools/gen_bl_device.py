@@ -10,8 +10,8 @@ method as the microphysics' generator):
   * every function is KOKKOS_INLINE_FUNCTION (host + device, no separate objects);
   * A1/A2/A3 and V1/V2/V3 (support/farray_dev.hpp: the Fortran-style arrays over the per-thread arena of
     support/dev_arena.hpp) replace the host's, svec / std::vector become dvec;
-  * `throw std::runtime_error(...)` becomes BDEV_FAIL() (traps; bl_exp.cpp checks every unsupported option before it
-    launches, so none is reachable);
+  * `throw std::runtime_error(...)` becomes BDEV_FAIL() (traps; device_options_ok() in bl_exp.cpp tests every one of these
+    options before a launch, so none is reachable: a new refusal in the files below needs its condition there);
   * std::exp / log / cos / tanh become lfric::dlibm (glibc's algorithms ported to the device, bit for bit);
   * module variables resolve to a replica namespace lfric::physics::bdev::<module>: constants are the host's constexprs,
     run-time variables are __constant__ copies that bdev::upload() fills from the host's before a launch.
@@ -22,6 +22,10 @@ usage: gen_bl_device.py [<lfric_apps>]   (writes science/physics_schemes/um/bl_d
 import os
 import re
 import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bl_device_traps  # noqa: E402
 
 UM = "science/physics_schemes/um"
 KERNEL = "interfaces/physics_schemes_interface/kernel"
@@ -474,6 +478,7 @@ def main():
     out.append("\n}  // namespace lfric::physics::bdev\n\n#endif  // KOKKOS_ENABLE_CUDA\n")
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
+    bl_device_traps.check(text, apps)  # stops when device_options_ok() lacks the condition of a trap
     dest = os.path.join(apps, OUT)
     if "--check" in sys.argv:
         if not os.path.exists(dest) or open(dest).read() != text:

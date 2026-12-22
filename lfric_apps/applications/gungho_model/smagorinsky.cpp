@@ -186,7 +186,7 @@ void smagorinsky_mixing(Model& model, const Field& theta, const Field& u, const 
   const Field du(u.fs_ptr(), "du_smag"), dtheta(theta.fs_ptr(), "dtheta_smag");
   const Field* delta = &delta_at_wtheta(model);
   Field delta_geo;
-  if (sm.use_geo) throw std::runtime_error("gungho_model port: smag_l_calc = 'UseGeo' is not ported");
+  if (sm.use_geo) throw std::runtime_error("gungho_model port: smag_l_calc = 'use_geo' is not ported");
   scaled_square_times(pf.visc_h, sm.mix_factor, *delta, pf.shear);
   scaled_square_times(pf.visc_m, sm.mix_factor, *delta, pf.shear);
   const Field& cap = max_diff(model, dt);
