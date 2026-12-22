@@ -297,6 +297,7 @@ Written on 2026-12-22, NOT BUILT, NOT TESTED, and off unless asked for (all in o
 | `LFRIC_SURFACE_EXTRA_DEVICE=1` | `jules_extra` |
 | `LFRIC_OROGRAPHIC_DEVICE=1` | `orographic_drag` |
 | `LFRIC_SPECTRAL_DEVICE=1` | `spectral_gwd` |
+| `LFRIC_RESIDENT=1` | the fields stay on the device between the kernels above that are on (`=check`: the bookkeeping proved, in any build; `LFRIC_RESIDENT_BYTES=1`: what was moved) |
 
 The tests `kcap_*_rad_device*` and `unit_rad_device*` choose the radiation's device path themselves, so in a CUDA build they run the new code
 without any switch. `tests/bench` measures from how many columns each switch pays.
