@@ -7008,32 +7008,32 @@ has written it since. `lw` and `sw`, dofmaps and halos are left out; the sizes s
 | fields | MB | who shares them |
 |---|---|---|
 | `dqw`, `dtl`, `dqw_nt`, `dtl_nt`, `ct_ctq` | 39 | `bl_imp`, `bl_imp2`, both loops; no host code reads them |
+| `height_wth`, `height_w3`, `rdz_w3`, `rdz_fd1`, `dtrdz_tq_bl` | 33 | nearly all; set once a run or once a step |
+| `cca`, `ccw`, `tau_w2`, `rh_crit`, `rhokh` | 31 | `conv_gr`, `bl_exp`, `bl_imp_du`, `bl_imp2` |
 | `fqw`, `ftl` | 23 | `bl_imp`, `jules_imp`, `bl_imp2`, both loops; the host only copies them in and out around the pair |
 | `qw`, `tl` | 20 | the same loops |
-| `height_wth`, `height_w3`, `rdz_w3`, `rdz_fd1`, `dtrdz_tq_bl` | 33 | nearly all; set once a run or once a step |
 | `exner_in_wth` | 11 | nearly all; set once a step |
-| `cca`, `ccw`, `tau_w2`, `rh_crit`, `rhokh` | 31 | `conv_gr`, `bl_exp`, `bl_imp_du`, `bl_imp2` |
 
 **What is left, by the host code that causes it** (MB a step, both directions):
 
 | host code between device kernels | MB | fields |
 |---|---|---|
+| `bl_imp_alg`: before and after `bl_imp_du` | 23 | `du`, `dissip`, `u_physics_star`, `diss_u`, `diss_v`, copies of fluxes and ice |
 | `conv_gr`: zeroing its outputs, the ice copy, the latest winds | 16 | 17 `*_conv` and flux fields, `mr_ice` |
 | after `conv_gr`: adding the increments | 16 | `d*_conv`, `mr`, cloud fractions, `theta_latest` |
-| `bl_imp_alg`: before and after `bl_imp_du` | 23 | `du`, `dissip`, `u_physics_star`, `diss_u`, `diss_v`, copies of fluxes and ice |
-| `map_physics_fields` (start of the step) | 9 | the state, from the model's own fields |
 | the slow physics' sums before and after `pc2_checks` | 11 | `mr`, `dmr_mphys`, cloud fractions, `*_pc2_checks` |
-| `interp_bl` (a kernel still on the host) | 6 | `rhokm`, `ngstress`, `wetrho` and their W2 copies |
-| zeroing `dmr_mphys` and the drag increments | 8 | fields that are overwritten or added to on the device |
+| `map_physics_fields` (start of the step) | 9 | the state, from the model's own fields |
 | drag sums and `set_wind` | 9 | `d*_orog_*`, `d*_spectral_gwd`, `fd_tau*`, `d*_conv` |
+| zeroing `dmr_mphys` and the drag increments | 8 | fields that are overwritten or added to on the device |
 | the fast physics' first and last lines | 7 | `mr`, `theta_latest`, to and from the stepper |
-| `dtl_mphys`, `dmt_mphys` | 4 | |
+| `interp_bl` (a kernel still on the host) | 6 | `rhokm`, `ngstress`, `wetrho` and their W2 copies |
 | host kernels `fsd_condensate`, `pc2_homogeneous`, `sw_mts`, `lw_mts` | 5 | `f_arr`, cloud fractions, heating rates |
+| `dtl_mphys`, `dmt_mphys` | 4 | |
 
 What this says for a design that keeps the state on the device:
 
 1. Most of the gain needs no new kernels: a mark per field of the store saying which side wrote it last, tested in `Store::call` and in the store's host loops. That takes 520 MB to 120.
-   A miss gives stale data, so every host access to `Fld::r` has to go through it. `device_mirror_cache.hpp` (`device-bl-2`) does this by hand for the five fields of the first row.
+   A miss gives stale data, so every host access to `Fld::r` has to go through it. `device_mirror_cache.hpp` (`device-bl-2`) does this by hand for `dqw`, `dtl`, `dqw_nt`, `dtl_nt` and `ct_ctq`.
 2. Next, the store's elementwise loops (`setval_c`, `setval_X`, `inc_X_plus_Y`, `X_times_Y`, `import_field`, `export_field`), about ten of them, as device loops. They
    cause nearly all of the second table, are sums and copies with no libm, and bring the 120 MB to about 11.
 3. Then the host kernels: `interp_bl` first (it adds to shared faces, so its order must be kept), then `fsd_condensate` and `pc2_homogeneous`.
