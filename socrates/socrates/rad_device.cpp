@@ -47,6 +47,16 @@ bool env_on(const char* name) {
   return e && *e && std::strcmp(e, "0") != 0;
 }
 
+// Waits for the kernels and stops when one was not launched (no device memory, say): Kokkos looks only in a debug build, and the
+// kernel's outputs would stay unwritten without a word.
+void fence_checked() {
+  Kokkos::fence();
+#ifdef KOKKOS_ENABLE_CUDA
+  const cudaError_t err = cudaGetLastError();
+  if (err != cudaSuccess) throw std::runtime_error(std::string("rad_device: CUDA kernel launch failed: ") + cudaGetErrorString(err));
+#endif
+}
+
 template <class F>
 void host_for(const char* name, const int n, const F& f) {
   Kokkos::parallel_for(name, Kokkos::RangePolicy<HostExec, Kokkos::Schedule<Kokkos::Dynamic>>(HostExec(), 0, n), [&](const int i) { f(i); });
@@ -95,10 +105,16 @@ class Buffer {
       h_ = {};
       h_ = Kokkos::View<T*, StageSpace>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "rad_device_host"), want);
     }
-    if (shared || n <= d_.extent(0)) return;
     if constexpr (!shared) {
-      d_ = {};
-      d_ = Kokkos::View<T*, typename Exec::memory_space>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "rad_device"), want);
+      if (n > d_.extent(0)) {
+        d_ = {};
+        d_ = Kokkos::View<T*, typename Exec::memory_space>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "rad_device"), want);
+      }
+#ifdef KOKKOS_ENABLE_CUDA
+      static const bool poison = std::getenv("LFRIC_POISON_SCRATCH") != nullptr;  // support/dev_arena.hpp
+      if (poison && d_.extent(0) > 0 && cudaMemsetAsync(d_.data(), 0xff, d_.extent(0) * sizeof(T), Kokkos::DefaultExecutionSpace().cuda_stream()) != cudaSuccess)
+        throw std::runtime_error("LFRIC_POISON_SCRATCH: memset");
+#endif
     }
   }
   std::size_t take(const std::size_t n) {
@@ -502,7 +518,7 @@ class KTables {
     std::memcpy(buf_.host(0), s.gas.k_lookup.p, n * sizeof(double));
     if (n_sb) std::memcpy(buf_.host(n), s.gas.k_lookup_sb.p, n_sb * sizeof(double));
     buf_.upload();
-    Kokkos::fence();
+    fence_checked();
     table = buf_.dev(0);
     table_sb = buf_.dev(n);
   }
@@ -704,7 +720,7 @@ class Engine {
     });
     fixed_.upload();
     icol_.upload();
-    Kokkos::fence();
+    fence_checked();
     base_.mass = mass.d;
     base_.sec_0 = sec_0.d;
     base_.orog_corr = orog_corr.d;
@@ -1077,12 +1093,12 @@ class Engine {
       launch<Exec>("rad_cloud_solve", CloudSolve{b}, nc * n_sub);
     }
     launch<Exec>("rad_combine", Combine{b}, nc * n_level * n_term);
-    Kokkos::fence();
+    fence_checked();
     tm.kernels += clock.seconds();
     if (device_sums) sum_terms(tasks, terms, b, tm);
     clock.reset();
     if (host_sums) out_.download(any_clear_out_ ? 2 * n_all_sky : n_all_sky);
-    Kokkos::fence();
+    fence_checked();
     tm.copy += clock.seconds();
 
     for (Task& t : tasks) {
@@ -1187,11 +1203,11 @@ class Engine {
     sums_.upload();
     stab_.upload();
     launch<Exec>("rad_sum_fields", SumFields{b, s}, nc * n_row);
-    Kokkos::fence();
+    fence_checked();
     tm.kernels += clock.seconds();
     clock.reset();
     sums_.download(std::size_t(nc * n_row));
-    Kokkos::fence();
+    fence_checked();
     tm.copy += clock.seconds();
     clock.reset();
     host_for("rad_device_store_sums", int(tasks.size()), [&](const int q) {
