@@ -7304,7 +7304,7 @@ names, the CUDA side were put through `g++ -fsyntax-only`; nvcc has not seen any
 - **What replaces it** (`lfric_core/support/device_mirror_cache.hpp`, which states the rules): value-held arrays keep a device buffer
   with a shadow of its bytes, compared in full on every call; an entry the kernel can write is invalid from before the launch until
   it has been copied back. Constants are compared the same way. Fields held by reference are never cached (managed memory is
-  coherent); inputs get the read-mostly advice, and what the next device kernel reads is not sent back. The arena is one device buffer.
+  coherent); inputs get the read-mostly advice (removed on 2026-12-23: wrong results on a full card), and what the next device kernel reads is not sent back. The arena is one device buffer.
 - **With the switch off** `bl_exp` and `bl_imp` do what the tested code of `device-bl` did, statement for statement, through the shared
   code: `MirrorSet` calls the same `devphys::mirror(r, name, slot++)` in the same order (so the same slots), `launch_columns` has the same
   chunk size, managed arena slot and launch loop, then `wait()`, then `Mirror::out()` for the outputs and `Mirror::done()` for the inputs. What
@@ -8120,3 +8120,16 @@ NOT BUILT, NOT TESTED. start-dump-options (2407766c, which has aerosol-gaps and 
 Syntax-checked: every changed .cpp of `gungho_model`, `xios_output.cpp`, `coordinates.cpp`, `global_mesh.cpp`, `config.cpp`, `test_partition.cpp`.
 
 To verify: `verify/PLAN.md`, beside the worktrees.
+
+## 2026-12-23 - Wrong results with device memory nearly full: the read-mostly advice (branch gpu-launch-check)
+
+- **Seen:** with all the `LFRIC_*_DEVICE` switches, every atmosphere test on one rank that fits the 8 GB card matched the Fortran, but 35 of the first 40 on six ranks failed: other checksums, solvers that did
+  not converge, illegal addresses, timeouts. Each switch alone passed `glob_aqua_mpi6`.
+- **Cause:** `cudaMemAdviseSetReadMostly`, which `MirrorSet` (`LFRIC_BL2_DEVICE=1`) set on the kernels' inputs, together with `LFRIC_CONV_DEVICE=1` and a card so full that managed memory is evicted. Six ranks
+  are not needed: `glob_aqua` on one rank with 5100 or 5300 MB held by another process was wrong in 7 of 8 runs with the advice and in none of 8 without. On six ranks, without it: 4 of 4 right with
+  RAD + BL2 + CONV, and 1 of 1 with all nine. By CUDA's documentation the advice does not change results, so this may be a fault of the driver (595.112.07); that is not shown.
+- **Fix:** the advice is gone. The runs were not slower without it.
+- **Ruled out** by runs that failed or passed all the same: MPS, Open MPI's single-copy transport, the deferred zeroing of fields, launches that fail unseen, scratch memory read before it is written.
+- **Also added:** `check_launch` after every column launch and in the radiation's fences (a failed launch was not looked for there); `LFRIC_POISON_SCRATCH=1` (arenas, thread stacks and the radiation's
+  buffers filled with 0xff before each launch); `tests/gpu_hold_memory.py` (a run with part of the card held).
+- **Still so:** with the card fuller than that (6200 MB held) the model, also without any switch, stops with an illegal address instead of a message about memory.
