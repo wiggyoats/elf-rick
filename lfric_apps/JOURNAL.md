@@ -8128,7 +8128,11 @@ To verify: `verify/PLAN.md`, beside the worktrees.
 - **Cause:** `cudaMemAdviseSetReadMostly`, which `MirrorSet` (`LFRIC_BL2_DEVICE=1`) set on the kernels' inputs, together with `LFRIC_CONV_DEVICE=1` and a card so full that managed memory is evicted. Six ranks
   are not needed: `glob_aqua` on one rank with 5100 or 5300 MB held by another process was wrong in 7 of 8 runs with the advice and in none of 8 without. On six ranks, without it: 4 of 4 right with
   RAD + BL2 + CONV, and 1 of 1 with all nine. By CUDA's documentation the advice does not change results, so this may be a fault of the driver (595.112.07); that is not shown.
-- **Fix:** the advice is gone. The runs were not slower without it.
+- **Fix:** the advice is gone. The first runs were not slower without it, but later ones on a nearly full card were: all nine switches, `glob_aqua`, 5100 MB held, took 34 s with
+  the advice (wrong answer) and more than 1000 s without it (right for as long as it ran). With 4500 MB held it takes the normal time.
+- **Checked** (f491dd6e): CPU suite 695 of 695; GPU 699 of 714, the 15 known failures. BL2 + CONV on a nearly full card: 9 of 12 right, 2 timeouts, 1 stopped by `check_launch` (out of
+  memory), none wrong. All nine switches on one process: 156 of 158, the other two known. All nine on six processes still fail (8 of 33 passed; timeouts and illegal addresses, no wrong
+  answers): `TESTING.md`, "The optional GPU switches on a nearly full card".
 - **Ruled out** by runs that failed or passed all the same: MPS, Open MPI's single-copy transport, the deferred zeroing of fields, launches that fail unseen, scratch memory read before it is written.
 - **Also added:** `check_launch` after every column launch and in the radiation's fences (a failed launch was not looked for there); `LFRIC_POISON_SCRATCH=1` (arenas, thread stacks and the radiation's
   buffers filled with 0xff before each launch); `tests/gpu_hold_memory.py` (a run with part of the card held).
