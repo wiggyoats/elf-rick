@@ -5388,7 +5388,7 @@ port matched the Fortran on the first run: the planar inflation stretch lives on
 The rose-stem StratTrop tasks (`chemistry` opt) need FastJX spectral files, a chemistry start dump and updating
 emission ancillaries, none of which are here. Prescribed photolysis (`photol_scheme='prescribed'`) avoids the
 spectral files, and the StratTrop tracers get fixed values on an analytic start, but the twelve StratTrop emission
-fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISSUES N21). `make_glob_cases.sh
+fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISSUES N72). `make_glob_cases.sh
 gal10-strattrop` makes the case; it has no reference. Going on needs either setting those fields in the reference
 Fortran (a local patch to the reference) or the emission ancillaries (item 10).
 
@@ -5730,7 +5730,7 @@ other W2 boundary-layer conversions (`map_physics_winds` of the surface stress, 
 faces and exchange nothing in the Fortran either. The 6-rank cases with native-W2 transport, Smagorinsky or smp_init_wind keep the
 exchanged copy (unchanged behaviour).
 
-## 2026-12-14 — StratTrop from the real dump: the Fortran runs, N21 avoided; the port not started
+## 2026-12-14 — StratTrop from the real dump: the Fortran runs, N72 avoided; the port not started
 
 Case `glob-gal10-dump-strattrop` (`make_glob_cases.sh gal10-dump-strattrop`): glob-gal10-dump-ancil-upd with the suite's `chemistry` opt
 (StratTrop, FastJX through a `fastj` link, `updating`) and `ukca`, stand-in emission ancillaries (12 StratTrop and 13 GLOMAP ones, new
@@ -7434,7 +7434,7 @@ Clashes that git did not see, and what was done:
 - **Looked at and left:** three tools with the same purpose (`bl_device_traps.py`, `device_traps.py` with `device_checks.py`, the checks inside `gen_conv_device.py`),
   and two launch supports (`dev_arena.hpp` with `device_mirror_cache.hpp`, `dev_column.hpp`), which could be one; the names do not collide. `bl_du_device_gen.hpp` is
   included by two files, each with its own `static` upload and constants. The switches of the branches have different names. `N21` is used twice
-  in `UPSTREAM_ISSUES.md`, since before these branches.
+  in `UPSTREAM_ISSUES.md`, since before these branches (the second, the `emiss_*` fields, has been N72 since 2026-12-26).
 
 Syntax-checked (g++, one file at a time): `gungho_model.cpp`, `atm_physics.cpp`, `ancil.cpp`, `coarse_aerosol.cpp`, `nudging.cpp`, `stochastic_physics.cpp`, `bl_exp.cpp`,
 `bl_imp.cpp`, `conv_gr.cpp`, `mphys.cpp`; the ones with column arrays also with `LFRIC_DYNAMIC_COLUMN_SCRATCH`. No CUDA code was seen by a compiler.

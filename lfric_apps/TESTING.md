@@ -254,8 +254,8 @@ column arrays then follow the column's length at run time and live in a pool of 
 (`lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`; `LFRIC_COLUMN_SCRATCH_MB` in the environment caps the pool, default 64 per
 process). With it all 714 GPU tests pass, these 15 included (712e049a, 2026-12-23). Its speed has not been compared with the default build's on a
 quiet machine. The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
-the kernels' side of it without a GPU: 693 of 695 pass; `regression_atm_glob_aqua_threads_8` and `regression_atm_glob_gal10_threads_8` ran out of time
-(1500 s) on an overloaded machine and have not been run again.
+the kernels' side of it without a GPU: 695 of 695 pass on the reference machine. (A first run got 693: `regression_atm_glob_aqua_threads_8` and
+`regression_atm_glob_gal10_threads_8` ran out of time, 1500 s, on an overloaded machine; both have passed since.)
 
 ### The optional GPU switches on a nearly full card
 
