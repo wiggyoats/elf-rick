@@ -249,11 +249,26 @@ does not fit, the run stops with "CUDA kernel launch failed: out of memory".
 The other builds are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
 Do not raise the default to cover them all: with 320 layers the 5-rank cases run out of memory too.
 
-`-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` (off by default; NOT BUILT, NOT TESTED as of 2026-12-22) is meant to remove both limits in one build: the
+`-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` (off by default) removes both limits in one build: the
 column arrays then follow the column's length at run time and live in a pool of device memory
 (`lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`; `LFRIC_COLUMN_SCRATCH_MB` in the environment caps the pool, default 64 per
-process). The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
-the kernels' side of it without a GPU.
+process). With it all 714 GPU tests pass, these 15 included (712e049a, 2026-12-23). Its speed has not been compared with the default build's on a
+quiet machine. The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
+the kernels' side of it without a GPU: 693 of 695 pass; `regression_atm_glob_aqua_threads_8` and `regression_atm_glob_gal10_threads_8` ran out of time
+(1500 s) on an overloaded machine and have not been run again.
+
+### The optional GPU switches on a nearly full card
+
+The nine `LFRIC_*_DEVICE=1` switches (radiation, microphysics, orographic drag, spectral drag, surface, surface implicit, surface extra, second
+boundary-layer part, convection) are off by default. Each passes its tests alone, and with all nine set 156 of the 158 `regression_atm_` tests of the direct
+(not MPS) groups pass; the other two are the known `lam_ral4` ones above.
+
+**All nine with six processes do not work on an 8 GB card.** Of the 33 six-process tests that finished (f491dd6e, 2026-12-24) 8 passed, 12 ran into the 1500 s limit,
+6 stopped with an illegal address and 7 could not open the device, each straight after a timeout. None finished with a wrong answer. With default settings
+the same tests pass. The likely reason is memory (about 1.1 GB per process was seen in use), which is not shown.
+
+With the card nearly full a run can also be very slow, while managed memory moves to and fro: `glob_gal10` on one process with 5100 or 5300 MB held took from 68 s
+to more than 1000 s. Leave memory free, or set fewer switches.
 
 Timings on this one card are given for orientation only; they are not a performance
 result (the cases are C12, small enough that launch and synchronisation costs
