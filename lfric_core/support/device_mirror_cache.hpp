@@ -21,8 +21,8 @@
 //      valid again only when finish() has copied the results back and made them the shadow. If the launch fails or
 //      finish() is not reached, the entry stays invalid.
 //   2. Record arrays held by reference (ext) are managed memory: there is a single coherent array and the CUDA driver keeps
-//      it so. Nothing is cached, so nothing can be stale; prefetches and the read-mostly advice only change where the
-//      pages are when they are next touched.
+//      it so. Nothing is cached, so nothing can be stale; prefetches only change where the pages are when they are next
+//      touched. (The read-mostly advice is not used: see acquire().)
 //   3. Module constants (UploadShadow): the same rule as 1, and the device cannot write __constant__ memory. This takes the
 //      program to stay loaded on the device from the first launch to the last: nothing in the port calls cudaDeviceReset,
 //      which would lose the values without a trace here.
@@ -130,23 +130,6 @@ inline void upload_if_changed(CachedBuffer& b, const void* host, const std::size
   b.valid = true;
 }
 
-inline bool read_mostly(void* p, const std::size_t bytes) {
-  int v = 0;
-  if (cudaMemRangeGetAttribute(&v, sizeof(v), cudaMemRangeAttributeReadMostly, p, bytes) != cudaSuccess) {
-    cudaGetLastError();  // only a hint: wait() must not report it as a failed launch
-    return false;
-  }
-  return v == 1;
-}
-
-inline void advise(void* p, const std::size_t bytes, const bool read_mostly_on) {
-  cudaMemLocation loc;
-  loc.type = cudaMemLocationTypeDevice;
-  loc.id = 0;
-  if (cudaMemAdvise(p, bytes, read_mostly_on ? cudaMemAdviseSetReadMostly : cudaMemAdviseUnsetReadMostly, loc) != cudaSuccess)
-    cudaGetLastError();
-}
-
 }  // namespace detail
 
 // The record arrays of one launch. m("name_data") gives a reference that converts to the pointer type of the functor
@@ -252,12 +235,10 @@ class MirrorSet {
     } else if (a.ext && a.ext_bytes > 0) {
       it.in_place = true;
       p = a.ext;
-      // An input is read by several kernels, on both sides, between two writes. With the read-mostly advice a prefetch
-      // copies the pages instead of moving them, so the host keeps its own and nothing has to come back; a write on
-      // either side drops the copies (the driver does this). An array written here must not have the advice, which would
-      // make every first write of a page fault. The attribute is asked for each time because freeing an array loses it.
-      const bool rm = detail::read_mostly(p, a.ext_bytes);
-      if (rm == written) detail::advise(p, a.ext_bytes, !written);
+      // No cudaMemAdviseSetReadMostly for the inputs, although it would save copies: with it the results were wrong when device
+      // memory was nearly full (aquaplanet, LFRIC_BL2_DEVICE=1 LFRIC_CONV_DEVICE=1, 5.1 to 5.3 GB of an 8 GB card held by another
+      // process: 7 of 8 runs differed from the Fortran, none of 8 without the advice; driver 595.112.07). The advice stays with an
+      // array that a later kernel (convection) writes.
       prefetch(p, a.ext_bytes, true);
     } else if (!a.bytes.empty()) {
       detail::CachedBuffer& b = detail::mirror_cache()[name];

@@ -261,7 +261,10 @@ void column_launch_interleaved(const F& f, const int n, void* arena, const std::
   cuda_check(cudaMemcpyToSymbolAsync(detail::c_col_base, &base, sizeof(base), 0, cudaMemcpyHostToDevice, stream), "arena base");
   cuda_check(cudaMemcpyToSymbolAsync(detail::c_col_words, &words, sizeof(words), 0, cudaMemcpyHostToDevice, stream), "arena size");
   constexpr int block = int(column_lanes);
+  check_launch("before column_launch_interleaved");
+  poison(arena, interleaved_bytes(n, words), stream);
   column_kernel_interleaved<<<(n + block - 1) / block, block, 0, stream>>>(f, n);
+  check_launch("column_launch_interleaved");
 }
 
 // The highest number of words any of the n columns of the last launch used (waits for it).
