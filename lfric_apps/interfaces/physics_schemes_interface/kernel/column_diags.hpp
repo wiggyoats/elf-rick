@@ -88,8 +88,11 @@ inline Tropopause tropopause_diags(const int nlayers, const double* theta, const
 }
 
 // thetaw (thetaw_mod) for one point with l_potential .false.: the wet-bulb temperature, by Newton's method.
+// lfric_atm's build gives the UM's directories -fdefault-real-8, but not physics_diagnostics, where thetaw.F90 is: its constants written without a
+// kind are single precision, and so is epsilon(0.0). (rmol, lc and zerodegc come from modules in double precision. UPSTREAM_ISSUES N73.)
 inline double wet_bulb_temperature(const double t, const double q, const double pressure) {
-  constexpr double l_coeff = 2.34e3, cp_v = 1850.0, cp_d = 1005.0, m_v = 0.01801, rstar = 8.314, r_v = rstar / m_v, delta_tw_tol = 0.005;
+  constexpr double l_coeff = 2.34e3, cp_v = 1850.0, cp_d = 1005.0, m_v = double(0.01801f), rstar = 8.314, r_v = rstar / m_v,
+                   delta_tw_tol = double(0.005f);
   constexpr int loop_max = 10;
   double qs;
   qsat(&qs, &t, &pressure, 1);
@@ -99,7 +102,7 @@ inline double wet_bulb_temperature(const double t, const double q, const double 
   const double g_tw = l * q + cp_moist * t;
   for (int loop = 1; loop <= loop_max; ++loop) {
     const double g = l * qs + cp_moist * tw;
-    const double dgbydt = l * l * qs / std::max(0.0 + DBL_EPSILON, r_v * tw * tw) + cp_moist;
+    const double dgbydt = l * l * qs / std::max(double(FLT_EPSILON), r_v * tw * tw) + cp_moist;
     const double delta_tw = (g_tw - g) / dgbydt;
     tw = tw + delta_tw;
     if (!(std::fabs(delta_tw) > delta_tw_tol)) break;
@@ -110,8 +113,8 @@ inline double wet_bulb_temperature(const double t, const double q, const double 
 
 // thetaw with l_potential .true.: the wet-bulb temperature taken along its saturated adiabat to 1000 hPa, in five steps of a fourth-order Runge-Kutta scheme.
 inline double wet_bulb_potential_temperature(const double t, const double q, const double pressure) {
-  constexpr double l_coeff = 2.34e3, cp_v = 1850.0, cp_d = 1005.0, m_v = 0.01801, m_d = 0.02896, rstar = 8.314, r_d = rstar / m_d, r_v = rstar / m_v,
-                   p_1000mb = 1.0e5;
+  constexpr double l_coeff = 2.34e3, cp_v = 1850.0, cp_d = 1005.0, m_v = double(0.01801f), m_d = double(0.02896f), rstar = 8.314, r_d = rstar / m_d,
+                   r_v = rstar / m_v, p_1000mb = 1.0e5;
   constexpr int loop_rk = 5;
   const double cp_moist = (1.0 - q) * cp_d + q * cp_v;
   double tw = wet_bulb_temperature(t, q, pressure), p = pressure;
