@@ -142,7 +142,7 @@ aerosols, emissions, oxidants, easy aerosol):
 ## StratTrop (case glob-gal10-dump-strattrop): the Fortran runs, the port does not yet
 
 Result (2026-12-14): the Fortran runs StratTrop with FastJX photolysis for 8 steps (about 2 min, under 8 GB) from the dump with
-stand-in ancillaries, so UPSTREAM_ISSUES N21 is avoided without editing the Fortran. The port stops at start-up:
+stand-in ancillaries, so UPSTREAM_ISSUES N72 is avoided without editing the Fortran. The port stops at start-up:
 `physics option not ported: chemistry='um'` (gungho_model.cpp ~166 accepts only offline_ox). No test is registered.
 
 Case (`make_glob_cases.sh gal10-dump-strattrop`; reference in `reference/atm/glob-gal10-dump-strattrop`): glob-gal10-dump-ancil-upd

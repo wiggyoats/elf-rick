@@ -111,7 +111,7 @@ for t in ${@:-aqua}; do
                   # through the fastj link, ancil_option 'updating') but the NWP start dump (the suite's chemistry dump is missing, so the
                   # StratTrop tracers keep their fixed start values) and stand-in UKCA emission ancillaries (make_standin_ancils.py
                   # --ukca-emissions), which the Fortran reads only with ancil_option 'updating' (the emission fields are otherwise unset,
-                  # UPSTREAM_ISSUES N21). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
+                  # UPSTREAM_ISSUES N72). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
                   # initialised for dust_and_clim.
       d=$R/atm/glob-$t; mkdir -p "$d"
       upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim|gal10-dump-ancil-murk-upd) upd=1 ;; esac
@@ -375,7 +375,7 @@ PY
     gal10-strattrop)   # as gal10-ukca with the StratTrop chemistry (the chemistry opt's i_ukca_chem_version 117) and the
                        # data-free prescribed photolysis profile in place of FastJX (its spectral data files are Met Office data)
                        # The Fortran stops on it with SIGFPE: its StratTrop emission fields are never set without ancillaries
-                       # (UPSTREAM_ISSUES N21), so the case has no reference yet.
+                       # (UPSTREAM_ISSUES N72), so the case has no reference yet.
       ATM_EXTRA_OPTS=l70_40km,ukca mk gal10-strattrop nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-strattrop/configuration.nml" \
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
