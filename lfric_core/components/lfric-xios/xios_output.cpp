@@ -416,6 +416,11 @@ class XiosOutput final : public Output {
     // before_context_close: the persistor's restart fields
     for (const std::string& name : s.restart_fields) add_dictionary_copy("lfric_checkpoint_read", "restart_" + name, name, true);
 
+    // before_context_close: set_variable("DT", ...), the time step in the XML's expressions ($DT * convection__conv_rain), 0 in the file itself;
+    // tolerant of XML without it
+    bool has_dt = false;
+    cxios_set_variable_data_k8("DT", 2, static_cast<double>(s.seconds_per_step), &has_dt);
+
     // before_context_close: set_axis_dimension and set_zoom_axis_attr, tolerant of missing ids
     for (const auto& [id, dim] : s.axis_dimensions) {
       bool valid = false;
