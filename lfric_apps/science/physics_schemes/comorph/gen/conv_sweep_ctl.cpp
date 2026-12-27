@@ -17,6 +17,7 @@
 #include "science/physics_schemes/comorph/gen/parcel_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/res_source_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/cmpr_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/diags_super_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/calc_sum_massflux.hpp"
 #include "science/physics_schemes/comorph/gen/calc_delta_tv.hpp"
 #include "science/physics_schemes/comorph/gen/conv_sweep_compress.hpp"
@@ -24,7 +25,6 @@
 #include "science/physics_schemes/comorph/gen/fields_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/entdet_res_source.hpp"
 #include "science/physics_schemes/comorph/gen/save_parcel_bl_top.hpp"
-#include "science/physics_schemes/comorph/gen/diags_super_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/grid_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/parcel_diags_type_mod.hpp"
 #include "science/physics_schemes/comorph/gen/homog_conv_bl_ctl.hpp"
@@ -199,7 +199,7 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
     } }
   }
   if ((draft_diags.plume_model.n_diags > 0)) {
-    throw std::runtime_error("conv_sweep_ctl: lines 503-504 not ported (not run in the BOMEX reference)");
+    diags_super_alloc(max_points, draft_diags.plume_model.n_diags_super, plume_model_diags_step);
   } else {
     plume_model_diags_step.super = A2<float>(1, 1, 1, 1);
   }
@@ -285,7 +285,9 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
             res_source(i_type, i_layr, k).cmpr.n_points = cmpr_combined(i_type, i_layr).n_points;
             res_source_init_zero(l_tracer, res_source(i_type, i_layr, k));
             if ((draft_diags.plume_model.n_diags > 0)) {
-              throw std::runtime_error("conv_sweep_ctl: lines 681-688 not ported (not run in the BOMEX reference)");
+              diags_super_alloc(cmpr_combined(i_type, i_layr).n_points, draft_diags.plume_model.n_diags_super, draft_diags_super.plume_model(i_type, i_layr, k));
+              draft_diags_super.plume_model(i_type, i_layr, k).cmpr.n_points = cmpr_combined(i_type, i_layr).n_points;
+              diags_super_init_zero(draft_diags.plume_model.n_diags_super, draft_diags_super.plume_model(i_type, i_layr, k));
             } else {
               draft_diags_super.plume_model(i_type, i_layr, k).super = A2<float>(1, 1, 1, 1);
             }
@@ -300,7 +302,7 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
           if ((par_conv(i_type, i_layr).cmpr.n_points > 0)) {
             cmpr_copy(par_conv(i_type, i_layr).cmpr, res_source(i_type, i_layr, k).cmpr);
             if ((draft_diags.plume_model.n_diags > 0)) {
-              throw std::runtime_error("conv_sweep_ctl: lines 720-721 not ported (not run in the BOMEX reference)");
+              cmpr_copy(par_conv(i_type, i_layr).cmpr, draft_diags_super.plume_model(i_type, i_layr, k).cmpr);
             }
             for (int _i29 = 1; _i29 <= 2; ++_i29)
               dgdims(_i29) = draft_diags_super.plume_model(i_type, i_layr, k).super.ub(_i29 - (1) + 1);
@@ -355,7 +357,7 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
             }
             cmpr_copy(cmpr_combined(i_type, i_layr), res_source(i_type, i_layr, k).cmpr);
             if ((draft_diags.plume_model.n_diags > 0)) {
-              throw std::runtime_error("conv_sweep_ctl: lines 909-910 not ported (not run in the BOMEX reference)");
+              cmpr_copy(cmpr_combined(i_type, i_layr), draft_diags_super.plume_model(i_type, i_layr, k).cmpr);
             }
             if ((draft_diags.gen.n_diags > 0)) {
               throw std::runtime_error("conv_sweep_ctl: lines 918-930 not ported (not run in the BOMEX reference)");
@@ -410,7 +412,8 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
               index_ic_conv(ic, i_type, i_layr) = ic;
             } }
             if ((draft_diags.plume_model.n_diags > 0)) {
-              throw std::runtime_error("conv_sweep_ctl: lines 1060-1067 not ported (not run in the BOMEX reference)");
+              plume_model_diags_step.cmpr.n_points = par_conv(i_type, i_layr).cmpr.n_points;
+              diags_super_combine(draft_diags.plume_model.n_diags_super, ptr(draft_diags.plume_model.l_weight), &index_ic_conv(1, i_type, i_layr), plume_model_diags_step, draft_diags_super.plume_model(i_type, i_layr, k));
             }
           }
         } }

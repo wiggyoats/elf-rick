@@ -58,7 +58,7 @@ void draft_diags_compute_means(int n_conv_types, int n_conv_layers, int max_poin
     throw std::runtime_error("draft_diags_compute_means: lines 310-318 not ported (not run in the BOMEX reference)");
   }
   if ((draft_diags.plume_model.n_diags > 0)) {
-    throw std::runtime_error("draft_diags_compute_means: lines 323-333 not ported (not run in the BOMEX reference)");
+    diags_super_compute_means(n_conv_types, n_conv_layers, max_points, ij_first, ij_last, draft_diags.plume_model.n_diags, draft_diags.plume_model.n_diags_super, ptr(draft_diags.plume_model.l_weight), ptr(draft_diags.plume_model.list), ptr(draft_diags_super.plume_model), &draft_diags.plume_model.ent_fields, &draft_diags.plume_model.det_fields);
   }
   draft_diags_super.plume_model = decltype(draft_diags_super.plume_model)();
   draft_diags_super.gen = decltype(draft_diags_super.gen)();
@@ -76,7 +76,7 @@ void draft_diags_scaling(int n_conv_types, int n_conv_layers, int ij_first, int 
     throw std::runtime_error("draft_diags_scaling: lines 244-248 not ported (not run in the BOMEX reference)");
   }
   if ((draft_diags.plume_model.n_diags > 0)) {
-    throw std::runtime_error("draft_diags_scaling: lines 253-257 not ported (not run in the BOMEX reference)");
+    diags_super_scaling(n_conv_types, n_conv_layers, ij_first, ij_last, ptr(draft_scaling), draft_diags.plume_model.n_diags_super, ptr(draft_diags.plume_model.l_weight), ptr(draft_diags_super.plume_model));
   }
   return;
 }

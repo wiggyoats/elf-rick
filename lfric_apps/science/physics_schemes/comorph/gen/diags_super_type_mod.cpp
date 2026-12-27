@@ -22,6 +22,53 @@ void diags_super_alloc(int n_points, int n_diags, diags_super_type& diags_super)
   return;
 }
 
+// diags_super_init_zero (diags_super_type_mod.f90 lines 73-94)
+void diags_super_init_zero(int n_diags, diags_super_type& diags_super) {
+  using comorph_constants_mod::zero;
+  [[maybe_unused]] int ic = uninit_value<int>();
+  [[maybe_unused]] int i_field = uninit_value<int>();
+  { const int _e1 = n_diags;
+  for (i_field = 1; i_field <= _e1; ++i_field) {
+    { const int _e2 = diags_super.cmpr.n_points;
+    for (ic = 1; ic <= _e2; ++ic) {
+      diags_super.super(ic, i_field) = zero;
+    } }
+  } }
+  return;
+}
+
+// diags_super_combine (diags_super_type_mod.f90 lines 767-835)
+void diags_super_combine(int n_diags_super, lg* l_weight_p, int* index_ic_p, diags_super_type& diags_super_a, diags_super_type& diags_super_m) {
+  using comorph_constants_mod::zero;
+  using comorph_constants_mod::one;
+  using comorph_constants_mod::min_float;
+  V1<lg> l_weight{l_weight_p, 1};
+  V1<int> index_ic{index_ic_p, 1};
+  [[maybe_unused]] A1<float> weight_a(1, diags_super_a.cmpr.n_points);
+  [[maybe_unused]] int ic = uninit_value<int>();
+  [[maybe_unused]] int ic2 = uninit_value<int>();
+  [[maybe_unused]] int i_ds = uninit_value<int>();
+  { const int _e1 = n_diags_super;
+  for (i_ds = 1; i_ds <= _e1; ++i_ds) {
+    if (l_weight(i_ds)) {
+      { const int _e2 = diags_super_a.cmpr.n_points;
+      for (ic = 1; ic <= _e2; ++ic) {
+        ic2 = index_ic(ic);
+        if ((diags_super_m.super(ic2, i_ds) > zero)) {
+          diags_super_m.super(ic2, i_ds) = (diags_super_m.super(ic2, i_ds) + diags_super_a.super(ic, i_ds));
+          weight_a(ic) = (diags_super_a.super(ic, i_ds) / fmax2(diags_super_m.super(ic2, i_ds), min_float));
+        } else {
+          diags_super_m.super(ic2, i_ds) = diags_super_a.super(ic, i_ds);
+          weight_a(ic) = one;
+        }
+      } }
+    } else {
+      throw std::runtime_error("diags_super_combine: lines 823-829 not ported (not run in the BOMEX reference)");
+    }
+  } }
+  return;
+}
+
 // diags_super_compute_means (diags_super_type_mod.f90 lines 180-669)
 void diags_super_compute_means(int n_conv_types, int n_conv_layers, int max_points, int ij_first, int ij_last, int n_diags, int n_diags_super, lg* l_weight_p, diag_list_type* diag_list_p, diags_super_type* diags_super_p, fields_diags_type* fields_diags1_p, fields_diags_type* fields_diags2_p) {
   using comorph_constants_mod::zero;
@@ -247,38 +294,6 @@ void diags_super_scaling(int n_conv_types, int n_conv_layers, int ij_first, int 
           } }
         } }
       } }
-    }
-  } }
-  return;
-}
-
-// diags_super_combine (diags_super_type_mod.f90 lines 767-835)
-void diags_super_combine(int n_diags_super, lg* l_weight_p, int* index_ic_p, diags_super_type& diags_super_a, diags_super_type& diags_super_m) {
-  using comorph_constants_mod::zero;
-  using comorph_constants_mod::one;
-  using comorph_constants_mod::min_float;
-  V1<lg> l_weight{l_weight_p, 1};
-  V1<int> index_ic{index_ic_p, 1};
-  [[maybe_unused]] A1<float> weight_a(1, diags_super_a.cmpr.n_points);
-  [[maybe_unused]] int ic = uninit_value<int>();
-  [[maybe_unused]] int ic2 = uninit_value<int>();
-  [[maybe_unused]] int i_ds = uninit_value<int>();
-  { const int _e1 = n_diags_super;
-  for (i_ds = 1; i_ds <= _e1; ++i_ds) {
-    if (l_weight(i_ds)) {
-      { const int _e2 = diags_super_a.cmpr.n_points;
-      for (ic = 1; ic <= _e2; ++ic) {
-        ic2 = index_ic(ic);
-        if ((diags_super_m.super(ic2, i_ds) > zero)) {
-          diags_super_m.super(ic2, i_ds) = (diags_super_m.super(ic2, i_ds) + diags_super_a.super(ic, i_ds));
-          weight_a(ic) = (diags_super_a.super(ic, i_ds) / fmax2(diags_super_m.super(ic2, i_ds), min_float));
-        } else {
-          diags_super_m.super(ic2, i_ds) = diags_super_a.super(ic, i_ds);
-          weight_a(ic) = one;
-        }
-      } }
-    } else {
-      throw std::runtime_error("diags_super_combine: lines 823-829 not ported (not run in the BOMEX reference)");
     }
   } }
   return;

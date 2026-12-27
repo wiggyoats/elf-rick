@@ -567,7 +567,12 @@ blk = ""
 for g in groups:
     sample = 'freq_op="%dts" freq_offset="0ts"' % n_radstep if g == "rad" else 'freq_op="1ts"'
     blk += '      <file id="lfric_%s" name="lfric_%s" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" %s>\n' % (g, g, sample)
-    blk += "".join('          <field field_ref="%s" />\n' % i for i in have[g]) + "        </field_group>\n      </file>\n\n"
+    seen = set()  # two fields of a file may not share a name (processed__sw_aer_optical_depth_rts and radiation__'s do): the second takes its id
+    for i in have[g]:
+        short = i.split("__")[1]
+        blk += '          <field field_ref="%s"%s />\n' % (i, ' name="%s"' % i if short in seen else "")
+        seen.add(short)
+    blk += "        </field_group>\n      </file>\n\n"
 s = open(d + "/iodef.xml").read()
 k = s.index('      <file id="lfric_averages"')
 s = s[:k] + blk + s[k:]

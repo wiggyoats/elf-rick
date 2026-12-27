@@ -39,6 +39,7 @@ namespace lfric::physics::cm {
 
 // conv_level_step (conv_level_step.f90 lines 30-822)
 void conv_level_step(int n_points, int max_points, int n_points_res, int n_points_diag, int n_diags_super, int n_fields_tot, lg l_down, lg l_tracer, lg l_last_level, lg l_to_full_level, lg* l_within_bl_p, float* sum_massflux_p, float max_ent_frac, int* index_ij_p, int ij_first, int ij_last, cmpr_type& cmpr, int k, std::string draft_string, float* grid_prev_super_p, float* grid_next_super_p, float* env_prev_super_p, float* env_next_super_p, float* env_k_fields_p, float* layer_mass_step_p, float* frac_level_step_p, float* delta_tv_p, float* par_conv_super_p, float* par_conv_mean_fields_p, float* par_conv_core_fields_p, float* res_source_super_p, float* res_source_fields_p, float* convcloud_super_p, float* fields_2d_p, plume_model_diags_type& plume_model_diags, float* diags_super_p) {
+  using comorph_constants_mod::zero;
   using comorph_constants_mod::one;
   using comorph_constants_mod::min_float;
   using comorph_constants_mod::l_par_core;
@@ -159,7 +160,13 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
     } }
   }
   if ((plume_model_diags.n_diags > 0)) {
-    throw std::runtime_error("conv_level_step: lines 327-331 not ported (not run in the BOMEX reference)");
+    { const int _e7 = plume_model_diags.n_diags_super;
+    for (i_field = 1; i_field <= _e7; ++i_field) {
+      { const int _e8 = n_points;
+      for (ic = 1; ic <= _e8; ++ic) {
+        diags_super(ic, i_field) = zero;
+      } }
+    } }
   }
   if (l_to_full_level) {
     pressure_k = V1<float>{&grid_next_super(1, i_pressure), 1, (max_points) - (1) + 1};
@@ -174,20 +181,20 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
     calc_core_mean_ratio(n_points, n_points, l_down, ptr(par_mean_virt_temp), ptr(par_core_virt_temp), ptr(par_prev_super), ptr(core_mean_ratio));
   }
   calc_env_nsq(n_points, max_points, l_to_full_level, &env_prev_super(1, i_virt_temp), &env_next_super(1, i_virt_temp), ptr(grid_prev_super), ptr(grid_next_super), ptr(env_k_fields), ptr(nsq_dry));
-  { const auto _c7 = i_impl_det;
-  if (_c7 == i_impl_det_indep) {
+  { const auto _c9 = i_impl_det;
+  if (_c9 == i_impl_det_indep) {
     throw std::runtime_error("conv_level_step: lines 380-382 not ported (not run in the BOMEX reference)");
   }
-  else if (_c7 == i_impl_det_inter) {
-    { const int _e8 = n_points;
-    for (ic = 1; ic <= _e8; ++ic) {
+  else if (_c9 == i_impl_det_inter) {
+    { const int _e10 = n_points;
+    for (ic = 1; ic <= _e10; ++ic) {
       sum_massflux_det(ic) = sum_massflux(ic);
     } }
   }
   }
   set_ent(n_points, n_fields_tot, max_points, n_points_diag, n_diags_super, l_to_full_level, max_ent_frac, ptr(par_conv_mean_fields), ptr(env_k_fields), ptr(grid_prev_super), ptr(grid_next_super), ptr(par_conv_super), ptr(l_within_bl), ptr(core_mean_ratio), ptr(layer_mass_step), ptr(sum_massflux), ptr(ent_fields), ptr(ent_mass_d), ptr(core_ent_ratio), plume_model_diags, ptr(diags_super));
-  { const int _e9 = n_points;
-  for (ic = 1; ic <= _e9; ++ic) {
+  { const int _e11 = n_points;
+  for (ic = 1; ic <= _e11; ++ic) {
     par_conv_super(ic, i_massflux_d) = (par_conv_super(ic, i_massflux_d) + ent_mass_d(ic));
   } }
   l_reverse = false;
@@ -196,10 +203,10 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
   if (l_par_core) {
     l_reverse = false;
     fields_k_conserved_vars(n_points, max_points, n_fields_tot, l_reverse, ptr(par_conv_core_fields));
-    { const int _e10 = n_fields_tot;
-    for (i_field = 1; i_field <= _e10; ++i_field) {
-      { const int _e11 = n_points;
-      for (ic = 1; ic <= _e11; ++ic) {
+    { const int _e12 = n_fields_tot;
+    for (i_field = 1; i_field <= _e12; ++i_field) {
+      { const int _e13 = n_points;
+      for (ic = 1; ic <= _e13; ++ic) {
         det_fields(ic, i_field) = ((core_ent_ratio(ic) * ent_fields(ic, i_field)) + (((one - core_ent_ratio(ic))) * par_conv_mean_fields(ic, i_field)));
       } }
     } }
@@ -216,7 +223,11 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
   l_ent = true;
   entdet_res_source(n_points, n_points, n_points_res, n_fields_tot, l_ent, ptr(ent_mass_d), ptr(ent_fields), ptr(res_source_super), ptr(res_source_fields));
   if (plume_model_diags.ent_mass_d.flag) {
-    throw std::runtime_error("conv_level_step: lines 511-514 not ported (not run in the BOMEX reference)");
+    i_diag = plume_model_diags.ent_mass_d.i_super;
+    { const int _e14 = n_points;
+    for (ic = 1; ic <= _e14; ++ic) {
+      diags_super(ic, i_diag) = ent_mass_d(ic);
+    } }
   }
   if ((plume_model_diags.ent_fields.n_diags > 0)) {
     throw std::runtime_error("conv_level_step: lines 517-521 not ported (not run in the BOMEX reference)");
@@ -228,33 +239,33 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
   }
   i_call = i_call_mean;
   parcel_dyn(n_points, n_points, max_points, max_points, n_points_res, n_points, n_points_diag, n_diags_super, n_fields_tot, l_down, l_tracer, cmpr, k, std::string(draft_string), i_call, ptr(grid_prev_super), ptr(grid_next_super), ptr(l_within_bl), ptr(layer_mass_step), ptr(sum_massflux), &par_conv_super(1, i_massflux_d), &par_conv_super(1, i_radius), ptr(env_k_fields), ptr(nsq_dry), &par_prev_mean_fields(1, i_temperature), ptr(par_conv_mean_fields), ptr(sublevs), ptr(i_next), ptr(i_sat), ptr(par_mean_w_drag), ptr(par_prev_mean_ss), ptr(par_next_mean_ss), ptr(par_prev_mean_tvl), ptr(par_next_mean_tvl), ptr(res_source_fields), &plume_model_diags, ptr(diags_super), ptr(i_core_sat), ptr(par_conv_core_fields), ptr(core_mean_ratio));
-  i_next_max = [&]() { int _sum13 = -std::numeric_limits<int>::max(); for (int _i12 = 1; _i12 <= n_points; ++_i12)  _sum13 = std::max<int>(_sum13, (i_next(_i12))); return _sum13; }();
+  i_next_max = [&]() { int _sum16 = -std::numeric_limits<int>::max(); for (int _i15 = 1; _i15 <= n_points; ++_i15)  _sum16 = std::max<int>(_sum16, (i_next(_i15))); return _sum16; }();
   l_reverse = false;
   fields_k_conserved_vars(n_points, max_points, n_fields_tot, l_reverse, ptr(par_conv_mean_fields));
   if (l_par_core) {
     fields_k_conserved_vars(n_points, max_points, n_fields_tot, l_reverse, ptr(par_conv_core_fields));
   }
   set_det(n_points, max_points, n_points_res, n_fields_tot, l_down, l_last_level, l_to_full_level, cmpr, k, std::string(draft_string), ptr(sublevs), ptr(i_next), i_next_max, ptr(core_mean_ratio), ptr(par_mean_w_drag), ptr(par_core_w_drag), ptr(res_source_fields), ptr(par_conv_mean_fields), ptr(par_conv_core_fields), ptr(par_prev_super), ptr(par_conv_super), ptr(det_mass_d), ptr(det_fields));
-  { const int _e14 = n_points;
-  for (ic = 1; ic <= _e14; ++ic) {
+  { const int _e17 = n_points;
+  for (ic = 1; ic <= _e17; ++ic) {
     sublevs(ic, j_delta_tv, i_prev) = ((sublevs(ic, j_delta_tv, i_prev) * par_conv_super(ic, i_massflux_d)) / fmax2((par_conv_super(ic, i_massflux_d) + det_mass_d(ic)), min_float));
-    { const int _e15 = i_next(ic);
-    for (i_lev = (i_prev + 1); i_lev <= _e15; ++i_lev) {
+    { const int _e18 = i_next(ic);
+    for (i_lev = (i_prev + 1); i_lev <= _e18; ++i_lev) {
       sublevs(ic, j_delta_tv, i_lev) = sublevs(ic, j_delta_tv, i_prev);
     } }
   } }
-  { const int _e16 = i_next_max;
-  for (i_lev = i_prev; i_lev <= _e16; ++i_lev) {
-    { const int _e17 = n_points;
-    for (ic = 1; ic <= _e17; ++ic) {
+  { const int _e19 = i_next_max;
+  for (i_lev = i_prev; i_lev <= _e19; ++i_lev) {
+    { const int _e20 = n_points;
+    for (ic = 1; ic <= _e20; ++ic) {
       sublevs(ic, j_mean_buoy, i_lev) = (sublevs(ic, j_mean_buoy, i_lev) - sublevs(ic, j_delta_tv, i_lev));
     } }
   } }
   if (l_par_core) {
-    { const int _e18 = i_next_max;
-    for (i_lev = i_prev; i_lev <= _e18; ++i_lev) {
-      { const int _e19 = n_points;
-      for (ic = 1; ic <= _e19; ++ic) {
+    { const int _e21 = i_next_max;
+    for (i_lev = i_prev; i_lev <= _e21; ++i_lev) {
+      { const int _e22 = n_points;
+      for (ic = 1; ic <= _e22; ++ic) {
         sublevs(ic, j_core_buoy, i_lev) = (sublevs(ic, j_core_buoy, i_lev) - sublevs(ic, j_delta_tv, i_lev));
       } }
     } }
@@ -267,10 +278,10 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
   if ((!l_to_full_level)) {
     l_reverse = true;
     fields_k_conserved_vars(n_points, n_points, n_fields_tot, l_reverse, ptr(det_fields));
-    { const int _e20 = n_fields_tot;
-    for (i_field = 1; i_field <= _e20; ++i_field) {
-      { const int _e21 = n_points;
-      for (ic = 1; ic <= _e21; ++ic) {
+    { const int _e23 = n_fields_tot;
+    for (i_field = 1; i_field <= _e23; ++i_field) {
+      { const int _e24 = n_points;
+      for (ic = 1; ic <= _e24; ++ic) {
         ent_fields(ic, i_field) = det_fields(ic, i_field);
       } }
     } }
@@ -282,7 +293,11 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
   l_ent = false;
   entdet_res_source(n_points, n_points, n_points_res, n_fields_tot, l_ent, ptr(det_mass_d), ptr(det_fields), ptr(res_source_super), ptr(res_source_fields));
   if (plume_model_diags.det_mass_d.flag) {
-    throw std::runtime_error("conv_level_step: lines 730-733 not ported (not run in the BOMEX reference)");
+    i_diag = plume_model_diags.det_mass_d.i_super;
+    { const int _e25 = n_points;
+    for (ic = 1; ic <= _e25; ++ic) {
+      diags_super(ic, i_diag) = det_mass_d(ic);
+    } }
   }
   if ((plume_model_diags.det_fields.n_diags > 0)) {
     throw std::runtime_error("conv_level_step: lines 736-740 not ported (not run in the BOMEX reference)");
@@ -291,8 +306,8 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
     throw std::runtime_error("conv_level_step: lines 744-747 not ported (not run in the BOMEX reference)");
   }
   calc_virt_temp(n_points, max_points, &par_conv_mean_fields(1, i_temperature), &par_conv_mean_fields(1, i_q_vap), &par_conv_mean_fields(1, i_qc_first), ptr(par_mean_virt_temp));
-  { const int _e22 = n_points;
-  for (ic = 1; ic <= _e22; ++ic) {
+  { const int _e26 = n_points;
+  for (ic = 1; ic <= _e26; ++ic) {
     sublevs(ic, j_mean_buoy, i_next(ic)) = (par_mean_virt_temp(ic) - ((sublevs(ic, j_env_tv, i_next(ic)) + sublevs(ic, j_delta_tv, i_next(ic)))));
     sublevs(ic, j_massflux_d, i_next(ic)) = par_conv_super(ic, i_massflux_d);
   } }

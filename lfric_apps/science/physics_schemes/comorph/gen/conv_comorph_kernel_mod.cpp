@@ -21,6 +21,7 @@
 #include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
 #include "science/physics_schemes/comorph/modules/calc_conv_incs_mod.hpp"
 #include "science/physics_schemes/um/modules/umprintmgr.hpp"
+#include "science/physics_schemes/comorph/modules/constants_mod.hpp"
 #include "science/physics_schemes/um/modules/timestepping_config_mod.hpp"
 #include "science/physics_schemes/um/modules/microphysics_config_mod.hpp"
 #include "science/physics_schemes/comorph/gen/set_constants_from_um.hpp"
@@ -80,6 +81,7 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
   using calc_conv_incs_mod::i_call_save_before_conv;
   using calc_conv_incs_mod::i_call_diff_to_get_incs;
   using umprintmgr::newline;
+  using constants_mod::rmdi;
   using timestepping_config_mod::outer_iterations;
   using microphysics_config_mod::prog_tnuc;
   using microphysics_config_mod::microphysics_casim;
@@ -645,16 +647,24 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
   comorph_diags.dndraft.par.massflux_d.field_3d = down_flux_half.view();
   if ((outer == outer_iterations)) {
     if ((!(entrain_up.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2321-2325 not ported (not run in the BOMEX reference)");
+      ent_up = A3<double>(1, row_length, 1, rows, 1, nlayers);
+      comorph_diags.updraft.plume_model.ent_mass_d.request.x_y_z = true;
+      comorph_diags.updraft.plume_model.ent_mass_d.field_3d = ent_up.view();
     }
     if ((!(entrain_down.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2328-2332 not ported (not run in the BOMEX reference)");
+      ent_down = A3<double>(1, row_length, 1, rows, 1, nlayers);
+      comorph_diags.dndraft.plume_model.ent_mass_d.request.x_y_z = true;
+      comorph_diags.dndraft.plume_model.ent_mass_d.field_3d = ent_down.view();
     }
     if ((!(detrain_up.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2335-2339 not ported (not run in the BOMEX reference)");
+      det_up = A3<double>(1, row_length, 1, rows, 1, nlayers);
+      comorph_diags.updraft.plume_model.det_mass_d.request.x_y_z = true;
+      comorph_diags.updraft.plume_model.det_mass_d.field_3d = det_up.view();
     }
     if ((!(detrain_down.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2342-2346 not ported (not run in the BOMEX reference)");
+      det_down = A3<double>(1, row_length, 1, rows, 1, nlayers);
+      comorph_diags.dndraft.plume_model.det_mass_d.request.x_y_z = true;
+      comorph_diags.dndraft.plume_model.det_mass_d.field_3d = det_down.view();
     }
   }
   if (l_pc2_homog_conv_pressure) {
@@ -727,27 +737,30 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
   } }
   if ((outer == outer_iterations)) {
     if ((!(lowest_cca_2d.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2524-2526 not ported (not run in the BOMEX reference)");
-    }
-    if (l_spherical_coord) {
       { const int _e35 = row_length;
       for (i = 1; i <= _e35; ++i) {
-        { const int _e36 = (nlayers - 1);
-        for (k = 1; k <= _e36; ++k) {
+        lowest_cca_2d(map_2d(1, i)) = lcca(i, 1);
+      } }
+    }
+    if (l_spherical_coord) {
+      { const int _e36 = row_length;
+      for (i = 1; i <= _e36; ++i) {
+        { const int _e37 = (nlayers - 1);
+        for (k = 1; k <= _e37; ++k) {
           r_sq_fact(i, 1, k) = fipow(((r_theta_levels(i, 1, k) / r_theta_levels(i, 1, 0))), 2);
         } }
       } }
     } else {
-      for (int _i39 = 1; _i39 <= (nlayers - 1); ++_i39)
-        for (int _i38 = 1; _i38 <= rows; ++_i38)
-          for (int _i37 = 1; _i37 <= row_length; ++_i37)
-            r_sq_fact(_i37, _i38, _i39) = 1.0;
+      for (int _i40 = 1; _i40 <= (nlayers - 1); ++_i40)
+        for (int _i39 = 1; _i39 <= rows; ++_i39)
+          for (int _i38 = 1; _i38 <= row_length; ++_i38)
+            r_sq_fact(_i38, _i39, _i40) = 1.0;
     }
-    { const int _e40 = row_length;
-    for (i = 1; i <= _e40; ++i) {
+    { const int _e41 = row_length;
+    for (i = 1; i <= _e41; ++i) {
       cv_qw_sink = (-(((rho_dry_tq(i, 1, 1) * z_rho(i, 1, 2)) * r_sq_fact(i, 1, 1)) * ((q_inc(i, 1, 1) + qcl_inc(i, 1, 1)))));
-      { const int _e41 = (nlayers - 1);
-      for (k = 2; k <= _e41; ++k) {
+      { const int _e42 = (nlayers - 1);
+      for (k = 2; k <= _e42; ++k) {
         cv_qw_sink = (cv_qw_sink - (((rho_dry_tq(i, 1, k) * ((z_rho(i, 1, (k + 1)) - z_rho(i, 1, k)))) * r_sq_fact(i, 1, k)) * ((q_inc(i, 1, k) + qcl_inc(i, 1, k)))));
       } }
       cv_qw_sink = (cv_qw_sink * recip_timestep);
@@ -758,10 +771,10 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
       }
     } }
   }
-  { const int _e42 = nlayers;
-  for (k = 1; k <= _e42; ++k) {
-    { const int _e43 = row_length;
-    for (i = 1; i <= _e43; ++i) {
+  { const int _e43 = nlayers;
+  for (k = 1; k <= _e43; ++k) {
+    { const int _e44 = row_length;
+    for (i = 1; i <= _e44; ++i) {
       dt_conv((map_wth(1, i) + k)) = (dtheta_conv(i, 1, k) * exner_theta_levels(i, 1, k));
       dmv_conv((map_wth(1, i) + k)) = q_inc(i, 1, k);
       dmcl_conv((map_wth(1, i) + k)) = qcl_inc(i, 1, k);
@@ -772,36 +785,43 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
     throw std::runtime_error("conv_comorph_code: lines 2573-2578 not ported (not run in the BOMEX reference)");
   }
   if (l_mcr_qrain) {
-    { const int _e44 = row_length;
-    for (i = 1; i <= _e44; ++i) {
-      { const int _e45 = nlayers;
-      for (k = 1; k <= _e45; ++k) {
+    { const int _e45 = row_length;
+    for (i = 1; i <= _e45; ++i) {
+      { const int _e46 = nlayers;
+      for (k = 1; k <= _e46; ++k) {
         m_r((map_wth(1, i) + k)) = qrain_conv(i, 1, k);
       } }
       m_r((map_wth(1, i) + 0)) = m_r((map_wth(1, i) + 1));
     } }
   }
   if (l_mcr_qgraup) {
-    { const int _e46 = row_length;
-    for (i = 1; i <= _e46; ++i) {
-      { const int _e47 = nlayers;
-      for (k = 1; k <= _e47; ++k) {
+    { const int _e47 = row_length;
+    for (i = 1; i <= _e47; ++i) {
+      { const int _e48 = nlayers;
+      for (k = 1; k <= _e48; ++k) {
         m_g((map_wth(1, i) + k)) = qgraup_conv(i, 1, k);
       } }
       m_g((map_wth(1, i) + 0)) = m_g((map_wth(1, i) + 1));
     } }
   }
-  for (int _i48 = 1; _i48 <= row_length; ++_i48)
-    up_flux_half(_i48, 1, nlayers) = 0.0;
-  if ((!(massflux_up_half.p == nullptr))) {
-    throw std::runtime_error("conv_comorph_code: lines 2600-2608 not ported (not run in the BOMEX reference)");
-  }
   for (int _i49 = 1; _i49 <= row_length; ++_i49)
-    down_flux_half(_i49, 1, nlayers) = 0.0;
-  { const int _e50 = n_conv_levels;
-  for (k = 1; k <= _e50; ++k) {
-    { const int _e51 = row_length;
-    for (i = 1; i <= _e51; ++i) {
+    up_flux_half(_i49, 1, nlayers) = 0.0;
+  if ((!(massflux_up_half.p == nullptr))) {
+    { const int _e50 = nlayers;
+    for (k = 1; k <= _e50; ++k) {
+      { const int _e51 = row_length;
+      for (i = 1; i <= _e51; ++i) {
+        massflux_up_half(((map_w3(1, i) + k) - 1)) = (up_flux_half(i, 1, k) * g);
+        if (((k <= lcbase(i, 1)) || (lcbase(i, 1) == 0))) massflux_up_half(((map_w3(1, i) + k) - 1)) = 0.0;
+      } }
+    } }
+  }
+  for (int _i52 = 1; _i52 <= row_length; ++_i52)
+    down_flux_half(_i52, 1, nlayers) = 0.0;
+  { const int _e53 = n_conv_levels;
+  for (k = 1; k <= _e53; ++k) {
+    { const int _e54 = row_length;
+    for (i = 1; i <= _e54; ++i) {
       interp = (((z_theta(i, 1, k) - z_rho(i, 1, k))) / ((z_rho(i, 1, (k + 1)) - z_rho(i, 1, k))));
       massflux_up((map_wth(1, i) + k)) = (((((1.0 - interp)) * up_flux_half(i, 1, k)) * g) + ((interp * up_flux_half(i, 1, (k + 1))) * g));
       if (((k <= lcbase(i, 1)) || (lcbase(i, 1) == 0))) massflux_up((map_wth(1, i) + k)) = 0.0;
@@ -809,33 +829,63 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
     } }
   } }
   if (l_pc2_homog_conv_pressure) {
-    { const int _e52 = n_conv_levels;
-    for (k = 1; k <= _e52; ++k) {
-      { const int _e53 = row_length;
-      for (i = 1; i <= _e53; ++i) {
+    { const int _e55 = n_conv_levels;
+    for (k = 1; k <= _e55; ++k) {
+      { const int _e56 = row_length;
+      for (i = 1; i <= _e56; ++i) {
         pressure_inc_env((map_wth(1, i) + k)) = pres_inc_env(i, 1, k);
       } }
     } }
   }
   if ((outer == outer_iterations)) {
     if ((!(entrain_up.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2640-2648 not ported (not run in the BOMEX reference)");
+      { const int _e57 = n_conv_levels;
+      for (k = 1; k <= _e57; ++k) {
+        { const int _e58 = row_length;
+        for (i = 1; i <= _e58; ++i) {
+          entrain_up((map_wth(1, i) + k)) = (ent_up(i, 1, k) * g);
+          if (((k <= lcbase(i, 1)) || (lcbase(i, 1) == 0))) entrain_up((map_wth(1, i) + k)) = 0.0;
+        } }
+      } }
+      ent_up = decltype(ent_up)();
     }
     if ((!(entrain_down.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2651-2657 not ported (not run in the BOMEX reference)");
+      { const int _e59 = n_conv_levels;
+      for (k = 1; k <= _e59; ++k) {
+        { const int _e60 = row_length;
+        for (i = 1; i <= _e60; ++i) {
+          entrain_down((map_wth(1, i) + k)) = (ent_down(i, 1, k) * g);
+        } }
+      } }
+      ent_down = decltype(ent_down)();
     }
     if ((!(detrain_up.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2660-2668 not ported (not run in the BOMEX reference)");
+      { const int _e61 = n_conv_levels;
+      for (k = 1; k <= _e61; ++k) {
+        { const int _e62 = row_length;
+        for (i = 1; i <= _e62; ++i) {
+          detrain_up((map_wth(1, i) + k)) = (det_up(i, 1, k) * g);
+          if (((k <= lcbase(i, 1)) || (lcbase(i, 1) == 0))) detrain_up((map_wth(1, i) + k)) = 0.0;
+        } }
+      } }
+      det_up = decltype(det_up)();
     }
     if ((!(detrain_down.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2671-2677 not ported (not run in the BOMEX reference)");
+      { const int _e63 = n_conv_levels;
+      for (k = 1; k <= _e63; ++k) {
+        { const int _e64 = row_length;
+        for (i = 1; i <= _e64; ++i) {
+          detrain_down((map_wth(1, i) + k)) = (det_down(i, 1, k) * g);
+        } }
+      } }
+      det_down = decltype(det_down)();
     }
   }
   if (l_mom) {
-    { const int _e54 = n_conv_levels;
-    for (k = 1; k <= _e54; ++k) {
-      { const int _e55 = row_length;
-      for (i = 1; i <= _e55; ++i) {
+    { const int _e65 = n_conv_levels;
+    for (k = 1; k <= _e65; ++k) {
+      { const int _e66 = row_length;
+      for (i = 1; i <= _e66; ++i) {
         du_conv(((map_w3(1, i) + k) - 1)) = (dubydt_p(i, 1, k) * timestep);
         dv_conv(((map_w3(1, i) + k) - 1)) = (dvbydt_p(i, 1, k) * timestep);
       } }
@@ -847,10 +897,10 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
   if (l_conv_prog_dq) {
     throw std::runtime_error("conv_comorph_code: lines 2713-2727 not ported (not run in the BOMEX reference)");
   }
-  { const int _e56 = row_length;
-  for (i = 1; i <= _e56; ++i) {
-    { const int _e57 = n_conv_levels;
-    for (k = 1; k <= _e57; ++k) {
+  { const int _e67 = row_length;
+  for (i = 1; i <= _e67; ++i) {
+    { const int _e68 = n_conv_levels;
+    for (k = 1; k <= _e68; ++k) {
       dcfl_conv((map_wth(1, i) + k)) = (cf_liquid_conv(i, 1, k) - cf_liq((map_wth(1, i) + k)));
       dcff_conv((map_wth(1, i) + k)) = (cf_frozen_conv(i, 1, k) - cf_ice((map_wth(1, i) + k)));
       dbcf_conv((map_wth(1, i) + k)) = (bulk_cf_conv(i, 1, k) - cf_bulk((map_wth(1, i) + k)));
@@ -859,16 +909,16 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
     dcff_conv((map_wth(1, i) + 0)) = dcff_conv((map_wth(1, i) + 1));
     dbcf_conv((map_wth(1, i) + 0)) = dbcf_conv((map_wth(1, i) + 1));
   } }
-  { const int _e58 = row_length;
-  for (i = 1; i <= _e58; ++i) {
+  { const int _e69 = row_length;
+  for (i = 1; i <= _e69; ++i) {
     dt_conv((map_wth(1, i) + 0)) = ((dt_conv((map_wth(1, i) + 1)) * exner_in_wth((map_wth(1, i) + 0))) / exner_in_wth((map_wth(1, i) + 1)));
     dmv_conv((map_wth(1, i) + 0)) = dmv_conv((map_wth(1, i) + 1));
     dmcl_conv((map_wth(1, i) + 0)) = dmcl_conv((map_wth(1, i) + 1));
     dms_conv((map_wth(1, i) + 0)) = dms_conv((map_wth(1, i) + 1));
   } }
   if ((srf_ex_cnv_gust == ip_srfexwithcnv)) {
-    { const int _e59 = row_length;
-    for (i = 1; i <= _e59; ++i) {
+    { const int _e70 = row_length;
+    for (i = 1; i <= _e70; ++i) {
       if ((ccb(i, 1) > 0)) {
         dd_mf_cb(map_2d(1, i)) = massflux_down((map_wth(1, i) + ccb(i, 1)));
       } else {
@@ -876,49 +926,83 @@ void conv_comorph_code(int nlayers, int seg_len, int outer, double* rho_in_w3_p,
       }
     } }
   }
-  { const int _e60 = n_conv_levels;
-  for (k = 1; k <= _e60; ++k) {
-    { const int _e61 = row_length;
-    for (i = 1; i <= _e61; ++i) {
+  { const int _e71 = n_conv_levels;
+  for (k = 1; k <= _e71; ++k) {
+    { const int _e72 = row_length;
+    for (i = 1; i <= _e72; ++i) {
       cca((map_wth(1, i) + k)) = fmin2(cca_3d0(i, 1, k), 1.0);
       ccw((map_wth(1, i) + k)) = ccw_3d0(i, 1, k);
     } }
   } }
   if ((outer == outer_iterations)) {
     if ((!(cv_top.p == nullptr))) {
-      { const int _e62 = row_length;
-      for (i = 1; i <= _e62; ++i) {
+      { const int _e73 = row_length;
+      for (i = 1; i <= _e73; ++i) {
         cv_top(map_2d(1, i)) = static_cast<double>(cct(i, 1));
       } }
     }
     if ((!(cv_base.p == nullptr))) {
-      { const int _e63 = row_length;
-      for (i = 1; i <= _e63; ++i) {
+      { const int _e74 = row_length;
+      for (i = 1; i <= _e74; ++i) {
         cv_base(map_2d(1, i)) = static_cast<double>(ccb(i, 1));
       } }
     }
     if ((!(lowest_cv_top.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2785-2787 not ported (not run in the BOMEX reference)");
+      { const int _e75 = row_length;
+      for (i = 1; i <= _e75; ++i) {
+        lowest_cv_top(map_2d(1, i)) = static_cast<double>(lctop(i, 1));
+      } }
     }
     if ((!(lowest_cv_base.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2790-2792 not ported (not run in the BOMEX reference)");
+      { const int _e76 = row_length;
+      for (i = 1; i <= _e76; ++i) {
+        lowest_cv_base(map_2d(1, i)) = static_cast<double>(lcbase(i, 1));
+      } }
     }
     if ((!(pres_cv_top.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2797-2803 not ported (not run in the BOMEX reference)");
+      { const int _e77 = row_length;
+      for (i = 1; i <= _e77; ++i) {
+        if ((cct(i, 1) > 0)) {
+          pres_cv_top(map_2d(1, i)) = p_rho_levels(i, 1, cct(i, 1));
+        } else {
+          pres_cv_top(map_2d(1, i)) = rmdi;
+        }
+      } }
     }
     if ((!(pres_cv_base.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2806-2812 not ported (not run in the BOMEX reference)");
+      { const int _e78 = row_length;
+      for (i = 1; i <= _e78; ++i) {
+        if ((ccb(i, 1) > 0)) {
+          pres_cv_base(map_2d(1, i)) = p_rho_levels(i, 1, ccb(i, 1));
+        } else {
+          pres_cv_base(map_2d(1, i)) = rmdi;
+        }
+      } }
     }
     if ((!(pres_lowest_cv_top.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2817-2823 not ported (not run in the BOMEX reference)");
+      { const int _e79 = row_length;
+      for (i = 1; i <= _e79; ++i) {
+        if ((lctop(i, 1) > 0)) {
+          pres_lowest_cv_top(map_2d(1, i)) = p_rho_levels(i, 1, lctop(i, 1));
+        } else {
+          pres_lowest_cv_top(map_2d(1, i)) = rmdi;
+        }
+      } }
     }
     if ((!(pres_lowest_cv_base.p == nullptr))) {
-      throw std::runtime_error("conv_comorph_code: lines 2826-2832 not ported (not run in the BOMEX reference)");
+      { const int _e80 = row_length;
+      for (i = 1; i <= _e80; ++i) {
+        if ((lcbase(i, 1) > 0)) {
+          pres_lowest_cv_base(map_2d(1, i)) = p_rho_levels(i, 1, lcbase(i, 1));
+        } else {
+          pres_lowest_cv_base(map_2d(1, i)) = rmdi;
+        }
+      } }
     }
-    { const int _e64 = row_length;
-    for (i = 1; i <= _e64; ++i) {
-      { const int _e65 = bl_levels;
-      for (k = 1; k <= _e65; ++k) {
+    { const int _e81 = row_length;
+    for (i = 1; i <= _e81; ++i) {
+      { const int _e82 = bl_levels;
+      for (k = 1; k <= _e82; ++k) {
         tke_bl((map_wth(1, i) + k)) = fmin2(max_tke, fmax2(tke_bl((map_wth(1, i) + k)), fipow(((massflux_up((map_wth(1, i) + k)) / (((g * rho_wet_tq(i, 1, k)) * fmin2(0.5, fmax2(0.05, cca_2d(map_2d(1, i)))))))), 2)));
       } }
     } }

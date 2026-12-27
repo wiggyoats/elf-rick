@@ -2,9 +2,11 @@
 // ground by a Poisson equation for the exner pressure whose right-hand side is the divergence of the geostrophic wind at the surface.
 //
 // The equation is solved by as many Jacobi sweeps as a panel has cells along a side. With pmsl_halo_calcs a sweep reaches into the halo, one row less
-// each time, and the halo is exchanged when it is used up; without it before every sweep. Each cell is computed from the same numbers in the
+// each time, and the halo is exchanged when it is used up. The sweep that would reach no halo row smooths nothing: PSyclone 3.3.1 declares the invoke's
+// last two arguments in the other order than it passes them, so the kernel gets the halo depth as the extent of its stencil, and at an extent of 0
+// it copies (UPSTREAM_ISSUES N74). One sweep in max_halo_depth is lost so, and without pmsl_halo_calcs every one. Each cell is computed from the same numbers in the
 // same order whichever process computes it, with one exception, which is the Fortran's too: dx_at_w2 on the faces two processes share. Each process divides
-// by the face area of the cell it visited last (calc_dA_at_w2_kernel), so the two can differ in the last bit, until the first sweep in the halo exchanges
+// by the face area of the cell it visited last (calc_dA_at_w2_kernel), so the two can differ in the last bit, until the first sweep exchanges
 // dx_at_w2 and gives both the owner's value. The Fortran keeps one dx_at_w2 for the whole model, so from then on the 3D shear, the horizontal mixing and
 // SKEB see the exchanged values as well. Hence the shared get_dx_at_w2 here and stph_dx_exchanged.
 #include <algorithm>
@@ -77,22 +79,27 @@ void AtmPhysics::mean_sea_level_pressure() {
   // um_domain_init: n_iter_pmsl = cells_per_side
   const int cells_per_panel = mesh.local_mesh().ncells_global / mesh.local_mesh().npanels;
   const int n_iter_pmsl = static_cast<int>(std::lround(std::sqrt(static_cast<double>(cells_per_panel))));
-  const bool dx_was_dirty = max_halo_depth > 1 && dx_at_w2.is_dirty(max_halo_depth - 1);
+  // The first sweep's exchange: with the two arguments swapped it runs to (and exchanges) one row more than it is meant to
+  if (dx_at_w2.is_dirty(max_halo_depth)) {
+    dx_at_w2.halo_exchange(max_halo_depth);
+    stph_dx_exchanged(dx_at_w2);
+  }
   int counter = 0;
   bool done = false;
   for (int n = 1; n <= n_iter_pmsl / max_halo_depth + 1 && !done; ++n)
     for (int depth = max_halo_depth - 1; depth >= 0; --depth) {
-      // (The Fortran asks for a stencil of depth + 1 cells and exchanges exner_m to that depth, but reads the nearest only. A stencil of one cell
-      // read from cells `depth` into the halo needs, and so exchanges, the same rows.)
-      invoke(pk::pmsl_solve_kernel{}, dx_at_w2, f_func, stencil(exner_m, 1), m.height_wth, exner_sm, lfric::psy::halo_depth(depth));
-      copy_field_halo(exner_m, exner_sm, depth);
+      // The Fortran's sweep has a stencil of `depth` cells, of which it reads the nearest, and runs to row depth + 1 of the halo. That row is
+      // made from one that is out of date, and no later sweep reads it for a cell that counts, so this one stops at row `depth`.
+      if (depth > 0) {
+        invoke(pk::pmsl_solve_kernel{}, dx_at_w2, f_func, stencil(exner_m, 1), m.height_wth, exner_sm, lfric::psy::halo_depth(depth));
+        copy_field_halo(exner_m, exner_sm, depth);
+      }
       counter = counter + 1;
       if (counter == n_iter_pmsl) {
         done = true;
         break;
       }
     }
-  if (dx_was_dirty) stph_dx_exchanged(dx_at_w2);
 
   const Field pmsl(fs, "pmsl");
   invoke(pk::inc_X_powreal_a_kernel{}, exner_m, pc::recip_kappa);
