@@ -236,7 +236,7 @@ void ResidentArray::make_second() const {
 }
 
 // The device has the current values: the host gets them.
-void ResidentArray::bring_home(const bool to_write) const {
+void ResidentArray::bring_home() const {
   const std::size_t bytes = host_.size() * 8;
   Moved m;
   m.home = double(bytes);
@@ -246,7 +246,6 @@ void ResidentArray::bring_home(const bool to_write) const {
     std::copy(second_.begin(), second_.end(), host_.begin());
     return;
   }
-  devphys::advise_read_mostly(host_.data(), bytes, !to_write);
   devphys::prefetch(host_.data(), bytes, false);
 }
 
@@ -256,7 +255,7 @@ void ResidentArray::host_read_slow() const {
   if (state() == at_both && compared_.load(std::memory_order_acquire) == epoch) return;
   const std::lock_guard<std::mutex> hold(lock());
   if (state() == at_device) {
-    bring_home(false);
+    bring_home();
     compared_.store(epoch, std::memory_order_release);
     state_.store(at_both, std::memory_order_release);
   } else if (state() == at_both && compared_.load() != epoch) {
@@ -269,12 +268,10 @@ void ResidentArray::host_write_slow() {
   const std::lock_guard<std::mutex> hold(lock());
   const int s = state();
   if (s == at_host) return;  // (another thread was first)
-  if (s == at_device) bring_home(true);
+  if (s == at_device) bring_home();
   if (mode() == Mode::check) {
     if (s == at_both) compare("read by the host");
     std::fill(second_.begin(), second_.end(), poison());
-  } else if (s == at_both) {
-    devphys::advise_read_mostly(host_.data(), host_.size() * 8, false);
   }
   state_.store(at_host, std::memory_order_release);
 }
@@ -291,8 +288,6 @@ double* ResidentArray::host_overwrite() {
     if (state() == at_both) compare("read by the host");
     else must_be_poison(host_, "host");
     std::fill(second_.begin(), second_.end(), poison());
-  } else {
-    devphys::advise_read_mostly(host_.data(), host_.size() * 8, false);
   }
   state_.store(at_host, std::memory_order_release);
   return host_.data();
@@ -319,14 +314,11 @@ double* ResidentArray::device(const bool written) const {
       must_be_poison(second_, "device");
       std::copy(host_.begin(), host_.end(), second_.begin());
     } else {
-      devphys::advise_read_mostly(host_.data(), bytes, !written);
       devphys::prefetch(host_.data(), bytes, true);
     }
   } else if (two) {
     if (state() == at_both) compare("read by the device");
     else must_be_poison(host_, "host");
-  } else if (written && state() == at_both) {
-    devphys::advise_read_mostly(host_.data(), bytes, false);
   }
   if (written) {
     if (two && state() != at_device) std::fill(host_.begin(), host_.end(), poison());
@@ -353,9 +345,8 @@ double* ResidentArray::device_overwrite() {
     else must_be_poison(state() == at_host ? second_ : host_, state() == at_host ? "device" : "host");
     std::fill(host_.begin(), host_.end(), poison());
     std::fill(second_.begin(), second_.end(), poison());
-  } else if (state() != at_device) {
-    devphys::advise_read_mostly(host_.data(), bytes, false);
-    if (state() == at_host) devphys::prefetch(host_.data(), bytes, true);
+  } else if (state() == at_host) {
+    devphys::prefetch(host_.data(), bytes, true);
   }
   state_.store(at_device, std::memory_order_release);
   return mode() == Mode::check ? second_.data() : host_.data();

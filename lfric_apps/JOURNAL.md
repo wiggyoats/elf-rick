@@ -5358,7 +5358,7 @@ port matched the Fortran on the first run: the planar inflation stretch lives on
 The rose-stem StratTrop tasks (`chemistry` opt) need FastJX spectral files, a chemistry start dump and updating
 emission ancillaries, none of which are here. Prescribed photolysis (`photol_scheme='prescribed'`) avoids the
 spectral files, and the StratTrop tracers get fixed values on an analytic start, but the twelve StratTrop emission
-fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISSUES N21). `make_glob_cases.sh
+fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISSUES N72). `make_glob_cases.sh
 gal10-strattrop` makes the case; it has no reference. Going on needs either setting those fields in the reference
 Fortran (a local patch to the reference) or the emission ancillaries (item 10).
 
@@ -5700,7 +5700,7 @@ other W2 boundary-layer conversions (`map_physics_winds` of the surface stress, 
 faces and exchange nothing in the Fortran either. The 6-rank cases with native-W2 transport, Smagorinsky or smp_init_wind keep the
 exchanged copy (unchanged behaviour).
 
-## 2026-12-14 — StratTrop from the real dump: the Fortran runs, N21 avoided; the port not started
+## 2026-12-14 — StratTrop from the real dump: the Fortran runs, N72 avoided; the port not started
 
 Case `glob-gal10-dump-strattrop` (`make_glob_cases.sh gal10-dump-strattrop`): glob-gal10-dump-ancil-upd with the suite's `chemistry` opt
 (StratTrop, FastJX through a `fastj` link, `updating`) and `ukca`, stand-in emission ancillaries (12 StratTrop and 13 GLOMAP ones, new
@@ -7274,7 +7274,7 @@ names, the CUDA side were put through `g++ -fsyntax-only`; nvcc has not seen any
 - **What replaces it** (`lfric_core/support/device_mirror_cache.hpp`, which states the rules): value-held arrays keep a device buffer
   with a shadow of its bytes, compared in full on every call; an entry the kernel can write is invalid from before the launch until
   it has been copied back. Constants are compared the same way. Fields held by reference are never cached (managed memory is
-  coherent); inputs get the read-mostly advice, and what the next device kernel reads is not sent back. The arena is one device buffer.
+  coherent); inputs get the read-mostly advice (removed on 2026-12-23: wrong results on a full card), and what the next device kernel reads is not sent back. The arena is one device buffer.
 - **With the switch off** `bl_exp` and `bl_imp` do what the tested code of `device-bl` did, statement for statement, through the shared
   code: `MirrorSet` calls the same `devphys::mirror(r, name, slot++)` in the same order (so the same slots), `launch_columns` has the same
   chunk size, managed arena slot and launch loop, then `wait()`, then `Mirror::out()` for the outputs and `Mirror::done()` for the inputs. What
@@ -7404,7 +7404,7 @@ Clashes that git did not see, and what was done:
 - **Looked at and left:** three tools with the same purpose (`bl_device_traps.py`, `device_traps.py` with `device_checks.py`, the checks inside `gen_conv_device.py`),
   and two launch supports (`dev_arena.hpp` with `device_mirror_cache.hpp`, `dev_column.hpp`), which could be one; the names do not collide. `bl_du_device_gen.hpp` is
   included by two files, each with its own `static` upload and constants. The switches of the branches have different names. `N21` is used twice
-  in `UPSTREAM_ISSUES.md`, since before these branches.
+  in `UPSTREAM_ISSUES.md`, since before these branches (the second, the `emiss_*` fields, has been N72 since 2026-12-26).
 
 Syntax-checked (g++, one file at a time): `gungho_model.cpp`, `atm_physics.cpp`, `ancil.cpp`, `coarse_aerosol.cpp`, `nudging.cpp`, `stochastic_physics.cpp`, `bl_exp.cpp`,
 `bl_imp.cpp`, `conv_gr.cpp`, `mphys.cpp`; the ones with column arrays also with `LFRIC_DYNAMIC_COLUMN_SCRATCH`. No CUDA code was seen by a compiler.
@@ -8091,6 +8091,135 @@ Syntax-checked: every changed .cpp of `gungho_model`, `xios_output.cpp`, `coordi
 
 To verify: `verify/PLAN.md`, beside the worktrees.
 
+## 2026-12-22 The rest of the suite's cheap diagnostics (branch `more-diagnostics`, from `start-dump-options` at 7c6d4dbc with `integration-next` merged in; NOT BUILT, NOT TESTED)
+
+- **71 more of the ids the suite asks for:** 55 optional outputs of ported kernels, 7 wind stresses and neutral winds, 9 single algorithms. 40 are left (DIAGNOSTIC_AUDIT.md). SUITE_STATUS.md: 45 tasks still
+  ask for one, 15 of them, the 13 regional tasks among them, only for the mean sea level pressure.
+- **Mostly wiring.** The converted SOCRATES code already had the clear-sky, band and cloud diagnostics; `sw.cpp` stopped before pointing at them, and `set_weight_blue` did not take a wavelength (the ultraviolet's). The
+  orographic drag had its stresses. New code: `mphys_reflec` (UM), `casim_reflec`, the snow melt and longwave fluxes in `jules_imp` and under it, `zht` and `oblen` in `bdy_expl2`, `column_diags.hpp`.
+- **Convection** uses the outputs written on `device-conv` as they are, still behind `LFRIC_UNVERIFIED=1`: a run whose files ask for one stops without it. The `-opt-out` tests set it. When they have been compared, take the names out of
+  `unverified_outputs` in `conv_gr.cpp`.
+- **CoMorph, Lambert-Lewis and HoC** send their own lists under shared ids, and the port wrote none of them. With the lists in the table the refusal by scheme is gone. CoMorph's optional outputs have no switch like the one above and have
+  never been compared either.
+- **Device.** `jules_exp`, `jules_extra`, `conv_gr` and the radiation make the outputs there. `bl_exp`, `jules_imp`, `mphys` and `orographic_drag` with segments of several columns send the call to the host. The generators wrote the headers again;
+  `mphys_reflec` is cut out of the microphysics' copy. No CUDA compiler has seen this.
+- **Decisions.** Fields the Fortran leaves unset are 0 (N56, N57). `optional_diagnostic` makes a field only with `write_diag` and XIOS on, so a run without diagnostics keeps its paths. The `-fields-out` cases have the field lists they had on
+  `start-dump-options`; the new ids are in the `-opt-out` cases, a file for each group, so that one wrong field does not hide the rest.
+- **Doubts.** (1) Clear-sky and band sums on the device path of the radiation: read, never run for these outputs. (2) `radar`: `casim_reflec` calls `tidy_qin` on the column after its tendencies are out, as the Fortran does. (3) JULES' fluxes of tiles
+  without points. (4) The derived fields used by the column diagnostics are those the port holds at the end of the step, the prognostics the model's own. (5) `integration-next` was merged by hand in seven files; its owner should merge this branch, not repeat it.
+
+**To verify** (the bases `glob-gal10-dump-ancil`, `-mpi6`, `-murk-casim`, `glob-coma9`, `scm-llcs`, `lam-3dte-seuk` have references):
+
+```
+cd lfric_apps
+cmake --preset release && nice -n 10 cmake --build --preset release -j8
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500        # nothing existing may change: the kernels' captures (kcap_*) first
+for g in tools/gen_*_device.py; do python3 $g --check; done
+cd reference/scripts
+X=$PWD/../install/lfric_atm.xios-par-notrap
+bash make_glob_cases.sh gal10-dump-ancil-opt-out gal10-dump-ancil-opt-out-mpi6 gal10-dump-ancil-murk-casim-opt-out coma9-opt-out scm-llcs-opt-out 3dte-seuk-opt-out
+bash run_atm.sh glob-gal10-dump-ancil-opt-out "$X" 1; bash run_atm.sh glob-gal10-dump-ancil-opt-out-mpi6 "$X" 6
+for c in glob-gal10-dump-ancil-murk-casim-opt-out glob-coma9-opt-out scm-llcs-opt-out lam-3dte-seuk-opt-out; do bash run_atm.sh $c "$X" 1; done
+cd ../.. && cmake --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'opt_out|fields_out'
+# then a CUDA build, and the same tests with LFRIC_CONV_DEVICE=1, LFRIC_RAD_DEVICE=1 and the surface kernels' switches (ATM_SUITE_ROADMAP.md)
+```
+
+### 2026-12-22 (more diagnostics, second part) - Guards, mean sea level pressure, pressure levels, potential vorticity (NOT BUILT, NOT TESTED)
+
+Branch `more-diagnostics`. Syntax-checked only (host flags; nothing CUDA).
+
+**Written**
+- **One guard for everything uncompared.** `unverified_diagnostics.inc` lists 209 ids whose values come from code that no reference case or capture compares: CoMorph's and Gregory-Rowntree's optional
+  outputs, the reflectivity, the other optional outputs, whatever `made_diags.cpp`, `cld_diags.hpp` and `column_diags.hpp` compute, and all that is new here. The check is with the refusal of
+  unported ids at the start of the run; `LFRIC_UNVERIFIED=1` turns it into a warning. `conv_gr` keeps its own check, for captures replayed without a model. The list was made by comparing the
+  table with the ids that existing reference cases sample (57 of 616), so no existing test is refused.
+- **`processed__pmsl`** (`pmsl.cpp`, `pmsl_kernels.hpp`), with `processed__pmsl_unsmooth`.
+- **Pressure levels** (`plev_diags.cpp`, `kernel/pres_lev_diags.hpp`), the aviation thicknesses and snow probability, `plev__mv_clim` and `plev__pv` (no suite file has these two).
+- **`plev__xi3`, `aviation__uv_wind_divergence`, `processed__pv_on_theta_levs`, `processed__theta_on_pv2`** (`vorticity_diags.cpp`, `vorticity_kernels.hpp`): the vorticity in W2 (weak projection
+  onto W1, strong curl) or W1, projected to longitude, latitude and radius components; Ertel's potential vorticity.
+- `Output::axis_values` (get_axis_values) in the XIOS layer.
+- Cases `gal10-dump-ancil-plev-opt-out` and `-plevclim-opt-out`, on 1 and 6 ranks; three more groups in `3dte-seuk-opt-out` (a limited area).
+- From the review of `0ac0125e`: `turbulence__rdz_tq` of the HoC scheme named a dummy argument (its case would have stopped part-way); `diagnostic_audit.py` now stops on a field name nothing
+  in the port has, on a convection output that only `conv_gr` would refuse, and when `--cases` finds no case; a call site whose optional diagnostics no file takes does nothing after its first step.
+
+**Mean sea level pressure and the number of ranks.** Read, not run. The sweeps are Jacobi's, from one field into another, so the order of the cells does not matter, and a halo cell is computed from the same
+numbers in the same order as its owner computes it. The one input that differs between ranks is `dx_at_w2` on a partition's edges, by the last bit (`calc_dA_at_w2` keeps the value of the cell visited last). The Fortran
+exchanges it in the first sweep that reaches the halo, and the field is the model's shared one, so the diagnostic can alter the shear, the mixing and SKEB on several ranks, and its own later
+values (UPSTREAM_ISSUES N58). The port shares the field the same way: `get_dx_at_w2`, and `stph_dx_exchanged` for SKEB's copy. `apply_viscosity` in `ffsl.cpp` still has a copy of its own.
+
+**Decisions**
+- The sweep is given a stencil of one cell, where the Fortran asks for depth + 1 and reads the nearest. The halo exchanged is the same depth.
+- `plev__thetaw` and the thicknesses are made from fields already zeroed outside the model when the `_clim` form is asked for in the same step, as in the Fortran (N59). `-plevclim-opt-out` covers it.
+- In a model no deeper than 200 m or 2000 m the Fortran's extrapolation level is unset; the port takes the top level.
+- UKCA's five stay refused: they need its diagnostic request tables.
+- `xi1`, `xi2`, `xi3` and `potential_vorticity` on model levels stay refused; no suite file has them.
+
+**Least sure of**
+- `dx_at_w2`'s halo state against the Fortran's over a long run, where other code exchanges the field too.
+- The averages XIOS makes of the XML's products (`plev__uu_clim` and so on): the port relies on XIOS having the two factors active.
+- The rounding of `MATMUL(TRANSPOSE(jac_inv), v)` in the potential vorticity: written as the W1 mass matrix has it.
+- `x**0.5` as `pow`, not `sqrt`, for the modulus of the potential vorticity.
+
+**To verify** (the 1-rank and 6-rank Fortran references first)
+```
+cd lfric_apps/reference/scripts
+X=reference/install/lfric_atm.xios-par-notrap
+bash make_glob_cases.sh gal10-dump-ancil-plev-opt-out gal10-dump-ancil-plevclim-opt-out 3dte-seuk-opt-out
+bash make_glob_cases.sh gal10-dump-ancil-plev-opt-out-mpi6 gal10-dump-ancil-plevclim-opt-out-mpi6
+for c in glob-gal10-dump-ancil-plev-opt-out glob-gal10-dump-ancil-plevclim-opt-out lam-3dte-seuk-opt-out; do bash run_atm.sh $c "$X" 1; done
+for c in glob-gal10-dump-ancil-plev-opt-out-mpi6 glob-gal10-dump-ancil-plevclim-opt-out-mpi6; do bash run_atm.sh $c "$X" 6; done
+cd ../.. && cmake --preset release && cmake --build --preset release
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500 -R 'opt_out|fields_out|aero_out|bomex_out'
+flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500      # nothing else may change
+# then a CUDA build: pmsl and the vorticity run on the device
+```
+
+## 2026-12-23 - Wrong results with device memory nearly full: the read-mostly advice (branch gpu-launch-check)
+
+- **Seen:** with all the `LFRIC_*_DEVICE` switches, every atmosphere test on one rank that fits the 8 GB card matched the Fortran, but 35 of the first 40 on six ranks failed: other checksums, solvers that did
+  not converge, illegal addresses, timeouts. Each switch alone passed `glob_aqua_mpi6`.
+- **Cause:** `cudaMemAdviseSetReadMostly`, which `MirrorSet` (`LFRIC_BL2_DEVICE=1`) set on the kernels' inputs, together with `LFRIC_CONV_DEVICE=1` and a card so full that managed memory is evicted. Six ranks
+  are not needed: `glob_aqua` on one rank with 5100 or 5300 MB held by another process was wrong in 7 of 8 runs with the advice and in none of 8 without. On six ranks, without it: 4 of 4 right with
+  RAD + BL2 + CONV, and 1 of 1 with all nine. By CUDA's documentation the advice does not change results, so this may be a fault of the driver (595.112.07); that is not shown.
+- **Fix:** the advice is gone. The first runs were not slower without it, but later ones on a nearly full card were: all nine switches, `glob_aqua`, 5100 MB held, took 34 s with
+  the advice (wrong answer) and more than 1000 s without it (right for as long as it ran). With 4500 MB held it takes the normal time.
+- **Checked** (145334ee): CPU suite 695 of 695; GPU 699 of 714, the 15 known failures. BL2 + CONV on a nearly full card: 9 of 12 right, 2 timeouts, 1 stopped by `check_launch` (out of
+  memory), none wrong. All nine switches on one process: 156 of 158, the other two known. All nine on six processes still fail (8 of 33 passed; timeouts and illegal addresses, no wrong
+  answers): `TESTING.md`, "The optional GPU switches on a nearly full card".
+- **Ruled out** by runs that failed or passed all the same: MPS, Open MPI's single-copy transport, the deferred zeroing of fields, launches that fail unseen, scratch memory read before it is written.
+- **Also added:** `check_launch` after every column launch and in the radiation's fences (a failed launch was not looked for there); `LFRIC_POISON_SCRATCH=1` (arenas, thread stacks and the radiation's
+  buffers filled with 0xff before each launch); `tests/gpu_hold_memory.py` (a run with part of the card held).
+- **Still so:** with the card fuller than that (6200 MB held) the model, also without any switch, stops with an illegal address instead of a message about memory.
+
+## 2026-12-26 - more-diagnostics brought up to main, built and run on a CPU-only cloud machine (branch cloud/more-diagnostics-merge)
+
+- **Merge.** main at 46bcd45 into more-diagnostics at 2fa898f. Only this file conflicted; both sides are kept. main's launch check, scratch poisoning and removal of the read-mostly advice are in shared headers, so
+  the branch's generated device code takes them as it is: all nine `gen_*_device.py --check` pass, and `check_column_scratch.py` has no complaint. No CUDA compiler has seen the merge.
+- **Machine.** 4-core Intel Xeon (AVX-512), 16 GB, no GPU, GCC 13, glibc 2.39; release preset with XIOS, and with `LFRIC_SYSTEMD_RUN=OFF` (no user bus). With `OMP_WAIT_POLICY=passive` four 4-thread runs at once
+  take 4 s where they took over 100 s.
+- **Suite:** 304 of 459 pass, on this branch and on plain main alike, and every number the tests print is the same on both. (`glob_thai_isot` was killed once here, when other runs had used up the memory; it passes
+  on its own.) The 155 others: 94 stop and 30 are skipped, for files that are not in git; 31 differ from the committed references.
+- **The Fortran lfric_atm built here** (unmodified) was then run in a copy of `reference/`; nothing in `reference/` itself was changed for a test. `make_glob_cases.sh` makes the IAU, nudging, LBC, checkpoint and COSP inputs without Met
+  Office data, and gives the committed `configuration.nml` each time. With that, 76 of the 155 are IDENTICAL on both branches: 18 of the 19 atmosphere tests that differ, and 58 that had lacked files. The Fortran itself does
+  not give the committed numbers for those 18, so the cause is the CPU. The other 79:
+  - 65 need the start dump and its ancillaries, or the RADAER tables;
+  - 12 dynamics tests: 8 `gm_moist_metoffice` and the 4 `alt2` ones on 6 ranks. The Fortran gungho_model built here does not reproduce their references either (the two C48 tests were not tried); the port, which follows the
+    reference machine's `MATMUL`, matches neither (as on 2026-12-07);
+  - `bip_rce`: the Fortran needs more memory than there is;
+  - `lam_ral4_lbcfile_2T_seuk` (8 ranks): all log lines match, but the checksum of `mr2` is one unit in the last place off the Fortran's made here, on both branches. Not explained; it is not the number of threads or the order of the
+    MPI sum, and the 1-rank case matches.
+- **The new diagnostics against that Fortran,** with `LFRIC_UNVERIFIED=1`: bit for bit for the opt-out cases of `scm-llcs`, `glob-coma9` and `lam-3dte-seuk`, and for the `opt-out`, `plev` and `plevclim` groups on the analytic `glob-gal10`
+  (1 and 6 ranks) in place of the start dump's. Two faults were found and fixed:
+  - `plev__thetaw`: thetaw.F90's constants are single precision (N73).
+  - The XIOS variable `DT` was never set, so fields that the XML makes with `$DT` were wrong. **main has this fault:** its accumulated rain and snow are 0.
+- **Still wrong or missing**
+  - The Fortran stops on the `rad` group of the opt-out cases: `processed__sw_aer_optical_depth_rts` and `processed__lw_aer_optical_depth_rts` take the same name in the file as the `radiation__` fields. They need a `name=` of their own in
+    `make_glob_cases.sh`; the copy used here had one.
+  - 18 CoMorph outputs that `glob-coma9-opt-out` asks for stop the port (`conv_comorph_kernel_mod.cpp`, not ported: entrainment and detrainment, `massflux_up_half`, cloud base and top, `lowest_cca_2d`, and the ICAO heights made from
+    them). The case was compared without them.
+- **Not run:** the kernel captures (`kcap_*`, not in git); the committed opt-out cases on the start dump, so CASIM's reflectivity; anything on a GPU.
+
 ## 2026-12-22 - Fields that stay on the device between the physics kernels (branch device-residency). NOT BUILT, NOT TESTED
 
 Coding only: g++ `-fsyntax-only` on the host builds of every file that uses the store's fields, and on the changed device support with stand-ins for the CUDA
@@ -8156,3 +8285,11 @@ To verify (from `lfric_apps`), in this order:
   own; the start dump's ozone and sea temperature, and the fields made for the soil diagnostics, go through `import_field`, `setval` and the accessors. No pointer is kept across a kernel or a
   store loop. The made diagnostics' loops test the flag for each element, on steps that write them only.
 - To verify, besides the list above: `LFRIC_RESIDENT=check` with `regression_atm_scm_gal10_bomex_out`, `regression_atm_glob_gal10_dump_sd`, `regression_atm_glob_gal10_dump_fields` and `regression_atm_lam_3dte_seuk_ckpt_r3`.
+
+### Merged with more-diagnostics-merge (2026-12-27)
+
+- Conflicts: this file and UPSTREAM_ISSUES.md (both sides kept), `Store::orographic_drag` (the four stresses, which can be sampled now, are announced as written by the device kernel) and
+  `device_mirror_cache.hpp`.
+- **The read-mostly advice is gone here too.** main removed it from `MirrorSet` because results were wrong with it on a nearly full card (2026-12-23 above). This branch set it in six places of
+  `resident.cpp`, which no conflict pointed at. Results do not depend on it by the rules of `resident.hpp`; a field that both sides read between two writes now moves on page faults, so doubt 1 above weighs more.
+- `gen_atm_access.py --check` and the six `gen_*_device.py --check` pass.

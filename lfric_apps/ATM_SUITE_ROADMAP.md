@@ -118,7 +118,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
    Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks and the global ukca and casim-ukca cases, 1 and 6 ranks). UKCA nucleation (Vehkamaki and boundary layer) is done (2026-12-14): 24 steps bit for bit on 1 rank
    (`atm_glob_gal10_ukca_long`, `atm_glob_gal10_clim_cosp_long`) and on 6 ranks (`atm_glob_gal10_ukca_long_mpi6`, after Finding 13: the physics
-   now uses the local dA unless the Fortran exchanges it). StratTrop chemistry remains: the Fortran now runs it from the dump with stand-in emission ancillaries (case `glob-gal10-dump-strattrop`, 2026-12-14, so N21 is avoided), and the port now has the 80 chemistry tracers, the emission time axes, UKCA's StratTrop set-up and the chemistry (aerosol_ukca matches on all 8 steps when fed the Fortran's photolysis output, 2026-12-15); FastJX photolysis followed, and the 8-step StratTrop run is bit for bit with no help (test atm_glob_gal10_dump_strattrop, 2026-12-15; the solar cycle file and non-PC2 convective cloud followed on 2026-12-20 (`..._solcyc`, `..._solcyc_avg`, `..._nopc2`; the Fortran never applies the solar cycle, N41); the prescribed pseudo_photol scheme cannot be run by the Fortran (N40); see reference/kcap/ANCIL_PORT_NOTES.md). ~~The Smagorinsky Leonard term (rce)~~
+   now uses the local dA unless the Fortran exchanges it). StratTrop chemistry remains: the Fortran now runs it from the dump with stand-in emission ancillaries (case `glob-gal10-dump-strattrop`, 2026-12-14, so N72 is avoided), and the port now has the 80 chemistry tracers, the emission time axes, UKCA's StratTrop set-up and the chemistry (aerosol_ukca matches on all 8 steps when fed the Fortran's photolysis output, 2026-12-15); FastJX photolysis followed, and the 8-step StratTrop run is bit for bit with no help (test atm_glob_gal10_dump_strattrop, 2026-12-15; the solar cycle file and non-PC2 convective cloud followed on 2026-12-20 (`..._solcyc`, `..._solcyc_avg`, `..._nopc2`; the Fortran never applies the solar cycle, N41); the prescribed pseudo_photol scheme cannot be run by the Fortran (N40); see reference/kcap/ANCIL_PORT_NOTES.md). ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally
@@ -297,7 +297,8 @@ Written on 2026-12-22, NOT BUILT, NOT TESTED, and off unless asked for (all in o
 The tests `kcap_*_rad_device*` and `unit_rad_device*` choose the radiation's device path themselves, so in a CUDA build they run the new code
 without any switch. `tests/bench` measures from how many columns each switch pays.
 
-`LFRIC_UNVERIFIED=1` is something else: it lets `conv_gr` write optional outputs that were never compared with the Fortran, on host and device.
+`LFRIC_UNVERIFIED=1` is something else: it lets a run write diagnostics that were never compared with the Fortran (`unverified_diagnostics.inc`, and `conv_gr`'s own check),
+on host and device.
 
 Not done:
 - **Physics still on the host** (without those switches): `lw` and `sw` (SOCRATES), `mphys`, `conv_gr`, `sw_rad_tile`, `bl_imp2`, `bl_exp_du`, `bl_imp_du`, the JULES kernels, the two drag schemes and every other

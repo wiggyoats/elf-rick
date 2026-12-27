@@ -17,6 +17,10 @@ struct strnewsfdiag {
   // 1.5 m screen diagnostics (screen_tq fills them when l_screen_store; unallocated otherwise)
   bool l_screen_store = false;
   A2<double> t1p5m, q1p5m, t1p5m_ssi, q1p5m_ssi, t1p5m_surft, q1p5m_surft;
+  // the snow melt's heat flux (smlt), and the longwave fluxes of the land tiles and the sea-ice categories (unallocated otherwise)
+  bool l_lw_surft = false, l_lw_up_sice_weighted_cat = false;
+  A2<double> snomlt_surf_htf, lw_up_surft, lw_down_surft;
+  A3<double> lw_up_sice_weighted_cat;
   bool l_snice = false;  // snow mass-balance diagnostics (snow_jls throws if set)
 };
 

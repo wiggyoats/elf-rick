@@ -42,9 +42,6 @@ void prefetch(void* p, std::size_t bytes, bool to_device);
 // sent them ahead, and a runner neither moves them nor sends its results home.
 bool fields_stay();
 
-// Managed memory that is read on both sides may have a copy of its pages on each (a hint: the values are the same either way).
-void advise_read_mostly(void* p, std::size_t bytes, bool on);
-
 
 // Waits for the device and rethrows a failed launch.
 void wait();

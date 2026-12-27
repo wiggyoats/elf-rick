@@ -111,7 +111,7 @@ for t in ${@:-aqua}; do
                   # through the fastj link, ancil_option 'updating') but the NWP start dump (the suite's chemistry dump is missing, so the
                   # StratTrop tracers keep their fixed start values) and stand-in UKCA emission ancillaries (make_standin_ancils.py
                   # --ukca-emissions), which the Fortran reads only with ancil_option 'updating' (the emission fields are otherwise unset,
-                  # UPSTREAM_ISSUES N21). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
+                  # UPSTREAM_ISSUES N72). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
                   # initialised for dust_and_clim.
       d=$R/atm/glob-$t; mkdir -p "$d"
       upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim|gal10-dump-ancil-murk-upd) upd=1 ;; esac
@@ -344,7 +344,7 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-fields-mpi6|gal10-dump-fields-co1-mpi6|gal10-dump-fields-mg-mpi6|gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-fields-mpi6|gal10-dump-fields-co1-mpi6|gal10-dump-fields-mg-mpi6|gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-horizon-mpi6|gal10-dump-ancil-lake-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-ancil-caero-mpi6|gal10-dump-ancil-caero-nodust-mpi6|gal10-dump-ancil-caero-upd-mpi6|gal10-dump-ancil-caero-mg-mpi6|gal10-dump-ancil-nodust-mpi6|gal10-dump-ancil-nodust-upd-mpi6|gal10-dump-ancil-nodust-casim-mpi6|gal10-dump-ancil-nodust-aero-out-mpi6|gal10-dump-ancil-opt-out-mpi6|gal10-dump-ancil-plev-opt-out-mpi6|gal10-dump-ancil-plevclim-opt-out-mpi6|gal10-dump-ancil-fields-out-mpi6|gal10-dump-ancil-clim-fields-out-mpi6|gal10-dump-strattrop-fields-out-mpi6|gal10-dump-ancil-aero-out-mpi6|gal10-dump-ancil-clim-aero-out-mpi6|gal10-dump-ancil-caero-aero-out-mpi6|gal10-dump-ancil-caero-nodust-aero-out-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
@@ -355,7 +355,7 @@ PY
       # nc_open_par, which a NetCDF classic file (as make_standin_ancils.py writes) cannot be opened with ("Attempt to use feature
       # that was not turned on"). Same names and values; the case's ancil/ is git-ignored.
       if [ -L "$R/atm/glob-$b/ancil" ]; then   # (gal10-iau-eda: the start-dump case's ancillaries, here its 6-rank copy)
-        a=gal10-dump-ancil; case $b in *-aero-out) a=${b%-aero-out} ;; *-fields-out) a=${b%-fields-out} ;; esac   # (-aero-out, -fields-out: the base case's 6-rank copy; make that case first)
+        a=gal10-dump-ancil; case $b in *-aero-out) a=${b%-aero-out} ;; *-fields-out) a=${b%-fields-out} ;; *-opt-out) a=${b%-opt-out}; a=${a%-plev}; a=${a%-plevclim} ;; esac   # (-aero-out, -fields-out: the base case's 6-rank copy; make that case first)
         ln -sfn ../glob-$a-mpi6/ancil "$d/ancil"
       elif [ -d "$R/atm/glob-$b/ancil" ]; then
         rm -rf "${d:?}/ancil"
@@ -370,12 +370,12 @@ PY
       fi
       { echo "glob-$b on 6 processes (one cubed-sphere panel each): the same configuration, mesh and iodef.xml, $(grep -o 'steps=[0-9]*' "$R/atm/glob-$b/case_info.txt" | head -1)."
         echo "reference made with install/lfric_atm.xios-par (parallel-NetCDF XIOS), 6 ranks: run_atm.sh glob-$t reference/install/lfric_atm.xios-par 6"
-        case $b in *-aero-out|*-fields-out) echo "(for this case the Fortran is install/lfric_atm.xios-par-notrap, as its 1-rank one)" ;; esac
+        case $b in *-aero-out|*-fields-out|*-opt-out) echo "(for this case the Fortran is install/lfric_atm.xios-par-notrap, as its 1-rank one)" ;; esac
         echo "change from the 1-rank case: none in the configuration (the stand-in ancil/ and iau/ files, if any, are the 1-rank case's converted to NetCDF-4 so that the parallel XIOS can open them); the checksums differ from it in about the 8th figure, as across rank counts."; } > "$d/case_info.txt" ;;
     gal10-strattrop)   # as gal10-ukca with the StratTrop chemistry (the chemistry opt's i_ukca_chem_version 117) and the
                        # data-free prescribed photolysis profile in place of FastJX (its spectral data files are Met Office data)
                        # The Fortran stops on it with SIGFPE: its StratTrop emission fields are never set without ancillaries
-                       # (UPSTREAM_ISSUES N21), so the case has no reference yet.
+                       # (UPSTREAM_ISSUES N72), so the case has no reference yet.
       ATM_EXTRA_OPTS=l70_40km,ukca mk gal10-strattrop nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-strattrop/configuration.nml" \
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
@@ -510,7 +510,8 @@ lfric_vis.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
       for l in spec lut precalc dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
       ln -sfn ../glob-$b/ancil "$d/ancil"
       $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_fields'" io.write_initial=.false. io.checkpoint_write=.false.
-      python3 -B "$R/../tools/diagnostic_audit.py" "$R/src/lfric_apps" --suite-file $sf | grep -v 'aod_ukca\|^cosp__\|^init_' > "$d/fields.txt"
+      python3 -B "$R/../tools/diagnostic_audit.py" "$R/src/lfric_apps" --suite-file $sf | grep -v 'aod_ukca\|^cosp__\|^init_' |
+        grep -vxF -f <(grep '^\(rad\|conv\|surface\|drag\|column\|refl\|pmsl\|plev\|plevclim\|pv\) ' "$R/scripts/optional_diags.txt" | cut -d' ' -f2) > "$d/fields.txt"   # (-opt-out has these)
       python3 -I - "$d/iodef.xml" "$d/fields.txt" <<'PY'
 import sys
 p, f = sys.argv[1:3]
@@ -529,6 +530,67 @@ PY
       echo "glob-$b with the suite's $sf diagnostics that the port writes, in lfric_fields.nc (4ts averages): see make_glob_cases.sh. Reference: run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 1" >> "$d/case_info.txt"
       echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
 lfric_fields.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
+    gal10-dump-ancil-opt-out|gal10-dump-ancil-plev-opt-out|gal10-dump-ancil-plevclim-opt-out|gal10-dump-ancil-murk-casim-opt-out|coma9-opt-out|scm-llcs-opt-out|3dte-seuk-opt-out)
+                       # the optional outputs of the physics kernels and what is made from the fields of the end of the step (optional_diags.txt), each group in a file of
+                       # its own, lfric_<group>.nc: averages over the first four steps, of 1ts values, or for the group rad of the radiation steps' values (the Fortran leaves
+                       # those fields unset on the others). On glob-gal10-dump-ancil everything that Gregory-Rowntree convection and the UM microphysics give; on -murk-casim
+                       # CASIM's reflectivity; on glob-coma9 CoMorph's diagnostics, scm-llcs Lambert-Lewis's, lam-3dte-seuk the HoC boundary layer's. Make the base case first.
+                       # On glob-gal10-dump-ancil also -plev-opt-out, the mean sea level pressure, pressure levels and potential vorticity, and -plevclim-opt-out, the
+                       # pressure levels as the climate files take them, with the others in the same step, which the Fortran then makes from the zeroed fields (N59).
+                       # Fortran install/lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS writes the UGRID files).
+      case $t in
+        gal10-dump-ancil-opt-out) c=glob-$t; groups="rad conv surface drag column refl" ;;
+        gal10-dump-ancil-plev-opt-out) c=glob-$t; groups="pmsl plev pv" ;;
+        gal10-dump-ancil-plevclim-opt-out) c=glob-$t; groups="plevclim plev" ;;
+        gal10-dump-ancil-murk-casim-opt-out) c=glob-$t; groups="refl column" ;;
+        coma9-opt-out) c=glob-$t; groups="comorph rad surface drag column refl" ;;
+        scm-llcs-opt-out) c=$t; groups="llcs" ;;
+        3dte-seuk-opt-out) c=lam-$t; groups="hoc column refl pmsl plev pv" ;;
+      esac
+      b=${c%-opt-out}; b=${b%-plev}; b=${b%-plevclim}; d=$R/atm/$c; mkdir -p "$d"
+      for f in "$R/atm/$b"/mesh_*.nc "$R/atm/$b"/{configuration.nml,iodef.xml,case_info.txt}; do cp "$f" "$d/"; done
+      for l in spec lut precalc dump fastj; do [ -L "$R/atm/$b/$l" ] && cp -P "$R/atm/$b/$l" "$d/"; done
+      [ -e "$R/atm/$b/ancil" ] && ln -sfn "../$b/ancil" "$d/ancil"
+      active=$(for g in $groups; do echo -n "'lfric_$g',"; done)
+      $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="${active%,}" io.write_initial=.false. io.checkpoint_write=.false. time.timestep_end="'4'"
+      python3 -I - "$d" "$R/scripts/optional_diags.txt" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/axis_def_plev.xml" $groups <<'PY'
+import re, sys
+d, ids, plev, groups = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+have = {}
+for line in open(ids):
+    if not line.startswith("#"):
+        g, i = line.split()
+        have.setdefault(g, []).append(i)
+m = re.search(r"^\s*n_radstep\s*=\s*(\d+)", open(d + "/configuration.nml").read(), re.M)
+n_radstep = int(m.group(1)) if m else 1
+blk = ""
+for g in groups:
+    sample = 'freq_op="%dts" freq_offset="0ts"' % n_radstep if g == "rad" else 'freq_op="1ts"'
+    blk += '      <file id="lfric_%s" name="lfric_%s" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" %s>\n' % (g, g, sample)
+    seen = set()  # two fields of a file may not share a name (processed__sw_aer_optical_depth_rts and radiation__'s do): the second takes its id
+    for i in have[g]:
+        short = i.split("__")[1]
+        blk += '          <field field_ref="%s"%s />\n' % (i, ' name="%s"' % i if short in seen else "")
+        seen.add(short)
+    blk += "        </field_group>\n      </file>\n\n"
+s = open(d + "/iodef.xml").read()
+k = s.index('      <file id="lfric_averages"')
+s = s[:k] + blk + s[k:]
+if {"plev", "plevclim", "pv"} & set(groups):  # the levels' axes that the base case's file does not have
+    axes = re.findall(r'<axis id="(theta_levels|pressure_levels|pressure_levels_xi3)"[^>]*/>', open(plev).read())
+    text = {a: re.search(r'<axis id="%s"[^>]*/>' % a, open(plev).read()).group(0) for a in axes}
+    new = "".join("      %s\n" % t for a, t in text.items() if '<axis id="%s"' % a not in s)
+    main = '<axis_definition src="../metadata/axis_def_main.xml"/>\n'
+    assert len(text) == 3 and main in s
+    if new:
+        s = s.replace(main, main + "    <axis_definition>\n" + new + "    </axis_definition>\n", 1)
+open(d + "/iodef.xml", "w").write(s)
+with open(d + "/nc_bits_args.txt", "w") as f:
+    f.write("# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).\n")
+    f.writelines("lfric_%s.nc --skip Mesh2d\n" % g for g in groups)
+PY
+      { echo "$b with optional diagnostics (groups $groups of optional_diags.txt), 4 steps, steps=4: see make_glob_cases.sh. Reference: run_atm.sh $c reference/install/lfric_atm.xios-par-notrap 1"
+        echo "(the port needs LFRIC_UNVERIFIED=1 for these until they have been compared: unverified_diagnostics.inc)"; } >> "$d/case_info.txt" ;;
     gal10-dump-ancil-aero-out|gal10-dump-ancil-clim-aero-out|gal10-dump-ancil-caero-aero-out|gal10-dump-ancil-caero-nodust-aero-out|gal10-dump-ancil-nodust-aero-out)
                        # the GLOMAP and RADAER diagnostics in a lfric_aero file, on glob-gal10-dump-ancil (dust_and_clim: glomap_aerosol_alg and, a second time in
                        # the step, aerosol_ukca_alg), -clim (ukca; with the nucleation mode) and -caero, -caero-nodust (the aerosol mesh; make those cases first).

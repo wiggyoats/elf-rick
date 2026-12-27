@@ -326,6 +326,8 @@ struct BLDiag {
   bool l_tke = false, l_elm3d = false, l_gradrich = false, l_weight1d = false;
   bool l_request_tke = false;
   A2<double> tke, elm3d, gradrich, weight1d;
+  bool l_zht = false, l_oblen = false;
+  A1<double> zht, oblen;
 };
 
 '''
@@ -525,7 +527,7 @@ CALLS |= {"lfric::dlibm::" + f for f in ("exp", "log", "log10", "pow", "sin", "c
 STD_NAMES = {"abs", "fabs", "sqrt", "max", "min", "size_t", "numeric_limits", "isnan"}
 CALLS |= {"std::" + f for f in ("abs", "fabs", "sqrt", "max", "min", "isnan")}
 METHODS = {"assign", "data", "size", "lb", "ub", "view", "allocated", "empty",
-           "tke", "elm3d", "gradrich", "weight1d"}  # (the arrays of BLDiag)
+           "tke", "elm3d", "gradrich", "weight1d", "zht", "oblen"}  # (the arrays of BLDiag)
 ARRAY_TYPES = r"(?:A[123]|V[123]|dvec)<\w+>"
 
 

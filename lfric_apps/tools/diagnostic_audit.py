@@ -23,6 +23,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = os.path.join(HERE, '..', 'applications', 'gungho_model', 'diagnostic_table.inc')
+UNVERIFIED = os.path.join(HERE, '..', 'applications', 'gungho_model', 'unverified_diagnostics.inc')
 MIXING_RATIOS = ['m_v', 'm_cl', 'm_r', 'm_s', 'm_g', 'm_ci']
 
 
@@ -47,6 +48,13 @@ def ported():
         return dict(have)
 
 
+def unverified(cv_scheme=None):
+    """The ids the port writes only with LFRIC_UNVERIFIED=1 (diagnostic_unverified): with this cv_scheme, or for None with any."""
+    with open(UNVERIFIED) as f:
+        rows = re.findall(r'^\{"([^"]+)", "([^"]*)"\}', f.read(), re.M)
+    return {i for i, scheme in rows if not scheme or cv_scheme == scheme}
+
+
 def not_with(get):
     """The sites that diagnostic_ported leaves out for a configuration."""
     value = lambda key, default='': get(key, "'%s'" % default).strip("'")
@@ -54,12 +62,6 @@ def not_with(get):
     out = set()
     if um('aerosol') and get('coarse_rad_aerosol').lower() == '.true.':
         out.add('glomap_prime_mesh')
-    if um('convection') and value('cv_scheme', 'gregory_rowntree') != 'gregory_rowntree':
-        out.add('conv_gr')
-    if um('convection') and value('cv_scheme') == 'comorph':
-        out.add('mphys_rain')
-    if um('boundary_layer') and value('bl_scheme', 'Kprof') == 'HoC':
-        out.add('bl_exp')
     if not any(um(s) for s in ('microphysics', 'convection', 'boundary_layer', 'aerosol', 'cloud')) and value('radiation') != 'socrates':
         out |= {'derived', 'external_forcing'}
     return out
@@ -170,6 +172,29 @@ def files_of(path, dt, files, made_of, depth=0):
         files.append((attribute(m[1], 'id'), seconds(attribute(m[1], 'output_freq'), dt), fields))
 
 
+def check_tables():
+    """Stops on a row that the port could only fail on: a field name that neither atm_sites.inc nor the port's sources have, an unverified id that is
+    not in the table, or an output that conv_gr.cpp refuses in the middle of a run and unverified_diagnostics.inc does not refuse at its start."""
+    app = os.path.dirname(TABLE)
+    names = set()
+    for p in glob.glob(os.path.join(app, '*.cpp')) + [os.path.join(app, 'atm_sites.inc')]:
+        names.update(re.findall(r'"([^"\n]+)"', without_line_comments(open(p).read())))
+    wrong = ['diagnostic_table.inc: no field %s (%s, %s)' % (f, i, s)
+             for i, s, f in re.findall(r'^\{"([^"]+)", "([^"]*)", "([^"]*)"\}', open(TABLE).read(), re.M) if f and f not in names]
+    have, behind = ported(), unverified()
+    wrong += ['unverified_diagnostics.inc: %s is not in diagnostic_table.inc' % i for i in sorted(unverified('comorph') - set(have))]
+    conv = open(os.path.join(app, '..', '..', 'interfaces', 'physics_schemes_interface', 'kernel', 'conv_gr.cpp')).read()
+    outputs = re.findall(r'"(\w+)_data"', re.search(r'unverified_outputs\[\] = \{(.*?)\};', conv, re.S)[1])
+    wrong += ['unverified_diagnostics.inc: no convection__%s, which conv_gr.cpp refuses' % n for n in outputs
+              if 'convection__' + n in have and 'convection__' + n not in behind]
+    if wrong:
+        sys.exit('\n'.join(wrong))
+
+
+def without_line_comments(text):
+    return re.sub(r'(?m)//.*$', '', text)
+
+
 def refused_cases(directory, have):
     bad = 0
     count = 0
@@ -210,6 +235,8 @@ def refused_cases(directory, have):
         print('%-60s %s' % (os.path.relpath(d, directory), 'REFUSED: ' + ', '.join(sorted(missing)) if missing else 'accepted'))
         bad += bool(missing)
     print('%d cases, %d refused' % (count, bad))
+    if count == 0:
+        sys.exit('no case (a directory with configuration.nml and iodef.xml) under ' + directory)
     return bad
 
 
@@ -220,6 +247,7 @@ def main():
     a.add_argument('--cases')
     a.add_argument('--suite-file')
     a = a.parse_args()
+    check_tables()
     have = ported()
     if a.cases:
         sys.exit(1 if refused_cases(a.cases, have) else 0)
@@ -233,13 +261,14 @@ def main():
     unknown = sorted(set(have) - set(ids))
     if unknown:
         sys.exit('in the port\'s table but in no field definition: ' + ' '.join(unknown))
+    behind = unverified()
 
     def status(i):
         parts = sent_for(i, made_of)
         lacking = [p for p in parts if p not in have]
         if i in made_of:
-            return ('from XML', 'of ' + ', '.join(parts)) if not lacking else ('refused', 'XML, of ' + ', '.join(parts) + '; not written: ' + ', '.join(lacking))
-        return ('written', ', '.join(dict.fromkeys(have[i]))) if not lacking else ('refused', '')
+            return ('from XML' + (' (U)' if behind & set(parts) else ''), 'of ' + ', '.join(parts)) if not lacking else ('refused', 'XML, of ' + ', '.join(parts) + '; not written: ' + ', '.join(lacking))
+        return ('written' + (' (U)' if i in behind else ''), ', '.join(dict.fromkeys(have[i]))) if not lacking else ('refused', '')
 
     rows = [(i, *status(i), ', '.join(sorted(sent[i])) or ('the XML' if i in made_of else 'no sender'), ', '.join(sorted(asked[i])) if i in asked else '')
             for i in ids]
@@ -258,7 +287,7 @@ def main():
     n = collections.Counter(r[1] for r in rows)
     asked_n = collections.Counter(r[1] for r in rows if r[4])
     print('| port | ids | asked for by a suite file |\n|---|---|---|')
-    for k in ('written', 'from XML', 'refused'):
+    for k in ('written', 'written (U)', 'from XML', 'from XML (U)', 'refused'):
         print('| %s | %d | %d |' % (k, n[k], asked_n[k]))
     group = None
     for r in sorted(rows, key=lambda r: r[0].split('__')[0] if '__' in r[0] else ''):

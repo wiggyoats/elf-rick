@@ -186,8 +186,20 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
         for (int n = 1; n <= nice_use; ++n)
           ei_sice_sm(i, j) = ei_sice_sm(i, j) + ice_fract_cat_use(i, j, n) * ei_sice(i, j, n);
       }
+    // Surface upward longwave over sea ice, weighted by ice fraction (a diagnostic)
+    if (sf_diag.l_lw_up_sice_weighted_cat)
+      for (int j = 1; j <= nj; ++j)
+        for (int i = 1; i <= ni; ++i)
+          for (int n = 1; n <= nice_use; ++n) {
+            if (ice_fract_cat_use(i, j, n) > 0.0 && flandg(i, j) < 1.0)
+              sf_diag.lw_up_sice_weighted_cat(i, j, n) =
+                  ice_fract_cat_use(i, j, n) *
+                  (emis_sice * sbcon * fipow(tstar_sice_cat(i, j, n), 4) + (1.0 - emis_sice) * lw_down(i, j));
+            else
+              sf_diag.lw_up_sice_weighted_cat(i, j, n) = 0.0;
+          }
     // (the optional sea-ice diagnostics sf_diag%l_ftl_ice_sm, l_lh_ssi, l_tstar_sice_weighted(_cat),
-    //  l_ice_present(_cat), l_lw_up_sice_weighted(_cat) are not requested)
+    //  l_ice_present(_cat), l_lw_up_sice_weighted are not requested)
   } else {
     // L_correct = true: 2nd stage of the scheme. sice_htf is called when l_sice_multilayers is false
     // (not coupled to a sea-ice model) or l_fix_lake_ice_temperatures (.true.).

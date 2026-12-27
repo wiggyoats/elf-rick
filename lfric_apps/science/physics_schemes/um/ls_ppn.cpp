@@ -160,6 +160,7 @@ void ls_ppn(LsPpnArgs& a) {
         c.pracw = a.pracw ? a.pracw + o : nullptr;
         c.piacw = a.piacw ? a.piacw + o : nullptr;
         c.psacw = a.psacw ? a.psacw + o : nullptr;
+        c.dbz_tot = a.dbz_tot ? a.dbz_tot + o : nullptr;
         c.t = a.t + o;
         c.qcf2 = a.qcf2 + o;
         c.qrain = a.qrain + o;

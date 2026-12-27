@@ -207,7 +207,7 @@ bool run_device(kcap::Record& r) {
   if (!odev_host::device_options_ok()) return false;
   const int columns = int(r.get("cell_index").count());
   if (columns < 1) return true;
-  // several calls in one record with the stress diagnostics on: the host code refuses
+  // the stress diagnostics of several calls in one record: left to the host code
   if (columns > r.i4s("seg_len"))
     for (const char* name : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"})
       if (r.get(name).count() > 1) return false;
@@ -296,8 +296,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                *gxy = r.r8("grad_xy_orog"), *gyy = r.r8("grad_yy_orog"), *mv = r.r8("mr_v"), *mcl = r.r8("mr_cl"),
                *mci = r.r8("mr_ci"), *hw3 = r.r8("height_w3"), *hwth = r.r8("height_wth");
   double *txb = tau("taux_blk"), *tyb = tau("tauy_blk"), *txg = tau("taux_gwd"), *tyg = tau("tauy_gwd");
-  if (ncall > 1 && (txb || tyb || txg || tyg))
-    throw std::runtime_error("orographic_drag: several calls in one record with the stress diagnostics on");
   const int32_t ndf_w3 = r.i4s("ndf_w3"), undf_w3 = r.i4s("undf_w3"), ndf_wth = r.i4s("ndf_wtheta"),
                 undf_wth = r.i4s("undf_wtheta"), ndf_2d = r.i4s("ndf_adspc1_sd_orog"),
                 undf_2d = r.i4s("undf_adspc1_sd_orog");

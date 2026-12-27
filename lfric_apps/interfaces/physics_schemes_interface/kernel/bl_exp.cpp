@@ -352,7 +352,7 @@ void bl_exp_code(int32_t nlayers,
 
   if (bl_option_mod::l_use_surf_in_ri) throw std::runtime_error("bl_exp: l_use_surf_in_ri not ported");
   if (cv_run_mod::cldbase_opt_dp == 3 || cv_run_mod::cldbase_opt_md == 3) throw std::runtime_error("bl_exp: L_cape_opt not ported");
-  if (zht || oblen || cape_undilute_2d) throw std::runtime_error("bl_exp: zht/oblen/cape_undilute diagnostics not ported");
+  if (cape_undilute_2d) throw std::runtime_error("bl_exp: the cape_undilute diagnostic is not ported");
 
   A2<double> rho_dry(1, n, 1, nl), z_rho(1, n, 1, nl), z_theta(1, n, 1, nl), bulk_cloud_fraction(1, n, 1, nl),
       rho_wet_tq(1, n, 1, nl), u_p(1, n, 1, nl), v_p(1, n, 1, nl), rhcpt(1, n, 1, nl), theta(1, n, 1, nl),
@@ -486,6 +486,14 @@ void bl_exp_code(int32_t nlayers,
   BL_diag.l_gradrich = true;
   BL_diag.tke = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.l_weight1d = true;
+  if (zht) {
+    BL_diag.l_zht = true;
+    BL_diag.zht = A1<double>(1, n, 0.0);
+  }
+  if (oblen) {
+    BL_diag.l_oblen = true;
+    BL_diag.oblen = A1<double>(1, n, 0.0);
+  }
   BL_diag.weight1d = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.elm3d = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.gradrich = A2<double>(1, n, 1, bl_levels, 0.0);
@@ -680,6 +688,8 @@ void bl_exp_code(int32_t nlayers,
   for (int i = 1; i <= n; ++i) {
     D2(zh_2d, i) = zh(i);
     D2(zhsc_2d, i) = zhsc(i);
+    if (zht) D2(zht, i) = BL_diag.zht(i);
+    if (oblen) D2(oblen, i) = BL_diag.oblen(i);
     I2(ntml_2d, i) = ntml_l(i);
     I2(cumulus_2d, i) = cumulus_l(i) ? 1 : 0;
   }

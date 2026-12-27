@@ -30,6 +30,8 @@
 //     bookkeeping decides only where the pages are sent ahead of their use, and that a kernel's results are not sent home after it. So
 //     a missed announcement costs time (the pages move on the fault) and cannot give an old value. The same holds for a kernel that
 //     decides after the announcement to run on the host: it works on the same memory, wherever that is.
+//     (No cudaMemAdviseSetReadMostly: it gave wrong results on a nearly full card, see device_mirror_cache.hpp. So an array that both
+//     sides read between two writes moves on the page faults.)
 //     This is the reason for managed memory here and not a buffer per side: with two buffers a slip would be a silent wrong answer.
 //  5. Integer fields are not tracked: they stay on the host, and every call gets a copy in its record, as before.
 //  6. Several threads may read or write one array on the host at the same time, as before (a transfer that the first of them causes is
@@ -132,7 +134,7 @@ class ResidentArray {
   }
   void host_read_slow() const;
   void host_write_slow();
-  void bring_home(bool to_write) const;
+  void bring_home() const;
   const Storage& host_values() const { host_read(); return host_; }
   void take(ResidentArray& o) noexcept;
   void make_second() const;       // check: the device's copy exists and has the size

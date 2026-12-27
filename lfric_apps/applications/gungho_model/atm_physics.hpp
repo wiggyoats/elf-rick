@@ -153,6 +153,37 @@ class AtmPhysics {
   void write_made_fields(const std::string& site);
   void column_totals();
   void cloud_amounts();
+  void column_diagnostics();
+  atm::Fld relative_humidity(bool water_only);
+  void mean_sea_level_pressure();  // pmsl.cpp
+  // plev_diags.cpp
+  void pressure_level_diagnostics();
+  void vorticity_and_divergence_diagnostics();
+  atm::Fld blank_levels(std::size_t n) const;
+  atm::Fld on_pressure_levels(const atm::Fld& data, const atm::Fld& exner, const std::vector<double>& levels) const;
+  std::shared_ptr<lfric::Operator> im3_div_h_;  // the inverse W3 mass matrix times the horizontal divergence
+  // SKEB's copy of dx_at_w2, once a diagnostic has exchanged the model's
+  void stph_dx_exchanged(const lfric::Field& dx_at_w2);
+  // init_diagnostic_field of an optional output of a kernel: the store's field `name`, zero and on `like` ("2d", "w3", "wtheta", or a field of the store) when a file takes the
+  // diagnostic at this step (or another one `needs` it), else empty, which the kernel takes as not wanted
+  void optional_diagnostic(const std::string& id, const std::string& name, const std::string& like, bool needed = false);
+  // The optional diagnostics of one call site: `make` calls optional_diagnostic for each. On the first step always, which leaves the empty fields; from then
+  // on only if some output file takes one of the diagnostics it asked about (sampled), at whatever step: that does not change during a run.
+  struct OptionalSite { bool made = false, asked = false; };
+  template <class Make>
+  void optional_diagnostics(OptionalSite& site, Make&& make) {
+    if (site.made && !(site.asked && writes_diagnostics_)) return;
+    optional_site_ = &site;
+    make();
+    optional_site_ = nullptr;
+    site.made = true;
+  }
+  OptionalSite optional_rad_, optional_mphys_, optional_jules_exp_, optional_bl_exp_, optional_drag_, optional_conv_, optional_soil_, optional_jules_imp_;
+  OptionalSite* optional_site_ = nullptr;  // the site whose diagnostics are being made
+  bool writes_diagnostics_ = false;        // write_diag and use_xios_io
+  atm::Fld blank(const std::string& shape) const;
+  void convection_diagnostics(bool comorph);
+  std::pair<lfric::Field, lfric::Field> winds_of_the_surface(const std::string& w2_field);
   // ... for the routines that run every &io diagnostic_frequency steps only
   void write_site_at_frequency(const char* site);
   void easyaerosol_alg();

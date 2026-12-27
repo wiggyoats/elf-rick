@@ -192,8 +192,11 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
 // Which diagnostics XIOS has active at a time step: those of the enabled output files whose sampling time it is (diagnostic_to_be_sampled /
 // field_is_active).
 static std::vector<DiagnosticFile> diag_files;
+static std::set<std::string> diags_in_files;  // what those files need, at any step
 
 bool AtmPhysics::sampled(const std::string& id) const {
+  if (!diags_in_files.count(id)) return false;
+  if (optional_site_) optional_site_->asked = true;
   const double t = double(model_.timestep) * model_.settings.dt;
   for (const auto& f : diag_files)
     for (const auto& d : f.fields)
@@ -203,6 +206,10 @@ bool AtmPhysics::sampled(const std::string& id) const {
 
 AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(model), nml_(config_path) {
   diag_files = read_diagnostic_files(config_path, model.config.io, model.settings.dt);
+  diags_in_files.clear();
+  for (const DiagnosticFile& f : diag_files)
+    for (const RequestedDiagnostic& d : f.fields) diags_in_files.insert(d.sent.begin(), d.sent.end());
+  writes_diagnostics_ = nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false);
   const auto w3 = model.fs(lfric::FsKind::W3);
   store.ncells = w3->ncell();
   store.nowned = w3->mesh().last_edge_cell();
@@ -1434,6 +1441,19 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
     "sw_up_uv_clear_surf_rts",
     "photolysis_rates_rts"})
     if (store.has(n)) fresh(n);
+  // initialise_diags_for_radiation, of those the port writes. (They are filled on the radiation time steps; the Fortran's hold
+  // whatever was in memory on the others, these zero.)
+  optional_diagnostics(optional_rad_, [&] {
+    for (const char* n : {"cloud_cover_rts", "sw_down_clear_surf_rts", "sw_up_clear_surf_rts", "sw_up_clear_toa_rts", "lw_down_clear_surf_rts",
+                          "lw_up_clear_surf_rts", "lw_up_clear_toa_rts", "sw_down_uv_surf_rts", "sw_direct_uv_surf_rts", "sw_up_uv_surf_rts",
+                          "sw_down_uv_clear_surf_rts", "sw_direct_uv_clear_surf_rts", "sw_up_uv_clear_surf_rts"})
+      optional_diagnostic(std::string("radiation__") + n, n, "2d");
+    for (const char* n : {"liq_cloud_frac_rts", "ice_cloud_frac_rts", "liq_cloud_mmr_rts", "ice_cloud_mmr_rts", "sw_aer_optical_depth_rts",
+                          "lw_aer_optical_depth_rts"})
+      optional_diagnostic(std::string("radiation__") + n, n, "wtheta");
+    const bool warm_top = sampled("radiation__warm_cloud_top_re_rts") || sampled("radiation__warm_cloud_top_weight_rts");  // (either needs both)
+    for (const char* n : {"warm_cloud_top_re_rts", "warm_cloud_top_weight_rts"}) optional_diagnostic(std::string("radiation__") + n, n, "2d", warm_top);
+  });
   using namespace atm;
   Model& m = model_;
   const Settings& s = m.settings;
@@ -1631,8 +1651,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   if (sc.mphys) {
     for (const char* n : {"dcfl_mphys", "dcff_mphys", "dbcf_mphys"}) Store::setval(fresh_like(n, "theta"), 0.0);
     Store::setval(store["dtheta_mphys"], 0.0);
-    for (const char* n : {"superc_liq", "superc_rain", "sfwater", "sfrain", "sfsnow", "refl_tot", "refl_1km", "ls_graup_3d"})
+    for (const char* n : {"superc_liq", "superc_rain", "sfwater", "sfrain", "sfsnow", "ls_graup_3d"})
       if (store.has(n)) fresh(n);
+    optional_diagnostics(optional_mphys_, [&] {
+      optional_diagnostic("microphysics__refl_tot", "refl_tot", "wtheta");
+      optional_diagnostic("microphysics__refl_1km", "refl_1km", "2d");
+    });
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) {
       store.call("casim", {}, {{"dry_rho_in_w3", "rho"}, {"dcfl", "dcfl_mphys"}, {"dcff", "dcff_mphys"}, {"dbcf", "dbcf_mphys"},
                                {"theta_inc", "dtheta_mphys"}});
@@ -1749,8 +1773,11 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       }
     }
     for (const char* n : {"recip_l_mo_sea", "rhostar", "t1_sd_2d", "q1_sd_2d"}) fresh(n);
-    for (const char* n : {"z0h_eff", "gross_prim_prod", "soil_respiration", "chr10m"})
+    for (const char* n : {"z0h_eff", "soil_respiration", "chr10m"})
       if (store.has(n)) fresh(n);
+    optional_diagnostics(optional_jules_exp_, [&] {
+      optional_diagnostic("surface__gross_prim_prod", "gross_prim_prod", "2d");
+    });
     Fld& mr_ice = fresh_like("mr_ice", "theta");
     setval_X(mr_ice, store[mrn_n(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
@@ -1818,6 +1845,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     if (formdrag != "dist_drag" && formdrag != "none") throw std::runtime_error("atm physics: formdrag other than dist_drag and none is not ported");
     if (formdrag == "dist_drag") w2_from_w3("fd_tau_w2", "fd_taux", "fd_tauy");
     store.call("bl_hoc_exp_du.1", {}, {});
+    write_site("bl_hoc_exp");
   }
 
   // bl_exp_alg
@@ -1836,8 +1864,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       inc_X_plus_Y(dmt, store[dmrn("dmr_mphys", imr_s)]);
       inc_X_plus_Y(dmt, store[dmrn("dmr_mphys", imr_ci)]);
     }
-    for (const char* n : {"ngstress_w2", "fd_tau_w2", "ngstress_bl", "fd_taux", "fd_tauy", "zht", "oblen", "cape_undilute"})
+    for (const char* n : {"ngstress_w2", "fd_tau_w2", "ngstress_bl", "fd_taux", "fd_tauy", "cape_undilute"})
       if (store.has(n)) fresh(n);
+    optional_diagnostics(optional_bl_exp_, [&] {
+      optional_diagnostic("turbulence__zht", "zht", "2d");
+      optional_diagnostic("turbulence__oblen", "oblen", "2d");
+    });
     store.call("bl_exp");
     for (const char* n : {"rhokm_w2", "surf_interp_w2", "ngstress_w2", "wetrho_in_w2", "tau_w2"}) Store::setval(store[n], 0.0);
     // (interp_bl loops to halo depth 1, after the PSy's exchanges of its inputs)
@@ -1945,7 +1977,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     Fld& mr_ice = fresh_like("mr_ice", "theta");
     setval_X(mr_ice, store[mrn_n(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
-    store.orographic_drag({{"du_blk", "du_orog_blk"}, {"dv_blk", "dv_orog_blk"}, {"du_orog_gwd", "du_orog_gwd"},
+    optional_diagnostics(optional_drag_, [&] {
+      for (const char* n : {"taux_orog_blk", "tauy_orog_blk", "taux_orog_gwd", "tauy_orog_gwd"})
+        optional_diagnostic(std::string("orographic_drag__") + n, n, "wtheta");
+    });
+    store.orographic_drag({{"taux_blk", "taux_orog_blk"}, {"tauy_blk", "tauy_orog_blk"}, {"taux_gwd", "taux_orog_gwd"}, {"tauy_gwd", "tauy_orog_gwd"},
+                           {"du_blk", "du_orog_blk"}, {"dv_blk", "dv_orog_blk"}, {"du_orog_gwd", "du_orog_gwd"},
                            {"dv_orog_gwd", "dv_orog_gwd"}, {"dtemp_blk", "dtemp_orog_blk"}, {"dtemp_orog_gwd", "dtemp_orog_gwd"},
                            {"u_in_w3", "u_in_w3"}, {"v_in_w3", "v_in_w3"}, {"wetrho_in_w3", "wetrho_in_w3"}, {"theta_in_wth", "theta"},
                            {"exner_in_w3", "exner_in_wth"}, {"sd_orog", "sd_orog"}, {"grad_xx_orog", "grad_xx_orog"},
@@ -1956,6 +1993,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     X_plus_Y(store["dv_orographic_drag"], store["dv_orog_blk"], store["dv_orog_gwd"]);
     X_plus_Y(store["dtemp_orographic_drag"], store["dtemp_orog_blk"], store["dtemp_orog_gwd"]);
     X_divideby_Y(store["dtheta_orographic_drag"], store["dtemp_orographic_drag"], store["exner_in_wth"]);
+    write_site("orographic_drag");
   }
 
   // slow_physics_alg: the spectral and orographic wind increments mapped to W2 together (map_drag_incs_alg:
@@ -2192,6 +2230,7 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     Fld& du_s = w2like("du");
     Store::setval(du_s, 0.0);
     store.call("conv_ll");
+    if (outer == m.settings.outer_iterations) write_site("conv_ll");
     setval_X(store["dbcf_conv"], store["dcfl_conv"]);
     export_field(du_s, du, nc);
   }
@@ -2235,8 +2274,11 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
       if (store.has(n)) Store::setval(store[n], 0.0);
     // (initialise_diags_for_conv: cv_base is zeroed because the kernel tests it, cv_top is overwritten)
     if (!comorph) Store::setval(fresh("cv_base"), 0.0);
+    optional_diagnostics(optional_conv_, [&] {
+      convection_diagnostics(comorph);
+    });
     store.call(comorph ? "conv_comorph" : "conv_gr", {{"outer", outer}});
-    if (!comorph && outer == m.settings.outer_iterations) write_site("conv_gr");
+    if (outer == m.settings.outer_iterations) write_site(comorph ? "conv_comorph" : "conv_gr");
     // set_wind of the convective wind increments (the vertical one zero) into du
     lfric::Field& pdu = pf("du_conv", FsKind::W3);
     lfric::Field& pdv = pf("dv_conv", FsKind::W3);
@@ -2266,12 +2308,11 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // jules_extra_alg
   if (sc.bl && sc.jules && outer == m.settings.outer_iterations) {
-    for (const char* n : {"soil_moisture_content", "throughfall"})
-      if (store.has(n)) fresh(n);
     // initialise_diags_for_jules_soil: these two are fields when a file takes them (the throughfall for its average too)
-    if (sampled("soil__soil_moisture_content")) Store::setval(store.create_like("soil_moisture_content", store["zh"]), 0.0);
-    if (sampled("surface__throughfall") || sampled("surface__grid_throughfall"))
-      Store::setval(store.create_like("throughfall", store["canopy_water"]), 0.0);
+    optional_diagnostics(optional_soil_, [&] {
+      optional_diagnostic("soil__soil_moisture_content", "soil_moisture_content", "2d");
+      optional_diagnostic("surface__throughfall", "throughfall", "canopy_water", sampled("surface__grid_throughfall"));
+    });
     if (sampled("snow__grid_snow_mass"))
       Store::setval(store.create_like("grid_snow_mass", store["zh"]), 0.0);
     else
@@ -2587,6 +2628,11 @@ void AtmPhysics::bl_imp_alg(int outer) {
           Store::setval(store.create_like("latent_heat", store["tile_temperature"]), 0.0);
         else
           store.create("latent_heat");
+        optional_diagnostics(optional_jules_imp_, [&] {
+          for (const char* n : {"snomlt_surf_htf", "soil_evap", "soil_surf_ht_flux"}) optional_diagnostic(std::string("surface__") + n, n, "2d");
+          for (const char* n : {"surf_sw_net", "surf_radnet", "surf_lw_up", "surf_lw_down"})
+            optional_diagnostic(std::string("surface__") + n, n, "tile_temperature");
+        });
         fresh_like("surf_heat_flux", "tile_temperature");
         Store::setval(fresh_like("canopy_evap", "tile_temperature"), 0.0);
         fresh_like("water_extraction", "soil_temperature");
@@ -2650,22 +2696,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
   if (outer == m.settings.outer_iterations && nml_.get_logical("io", "use_xios_io", false)) {
     const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
     if (gm == "ukca" || gm == "dust_and_clim" || nml_.get_logical("io", "write_diag", false)) {
-      const Fld& w10 = store["wind10m_w2"];
-      lfric::Field& pw2 = pf("wind10m_bottom", FsKind::W2);
-      lfric::builtins::setval_c(pw2, 0.0);
-      {
-        auto d = pw2.data();
-        const auto& fs3 = pw2.fs();
-        const int ndf = fs3.ndf();
-        if (w10.fs->ndf() != ndf) throw std::runtime_error("atm physics: wind10m_w2 is not a W2 field");
-        for (int c = 0; c < store.nowned; ++c)
-          for (int df = 0; df < ndf; ++df) d(fs3.dofmap_host(c, df)) = w10.r[std::size_t(w10.fs->dofmap_host(c, df))];
-        pw2.set_dirty();
-      }
-      lfric::Field& pu = pf("u10m_bottom", FsKind::W3);
-      lfric::Field& pv = pf("v10m_bottom", FsKind::W3);
-      lfric::Field& pw = pf("w10m_bottom", FsKind::W3);
-      map_physics_winds_of(m, pu, pv, pw, pw2);
+      const auto [pu, pv] = winds_of_the_surface("wind10m_w2");
       Fld& u10 = store.has("u10m") ? fresh("u10m") : store.create_like("u10m", store["zh"]);
       Fld& v10 = store.has("v10m") ? fresh("v10m") : store.create_like("v10m", store["zh"]);
       Fld& ws = store["wspd10m"];
@@ -2683,6 +2714,31 @@ void AtmPhysics::bl_imp_alg(int outer) {
     write_site_at_frequency("bl_imp");
   }
   (void)f;
+}
+
+// map_physics_winds of a W2 field of the 2D mesh: its eastward and northward components, in the lowest layer of two W3 fields that the next call
+// overwrites. (The Fortran's map on the 2D mesh takes the prime mesh's coordinates, so it is the 3D mapping of the bottom layer.)
+std::pair<lfric::Field, lfric::Field> AtmPhysics::winds_of_the_surface(const std::string& name) {
+  using lfric::FsKind;
+  const auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
+    auto it = port_tmp_.find(n);
+    if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(model_.fs(k), n)).first;
+    return it->second;
+  };
+  const atm::Fld& w = store[name];
+  lfric::Field& pw2 = pf("wind10m_bottom", FsKind::W2);
+  lfric::builtins::setval_c(pw2, 0.0);
+  auto d = pw2.data();
+  const auto& fs3 = pw2.fs();
+  const int ndf = fs3.ndf();
+  if (w.fs->ndf() != ndf) throw std::runtime_error("atm physics: " + name + " is not a W2 field");
+  for (int c = 0; c < store.nowned; ++c)
+    for (int df = 0; df < ndf; ++df) d(fs3.dofmap_host(c, df)) = w.r[std::size_t(w.fs->dofmap_host(c, df))];
+  pw2.set_dirty();
+  lfric::Field& pu = pf("u10m_bottom", FsKind::W3);
+  lfric::Field& pv = pf("v10m_bottom", FsKind::W3);
+  map_physics_winds_of(model_, pu, pv, pf("w10m_bottom", FsKind::W3), pw2);
+  return {pu, pv};
 }
 
 // moisture_fluxes_alg: the mass the surface moisture flux (the first value of moist_flux_bl) adds, and the large-scale

@@ -929,7 +929,16 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
       if (in_place) rec.put_r8_ref(a, k < 6 ? f.r.device_write() : const_cast<double*>(f.r.device_read()), f.r.size());
       else rec.put_r8(a, std::as_const(f.r).data(), f.r.size());
     }
-    for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)
+    for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) {  // (stresses: diagnostics, empty when not sampled)
+      Fld& tau = F(a);
+      if (tau.empty) {
+        rec.put_r8(a, 0.0);
+        continue;
+      }
+      if (resident::counting()) resident::count_arguments(tau.name, tau.r.size() * 8, true);
+      if (in_place) rec.put_r8_ref(a, tau.r.device_write(), tau.r.size());
+      else rec.put_r8(a, std::as_const(tau.r).data(), tau.r.size());
+    }
     auto triple = [&](const char* suffix, const Fld& f) {
       const std::vector<std::int32_t>& map = cell_map(f).map;
       rec.put_i4(std::string("ndf_") + suffix, f.ndf);
@@ -948,6 +957,8 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   if (in_place) return;
   for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
     rec.take_r8(a, F(a).r.data());
+  for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"})
+    if (!F(a).empty) rec.take_r8(a, F(a).r.data());
 }
 
 }  // namespace gungho_model::atm

@@ -4,10 +4,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+
+#include "infrastructure/log.hpp"
 
 namespace gungho_model {
 
@@ -230,21 +233,26 @@ bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, co
   if (mixing_ratios.count(id.rfind("init_", 0) == 0 ? id.substr(5) : id) && nml.get_string("formulation", "moisture_formulation", "dry") == "dry") return true;
   // the GLOMAP climatology's own fields on the aerosol mesh: their XIOS grid is the prime mesh's
   const bool aerosol_mesh = nml.get_string("section_choice", "aerosol", "none") == "um" && nml.get_logical("multires_coupling", "coarse_rad_aerosol", false);
-  const bool convection = nml.get_string("section_choice", "convection", "none") == "um";
-  const std::string cv_scheme = nml.get_string("convection", "cv_scheme", "gregory_rowntree");
   bool ported = false;
   for (const PortedDiagnostic& p : ported_diagnostics()) {
     if (id != p.id) continue;
     const std::string site = p.site;
     if (site == "glomap_prime_mesh" && aerosol_mesh) return false;
-    // sites whose diagnostics another scheme, whose own output is not ported, sends by the same ids
-    if (site == "conv_gr" && convection && cv_scheme != "gregory_rowntree") continue;
-    if (site == "mphys_rain" && convection && cv_scheme == "comorph") continue;
-    if (site == "bl_exp" && nml.get_string("section_choice", "boundary_layer", "none") == "um" && nml.get_string("blayer", "bl_scheme", "Kprof") == "HoC") continue;
+    // (Schemes that replace one another, such as the convection's, send some ids in common: the table has the sites of each, so that an id with
+    // a site is written by the scheme in use or, as in the Fortran, by none.)
     if ((site == "derived" || site == "external_forcing") && !um_physics) continue;  // (the idealised physics alone: its derived fields are not written)
     ported = true;
   }
   return ported;
+}
+
+bool diagnostic_unverified(const std::string& id, const lfric::NamelistFile& nml) {
+  static const struct { const char *id, *cv_scheme; } table[] = {
+#include "applications/gungho_model/unverified_diagnostics.inc"
+  };
+  for (const auto& u : table)
+    if (id == u.id && (!*u.cv_scheme || nml.get_string("convection", "cv_scheme", "gregory_rowntree") == u.cv_scheme)) return true;
+  return false;
 }
 
 void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, const double dt, const bool um_physics) {
@@ -252,17 +260,30 @@ void refuse_unported_diagnostics(const std::string& config_path, const lfric::Co
   if (!io.write_diag || !io.use_xios_io) return;
   const lfric::NamelistFile nml(config_path);
   const double run = (config.time.timestep_end - config.time.timestep_start + 1) * dt;
-  std::set<std::string> missing;
+  std::set<std::string> missing, unverified;
   for (const DiagnosticFile& f : read_diagnostic_files(config_path, io, dt)) {
     const bool active = std::find(io.diag_active_files.begin(), io.diag_active_files.end(), f.id) != io.diag_active_files.end();
     if (!active && f.period > run) continue;
     for (const RequestedDiagnostic& d : f.fields)
       for (const std::string& sent : d.sent) {
         if (sent.rfind("init_", 0) == 0 && !io.write_initial) continue;  // (sent at the initialisation step only)
-        if (!diagnostic_ported(sent, nml, um_physics)) missing.insert(d.id + (sent == d.id ? "" : " (needs " + sent + ")") + " in " + f.id);
+        const std::string name = d.id + (sent == d.id ? "" : " (needs " + sent + ")") + " in " + f.id;
+        if (!diagnostic_ported(sent, nml, um_physics)) missing.insert(name);
+        else if (diagnostic_unverified(sent, nml)) unverified.insert(name);
       }
   }
-  if (missing.empty()) return;
+  if (missing.empty()) {
+    if (unverified.empty()) return;
+    std::string names;
+    for (const std::string& u : unverified) names += "\n  " + u;
+    const char* const allowed = std::getenv("LFRIC_UNVERIFIED");
+    if (!allowed || std::string(allowed) != "1")
+      throw std::runtime_error("the output files ask for " + std::to_string(unverified.size()) +
+                               " diagnostics whose code has not been compared with the Fortran (LFRIC_UNVERIFIED=1 writes them all the same; or take them "
+                               "out of the files or set write_diag=.false.):" + names);
+    lfric::log_event("LFRIC_UNVERIFIED=1: diagnostics not compared with the Fortran:" + names, lfric::LogLevel::Warning);
+    return;
+  }
   std::string message = "the output files ask for " + std::to_string(missing.size()) +
                         " diagnostics that the port does not write (DIAGNOSTIC_AUDIT.md); take them out of the files or set write_diag=.false.:";
   for (const std::string& m : missing) message += "\n  " + m;

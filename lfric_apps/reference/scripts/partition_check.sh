@@ -20,7 +20,7 @@
 #
 # 18 processes are more than this kind of PC has cores. So: one run at a time, under the ctest lock (it waits for a running suite), at the
 # lowest priority, unbound, with waiting processes giving up the processor, stopped after an hour or above 12 GB. It does not start with less
-# than 16 GB of memory free or while the machine is busy (load above 6). Host build only: 18 processes do not fit on an 8 GB GPU.
+# than 16 GB of memory free or while the machine is busy (load above 6; it waits ten minutes for that). Host build only: 18 processes do not fit on an 8 GB GPU.
 # Exit: 0 all steps passed; 1 a difference; 2 something did not run. Runs are kept in run-port/partition-check/.
 source "$(dirname "$0")/env.sh"
 export LD_LIBRARY_PATH=$R/install/shumlib/lib:$LD_LIBRARY_PATH
@@ -56,7 +56,11 @@ room() {  # is there room for a run now?
   local free load
   free=$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)
   [ "$free" -ge 16 ] || die "only $free GB of memory free, 16 wanted (is a language model loaded?)"
-  load=$(awk '{print int($1)}' /proc/loadavg)
+  for _ in {1..20}; do  # the step before leaves a load of its own: give it ten minutes to fall
+    load=$(awk '{print int($1)}' /proc/loadavg)
+    [ "$load" -le 6 ] && return
+    sleep 30
+  done
   [ "$load" -le 6 ] || die "the machine is busy (load $load): run this when nothing else is"
 }
 
@@ -72,6 +76,7 @@ run() {
   room
   mkdir -p "$W" || die "cannot make $W"
   cp "${CFG:-$D/configuration.nml}" "$W/configuration.nml" && cp "$D"/mesh_*.nc "$W/" || die "no case in $D: run the step setup"
+  cp -rL "$base"/*.xml "$base/metadata" "$W/" || die "no XIOS files (iodef.xml, metadata) in $base"  # the Fortran does not start without them
   echo "$name: running in $W"
   (cd "$W" && "${cmd[@]}" > run.log 2> run.err)
   rc=$?

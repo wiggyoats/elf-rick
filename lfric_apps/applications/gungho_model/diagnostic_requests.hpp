@@ -44,7 +44,11 @@ const std::vector<PortedDiagnostic>& ported_diagnostics();
 // Whether the port writes the diagnostic wherever the Fortran, with this configuration, sends it
 bool diagnostic_ported(const std::string& id, const lfric::NamelistFile& nml, bool um_physics);
 
-// Stops with the names of the diagnostics that a file of this run asks for and the port does not write. The files are those of &io
+// Whether the diagnostic's values come from code that has not been compared with the Fortran: table in unverified_diagnostics.inc
+bool diagnostic_unverified(const std::string& id, const lfric::NamelistFile& nml);
+
+// Stops with the names of the diagnostics that a file of this run asks for and the port does not write, or writes from code that has not been
+// compared with the Fortran (LFRIC_UNVERIFIED=1 lets these through, with a warning). The files are those of &io
 // diag_active_files, and any other enabled file whose first output falls within the run.
 void refuse_unported_diagnostics(const std::string& config_path, const lfric::Config& config, double dt, bool um_physics);
 

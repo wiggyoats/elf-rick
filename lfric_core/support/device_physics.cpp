@@ -58,15 +58,6 @@ void prefetch([[maybe_unused]] void* p, [[maybe_unused]] std::size_t bytes, [[ma
   cudaMemPrefetchAsync(p, bytes, loc, 0, Kokkos::DefaultExecutionSpace().cuda_stream());
 }
 
-void advise_read_mostly(void* p, const std::size_t bytes, const bool on) {
-  if (bytes == 0) return;
-  cudaMemLocation loc;
-  loc.type = cudaMemLocationTypeDevice;
-  loc.id = 0;
-  if (cudaMemAdvise(p, bytes, on ? cudaMemAdviseSetReadMostly : cudaMemAdviseUnsetReadMostly, loc) != cudaSuccess)
-    cudaGetLastError();  // (only a hint: wait() must not take it for a failed launch)
-}
-
 void wait() {
   Kokkos::fence();
   const cudaError_t err = cudaGetLastError();
@@ -75,7 +66,6 @@ void wait() {
 #else
 void* scratch(int, std::size_t) { throw std::runtime_error("devphys: no device"); }
 void prefetch(void*, std::size_t, bool) {}
-void advise_read_mostly(void*, std::size_t, bool) {}
 void wait() {}
 #endif
 

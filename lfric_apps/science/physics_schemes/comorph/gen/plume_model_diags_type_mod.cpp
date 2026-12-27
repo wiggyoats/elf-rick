@@ -63,7 +63,30 @@ void plume_model_diags_assign(std::string parent_name, lg l_count_diags, dom_typ
       plume_model_diags.det_mass_d.flag = true;
     }
   } else {
-    throw std::runtime_error("plume_model_diags_assign: lines 278-314 not ported (not run in the BOMEX reference)");
+    plume_model_diags.n_diags_super = i_super;
+    if (plume_model_diags.l_weight.allocated()) {
+      plume_model_diags.l_weight = decltype(plume_model_diags.l_weight)();
+    }
+    plume_model_diags.l_weight = A1<lg>(1, i_super);
+    { const int _e1 = plume_model_diags.n_diags_super;
+    for (i_super = 1; i_super <= _e1; ++i_super) {
+      plume_model_diags.l_weight(i_super) = false;
+    } }
+    if (plume_model_diags.massflux_d_k.flag) {
+      i_super = plume_model_diags.massflux_d_k.i_super;
+      plume_model_diags.l_weight(i_super) = true;
+    }
+    if (plume_model_diags.ent_mass_d.flag) {
+      i_super = plume_model_diags.ent_mass_d.i_super;
+      plume_model_diags.l_weight(i_super) = true;
+    }
+    if (plume_model_diags.det_mass_d.flag) {
+      i_super = plume_model_diags.det_mass_d.i_super;
+      plume_model_diags.l_weight(i_super) = true;
+    }
+    if ((!plume_model_diags.l_weight(1))) {
+      throw std::runtime_error("plume_model_diags_assign: lines 309-313 not ported (not run in the BOMEX reference)");
+    }
   }
   return;
 }

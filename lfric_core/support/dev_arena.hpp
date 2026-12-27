@@ -14,6 +14,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
 
 #ifdef KOKKOS_ENABLE_CUDA
 
@@ -124,6 +127,34 @@ class dvec {
   std::size_t n_ = 0;
 };
 
+// Throws when a CUDA call or kernel launch before this point failed. A launch reports a failure (no device memory for the threads'
+// stacks, say) only through cudaGetLastError: waiting for the stream does not, and the kernel's outputs would stay unwritten
+// without a word. Call it right after a launch, before another call can replace or clear the error.
+inline void check_launch(const char* what) {
+  const cudaError_t err = cudaGetLastError();
+  if (err != cudaSuccess) throw std::runtime_error(std::string("CUDA kernel launch failed (") + what + "): " + cudaGetErrorString(err));
+}
+
+// Debug aid, LFRIC_POISON_SCRATCH=1: before each launch the arena and the threads' stacks are filled with 0xff bytes (a NaN as a
+// double, -1 as an int), so that a kernel that reads scratch memory before writing it shows it on every run.
+inline bool poison_scratch() {
+  static const bool on = std::getenv("LFRIC_POISON_SCRATCH") != nullptr;
+  return on;
+}
+namespace {
+__global__ void poison_stack_kernel() {
+  volatile unsigned char junk[12288];
+  for (int i = 0; i < 12288; ++i) junk[i] = 0xff;
+  if (junk[threadIdx.x] != 0xff) __trap();
+}
+}  // namespace
+inline void poison(void* arena, const std::size_t bytes, const cudaStream_t stream) {
+  if (!poison_scratch()) return;
+  if (cudaMemsetAsync(arena, 0xff, bytes, stream) != cudaSuccess) throw std::runtime_error("LFRIC_POISON_SCRATCH: memset");
+  poison_stack_kernel<<<2048, 64, 0, stream>>>();
+  check_launch("poison_stack_kernel");
+}
+
 // Calls f(i) for i in [0, n), one column per thread, each with its own arena slice. `arena` is a managed buffer of at least
 // n * slice bytes. Asynchronous on Kokkos's stream; wait with devphys::wait().
 template <class F>
@@ -143,7 +174,10 @@ void column_launch(const F& f, int n, void* arena, std::size_t slice) {
   cudaMemcpyToSymbolAsync(detail::c_base, &base, sizeof(base), 0, cudaMemcpyHostToDevice, stream);
   cudaMemcpyToSymbolAsync(detail::c_slice, &slice, sizeof(slice), 0, cudaMemcpyHostToDevice, stream);
   constexpr int block = 64;
+  check_launch("before column_launch");
+  poison(arena, std::size_t(n) * slice, stream);
   column_kernel<<<(n + block - 1) / block, block, 0, stream>>>(f, n);
+  check_launch("column_launch");
 }
 
 }  // namespace lfric::physics::devarena
