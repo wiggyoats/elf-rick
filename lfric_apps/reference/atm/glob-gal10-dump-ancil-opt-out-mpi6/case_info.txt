@@ -1,0 +1,4 @@
+glob-gal10-dump-ancil-opt-out on 6 processes (one cubed-sphere panel each): the same configuration, mesh and iodef.xml, steps=4.
+reference made with install/lfric_atm.xios-par (parallel-NetCDF XIOS), 6 ranks: run_atm.sh glob-gal10-dump-ancil-opt-out-mpi6 reference/install/lfric_atm.xios-par 6
+(for this case the Fortran is install/lfric_atm.xios-par-notrap, as its 1-rank one)
+change from the 1-rank case: none in the configuration (the stand-in ancil/ and iau/ files, if any, are the 1-rank case's converted to NetCDF-4 so that the parallel XIOS can open them); the checksums differ from it in about the 8th figure, as across rank counts.

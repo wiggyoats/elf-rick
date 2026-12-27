@@ -1,0 +1,1022 @@
+Missing key for emissions enumeration in aerosol namelist.
+Missing key for mode_setup enumeration in aerosol namelist.
+Missing key for bdy_tke enumeration in blayer namelist.
+Missing key for blending_hoc enumeration in blayer namelist.
+Missing key for blending_kprof enumeration in blayer namelist.
+Missing key for my_lowest_pd_surf enumeration in blayer namelist.
+Missing key for my_simeq_solver enumeration in blayer namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for anthrop_heat_option enumeration in jules_surface namelist.
+Missing key for casim_activation enumeration in microphysics namelist.
+Missing key for casim_cdnc_opt enumeration in microphysics namelist.
+Missing key for update_precfrac_opt enumeration in microphysics namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for emissions enumeration in aerosol namelist.
+Missing key for mode_setup enumeration in aerosol namelist.
+Missing key for bdy_tke enumeration in blayer namelist.
+Missing key for blending_hoc enumeration in blayer namelist.
+Missing key for blending_kprof enumeration in blayer namelist.
+Missing key for my_lowest_pd_surf enumeration in blayer namelist.
+Missing key for my_simeq_solver enumeration in blayer namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_bcorr_io namelist: missing profile name.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for anthrop_heat_option enumeration in jules_surface namelist.
+Missing key for casim_activation enumeration in microphysics namelist.
+Missing key for casim_cdnc_opt enumeration in microphysics namelist.
+Missing key for update_precfrac_opt enumeration in microphysics namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261227205628.319+0000:INFO : Runtime message logging severity set to log level: INFO
+20261227205628.319+0000:INFO : Initialising gungho
+20261227205628.319+0000:INFO : Checking gungho configuration...
+20261227205628.319+0000:INFO : ...Check gungho config done
+20261227205628.319+0000:INFO : Application built with 64-bit real numbers
+20261227205628.339+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261227205628.340+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261227205628.351+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261227205628.351+0000:INFO : FEM specifics: creating function spaces...
+20261227205629.252+0000:INFO : FEM specifics created
+20261227205629.261+0000:INFO : SW bands:
+20261227205629.261+0000:INFO :   1  0.20000000E-06  0.32000000E-06
+20261227205629.261+0000:INFO :   2  0.32000000E-06  0.50500000E-06
+20261227205629.261+0000:INFO :   3  0.50500000E-06  0.69000000E-06
+20261227205629.261+0000:INFO :   4  0.69000000E-06  0.11900000E-05
+20261227205629.261+0000:INFO :   5  0.11900000E-05  0.23800000E-05
+20261227205629.261+0000:INFO :   6  0.23800000E-05  0.10000000E-04
+20261227205629.275+0000:INFO : LW bands:
+20261227205629.275+0000:INFO :   1  0.25000000E-04  0.10000000E-01
+20261227205629.275+0000:INFO :   2  0.18181818E-04  0.25000000E-04
+20261227205629.275+0000:INFO :   3  0.12500000E-04  0.18181818E-04
+20261227205629.275+0000:INFO :   4  0.13333333E-04  0.16949153E-04
+20261227205629.275+0000:INFO :   5  0.83333333E-05  0.12500000E-04
+20261227205629.275+0000:INFO :   6  0.89285714E-05  0.10101010E-04
+20261227205629.275+0000:INFO :   7  0.75187970E-05  0.83333333E-05
+20261227205629.275+0000:INFO :   8  0.66666667E-05  0.75187970E-05
+20261227205629.275+0000:INFO :   9  0.33388982E-05  0.66666667E-05
+20261227205629.304+0000:INFO : Read MCICA data file.
+20261227205629.305+0000:INFO : jules_control_init
+20261227205629.305+0000:INFO : JULES surface scheme is being used.
+20261227205629.305+0000:INFO : set_derived_variables_jules_surface_types: Derived variables from jules_surface_types
+20261227205629.305+0000:INFO : set_derived_variables_jules_surface_types:    ntype =            9
+20261227205629.305+0000:INFO : set_derived_variables_jules_surface_types:    nnpft =            5
+20261227205629.305+0000:INFO : set_derived_variables_jules_surface_types: - - - - - - end of derived variables - - - - - -
+20261227205629.305+0000:INFO : jules_surface_types: Contents of namelist jules_surface_types
+20261227205629.305+0000:INFO : jules_surface_types:    npft =            5
+20261227205629.305+0000:INFO : jules_surface_types:    ncpft =            0
+20261227205629.305+0000:INFO : jules_surface_types:    nnvg =            4
+20261227205629.305+0000:INFO : jules_surface_types:    brd_leaf =            1
+20261227205629.305+0000:INFO : jules_surface_types:    ndl_leaf =            2
+20261227205629.305+0000:INFO : jules_surface_types:    c3_grass =            3
+20261227205629.305+0000:INFO : jules_surface_types:    c4_grass =            4
+20261227205629.305+0000:INFO : jules_surface_types:    shrub =            5
+20261227205629.305+0000:INFO : jules_surface_types:    urban =            6
+20261227205629.305+0000:INFO : jules_surface_types:    lake =            7
+20261227205629.305+0000:INFO : jules_surface_types:    soil =            8
+20261227205629.305+0000:INFO : jules_surface_types:    ice =            9
+20261227205629.305+0000:INFO : jules_surface_types: - - - - - - end of namelist - - - - - -
+20261227205629.305+0000:INFO : set_tile_id_arrays:  Surface types present =      1      2      3      4      5      6      7      8      9
+20261227205629.305+0000:INFO : CHECK_JULES_MODEL_ENVIRONMENT: Land surface model selected is JULES
+20261227205629.305+0000:INFO : jules_physics_init
+20261227205629.305+0000:INFO : jules_hydrology: Contents of namelist jules_hydrology
+20261227205629.305+0000:INFO : jules_hydrology:    l_top =  T
+20261227205629.305+0000:INFO : jules_hydrology:    l_pdm =  F
+20261227205629.305+0000:INFO : jules_hydrology:    l_spdmvar =  F
+20261227205629.305+0000:INFO : jules_hydrology:    l_baseflow_corr =  T
+20261227205629.305+0000:INFO : jules_hydrology:    l_var_rainfrac =  T
+20261227205629.305+0000:INFO : jules_hydrology:    l_wetland_unfrozen =  F
+20261227205629.305+0000:INFO : jules_hydrology:    l_limit_gsoil =  F
+20261227205629.305+0000:INFO : jules_hydrology:    l_inland =  F
+20261227205629.305+0000:INFO : jules_hydrology:    dz_pdm =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_hydrology:    b_pdm =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_hydrology:    s_pdm =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_hydrology:    slope_pdm_max =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_hydrology:    ti_max =    10.000000000000000
+20261227205629.305+0000:INFO : jules_hydrology:    ti_wetl =    1.5000000000000000
+20261227205629.305+0000:INFO : jules_hydrology:    zw_max =    6.0000000000000000
+20261227205629.305+0000:INFO : jules_hydrology:    nfita =           30
+20261227205629.305+0000:INFO : jules_hydrology: - - - - - - end of namelist - - - - - -
+20261227205629.305+0000:INFO : jules_radiation: Contents of namelist jules_radiation
+20261227205629.305+0000:INFO : jules_radiation:    l_spec_albedo =  T
+20261227205629.305+0000:INFO : jules_radiation:    l_spec_alb_bs =  F
+20261227205629.305+0000:INFO : jules_radiation:    l_niso_direct =  T
+20261227205629.305+0000:INFO : jules_radiation:    l_snow_albedo =  F
+20261227205629.305+0000:INFO : jules_radiation:    l_embedded_snow =  T
+20261227205629.305+0000:INFO : jules_radiation:    l_mask_snow_orog =  T
+20261227205629.305+0000:INFO : jules_radiation:    l_albedo_obs =  F
+20261227205629.305+0000:INFO : jules_radiation:    l_dolr_land_black =  F
+20261227205629.305+0000:INFO : jules_radiation:    l_spec_sea_alb =  T
+20261227205629.305+0000:INFO : jules_radiation:    l_sea_alb_var_chl =  T
+20261227205629.305+0000:INFO : jules_radiation:    i_sea_alb_method =            3
+20261227205629.305+0000:INFO : jules_radiation:    fixed_sea_albedo =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_radiation:    wght_alb =    0.0000000000000000       0.50000000000000000        0.0000000000000000       0.50000000000000000
+20261227205629.305+0000:INFO : jules_radiation:    l_partition_albsoil =  T
+20261227205629.305+0000:INFO : jules_radiation:    ratio_albsoil =    2.0000000000000000
+20261227205629.305+0000:INFO : jules_radiation:    swdn_frac_albsoil =   0.50000000000000000
+20261227205629.305+0000:INFO : jules_radiation:    l_hapke_soil =  T
+20261227205629.305+0000:INFO : jules_radiation: - - - - - - end of namelist - - - - - -
+20261227205629.305+0000:INFO : jules_sea_seaice: Contents of namelist jules_sea_seaice
+20261227205629.305+0000:INFO : jules_sea_seaice:    nice =            1
+20261227205629.305+0000:INFO : jules_sea_seaice:    nice_use =            1
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_tstar_sice_new =  T
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_ssice_albedo =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_sice_scattering =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_sice_swpen=  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_sice_meltponds =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    meltpond_alb_vn =            0
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_zenith_albedo =  T
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_sice_multilayers =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_cice_alb =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_saldep_freeze =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_icerough_prognostic =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_sice_heatflux =  T
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_ctile =  T
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_use_dtstar_sea =  F
+20261227205629.305+0000:INFO : jules_sea_seaice:    iseasurfalg =            3
+20261227205629.305+0000:INFO : jules_sea_seaice:    i_high_wind_drag =            2
+20261227205629.305+0000:INFO : jules_sea_seaice:    l_10m_neut =  T
+20261227205629.305+0000:INFO : jules_sea_seaice:    a_chrn_coare =    1.6000000000000001E-003
+20261227205629.305+0000:INFO : jules_sea_seaice:    b_chrn_coare =   -3.5000000000000001E-003
+20261227205629.305+0000:INFO : jules_sea_seaice:    u10_min_coare =    0.0000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:    u10_max_coare =    22.000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:   cdn_max_sea =  0.300E-02
+20261227205629.305+0000:INFO : jules_sea_seaice:   cdn_hw_sea =  0.200E-02
+20261227205629.305+0000:INFO : jules_sea_seaice:   u_cdn_max =  0.330E+02
+20261227205629.305+0000:INFO : jules_sea_seaice:   u_cdn_hw =  0.550E+02
+20261227205629.305+0000:INFO : jules_sea_seaice:    buddy_sea =            1
+20261227205629.305+0000:INFO : jules_sea_seaice:    z0miz =   0.10000000000000001
+20261227205629.305+0000:INFO : jules_sea_seaice:    z0sice =    5.0000000000000001E-004
+20261227205629.305+0000:INFO : jules_sea_seaice:    z0h_z0m_miz =   0.20000000000000001
+20261227205629.305+0000:INFO : jules_sea_seaice:    z0h_z0m_sice =   0.20000000000000001
+20261227205629.305+0000:INFO : jules_sea_seaice:    z0hsea =    4.0000000000000003E-005
+20261227205629.305+0000:INFO : jules_sea_seaice:    emis_sea =   0.98499999999999999
+20261227205629.305+0000:INFO : jules_sea_seaice:    emis_sice =   0.97599999999999998
+20261227205629.305+0000:INFO : jules_surface:    kappai =    2.0899999999999999
+20261227205629.305+0000:INFO : jules_surface:    kappai_snow =   0.25600000000000001
+20261227205629.305+0000:INFO : jules_sea_seaice:    kappa_seasurf =   0.50000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:    SeaSalinityFactor =   0.97999999999999998
+20261227205629.305+0000:INFO : jules_sea_seaice:    charnock =    1.0999999999999999E-002
+20261227205629.305+0000:INFO : jules_sea_seaice:   alpham =   0.71999999999999997
+20261227205629.305+0000:INFO : jules_sea_seaice:   ssalpham =   0.71999999999999997
+20261227205629.305+0000:INFO : jules_sea_seaice:   alphac =   0.80000000000000004
+20261227205629.305+0000:INFO : jules_sea_seaice:   ssalphac =   0.80000000000000004
+20261227205629.305+0000:INFO : jules_sea_seaice:   alphab =   0.60999999999999999
+20261227205629.305+0000:INFO : jules_sea_seaice:   dtice =    2.0000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:   ssdtice =    2.0000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:   dt_bare =    1.0000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:   dalb_bare_wet =   -7.4999999999999997E-002
+20261227205629.305+0000:INFO : jules_sea_seaice:   pen_rad_frac =   0.20000000000000001
+20261227205629.305+0000:INFO : jules_sea_seaice:   sw_beta =   0.59999999999999998
+20261227205629.305+0000:INFO : jules_sea_seaice:   albicev_cice  =   0.78000000000000003
+20261227205629.305+0000:INFO : jules_sea_seaice:   albicei_cice  =   0.35999999999999999
+20261227205629.305+0000:INFO : jules_sea_seaice:   albsnowv_cice  =   0.97999999999999998
+20261227205629.305+0000:INFO : jules_sea_seaice:   albsnowi_cice  =   0.69999999999999996
+20261227205629.305+0000:INFO : jules_sea_seaice:   albpondv_cice  =   0.27000000000000002
+20261227205629.305+0000:INFO : jules_sea_seaice:   albpondi_cice  =    7.0000000000000007E-002
+20261227205629.305+0000:INFO : jules_sea_seaice:   ahmax =   0.29999999999999999
+20261227205629.305+0000:INFO : jules_sea_seaice:   dalb_mlt_cice =   -7.4999999999999997E-002
+20261227205629.305+0000:INFO : jules_sea_seaice:   dalb_mlts_v_cice =  -0.10000000000000001
+20261227205629.305+0000:INFO : jules_sea_seaice:   dalb_mlts_i_cice =  -0.14999999999999999
+20261227205629.305+0000:INFO : jules_sea_seaice:   dt_bare_cice =    1.0000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:   dt_snow_cice =    1.0000000000000000
+20261227205629.305+0000:INFO : jules_sea_seaice:   pen_rad_frac_cice =   0.40000000000000002
+20261227205629.305+0000:INFO : jules_sea_seaice:   sw_beta_cice =   0.59999999999999998
+20261227205629.305+0000:INFO : jules_sea_seaice:   snowpatch =    2.0000000000000000E-002
+20261227205629.305+0000:INFO : jules_sea_seaice:  l_iceformdrag_lupkes = T
+20261227205629.305+0000:INFO : jules_sea_seaice:  l_stability_lupkes = T
+20261227205629.305+0000:INFO : jules_sea_seaice:  h_freeboard_min =  0.2860
+20261227205629.305+0000:INFO : jules_sea_seaice:  h_freeboard_max =  0.5340
+20261227205629.305+0000:INFO : jules_sea_seaice:  beta_floe =   1.000
+20261227205629.305+0000:INFO : jules_sea_seaice:  d_floe_min =   8.000
+20261227205629.305+0000:INFO : jules_sea_seaice:  d_floe_max =   300.0
+20261227205629.305+0000:INFO : jules_sea_seaice:  ss_floe =  0.5000
+20261227205629.305+0000:INFO : jules_sea_seaice:  ce_floe =  0.2220
+20261227205629.305+0000:INFO : jules_sea_seaice:  hcap_sea =   0.000
+20261227205629.305+0000:INFO : jules_sea_seaice:  beta_evap =   1.000
+20261227205629.305+0000:INFO : jules_sea_seaice:  snow_grain_size_min =   70.00
+20261227205629.305+0000:INFO : jules_sea_seaice:  snow_grain_size_max =   140.0
+20261227205629.305+0000:INFO : jules_sea_seaice: - - - - - - end of namelist - - - - - -
+20261227205629.305+0000:INFO : jules_soil: Contents of namelist jules_soil
+20261227205629.305+0000:INFO : jules_soil:    l_vg_soil =  F
+20261227205629.305+0000:INFO : jules_soil:    l_dpsids_dsdz =  T
+20261227205629.305+0000:INFO : jules_soil:    l_soil_sat_down =  T
+20261227205629.305+0000:INFO : jules_soil:    l_holdwater =  F
+20261227205629.305+0000:INFO : jules_soil:    l_bedrock =  F
+20261227205629.305+0000:INFO : jules_soil:    l_tile_soil =  F
+20261227205629.305+0000:INFO : jules_soil:    soilhc_method =            2
+20261227205629.305+0000:INFO : jules_soil:    cs_min =    9.9999999999999995E-007
+20261227205629.305+0000:INFO : jules_soil:    zsmc =    1.0000000000000000
+20261227205629.305+0000:INFO : jules_soil:    zst =    1.0000000000000000
+20261227205629.305+0000:INFO : jules_soil:    confrac =   0.29999999999999999
+20261227205629.305+0000:INFO : jules_soil:    ns_deep =       -32768
+20261227205629.305+0000:INFO : jules_soil:    hcapdeep =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_soil:    hcondeep =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_soil:    dzdeep =   -1073741824.0000000
+20261227205629.305+0000:INFO : jules_soil:    dzsoil_io =   0.10000000000000001       0.25000000000000000       0.65000000000000002        2.0000000000000000
+20261227205629.305+0000:INFO : jules_soil:    dzsoil_elev =   -1.0000000000000000
+20261227205629.305+0000:INFO : jules_soil: - - - - - - end of namelist - - - - - -
+20261227205629.305+0000:INFO : jules_surface: Contents of namelist jules_surface
+20261227205629.305+0000:INFO : jules_surface:    l_flake_model =  F
+20261227205629.305+0000:INFO : jules_surface:    l_epot_corr =  T
+20261227205629.305+0000:INFO : jules_surface:    l_point_data =  F
+20261227205629.305+0000:INFO : jules_surface:    l_aggregate =  F
+20261227205629.306+0000:INFO : jules_surface:    l_elev_land_ice=  F
+20261227205629.306+0000:INFO : jules_surface:    l_land_ice_imp =  T
+20261227205629.306+0000:INFO : jules_surface:    l_elev_lw_down=  F
+20261227205629.306+0000:INFO : jules_surface:    l_anthrop_heat_src =  F
+20261227205629.306+0000:INFO : jules_surface:    anthrop_heat_option =       -32768
+20261227205629.306+0000:INFO : jules_surface:    anthrop_heat_mean =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_surface:    l_vary_z0m_soil =  T
+20261227205629.306+0000:INFO : jules_surface:    l_urban2t =  F
+20261227205629.306+0000:INFO : jules_surface:    l_mo_buoyancy_calc =  T
+20261227205629.306+0000:INFO : jules_surface:    i_modiscopt =            1
+20261227205629.306+0000:INFO : jules_surface:    all_tiles =            0
+20261227205629.306+0000:INFO : jules_surface:    cor_mo_iter =            4
+20261227205629.306+0000:INFO : jules_surface:    iscrntdiag =            2
+20261227205629.306+0000:INFO : jules_surface:    i_aggregate_opt =       -32768
+20261227205629.306+0000:INFO : jules_surface:    formdrag =            2
+20261227205629.306+0000:INFO : jules_surface:    fd_stability_dep =            0
+20261227205629.306+0000:INFO : jules_surface:    fd_hill_option =            2
+20261227205629.306+0000:INFO : jules_surface:    srf_ex_cnv_gust =            1
+20261227205629.306+0000:INFO : jules_surface:    orog_drag_param =   0.14999999999999999
+20261227205629.306+0000:INFO : jules_surface:    beta_cnv_bl =    4.0000000000000001E-002
+20261227205629.306+0000:INFO : jules_surface:    hleaf =    57000.000000000000
+20261227205629.306+0000:INFO : jules_surface:    hwood =    11000.000000000000
+20261227205629.306+0000:INFO : jules_surface:    beta1 =   0.82999999999999996
+20261227205629.306+0000:INFO : jules_surface:    beta2 =   0.93000000000000005
+20261227205629.306+0000:INFO : jules_surface:    fwe_c3 =   0.50000000000000000
+20261227205629.306+0000:INFO : jules_surface:    fwe_c4 =    20000.000000000000
+20261227205629.306+0000:INFO : jules_surface: - - - - - - end of namelist - - - - - -
+20261227205629.306+0000:INFO : jules_vegetation_mod: Contents of namelist jules_vegetation
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_nrun_mid_trif =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_trif_init_accum =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_phenol =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_triffid =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_trif_eq =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_veg_compete =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_ht_compete =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_trif_crop =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_trif_biocrop =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_trif_fire =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_trait_phys =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_landuse =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_ag_expand =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_leaf_n_resp_fix =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_stem_resp_fix =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_scale_resp_pm =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_nitrogen =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_vegcan_soilfx =  T
+20261227205629.306+0000:INFO : jules_vegetation_mod:   phenol_period =       -32768
+20261227205629.306+0000:INFO : jules_vegetation_mod:   triffid_period =       -32768
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_bvoc_emis =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_o3_damage =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_vegdrag_pft =  F F F F F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_rsl_scalar =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   can_model =            4
+20261227205629.306+0000:INFO : jules_vegetation_mod:   can_rad_mod =            6
+20261227205629.306+0000:INFO : jules_vegetation_mod:   ilayers =           10
+20261227205629.306+0000:INFO : jules_vegetation_mod:   frac_min =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   frac_seed =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   pow =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   cd_leaf =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   c1_usuh =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   c2_usuh =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   c3_usuh =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   stanton_leaf =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   photo_model =            1
+20261227205629.306+0000:INFO : jules_vegetation_mod:   photo_acclim_model =       -32768
+20261227205629.306+0000:INFO : jules_vegetation_mod:   photo_act_model =       -32768
+20261227205629.306+0000:INFO : jules_vegetation_mod:   photo_jv_model =       -32768
+20261227205629.306+0000:INFO : jules_vegetation_mod:   n_alloc_jmax =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   n_alloc_vcmax =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   dsj_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   dsv_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   jv25_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   act_j_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   act_v_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   n_day_photo_acclim =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_vegetation_mod:   stomata_model =            1
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_sugar =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod:   l_red =  F
+20261227205629.306+0000:INFO : jules_vegetation_mod: - - - - - - end of namelist - - - - - -
+20261227205629.306+0000:INFO : jules_urban: Contents of namelist jules_urban
+20261227205629.306+0000:INFO : jules_urban:   anthrop_heat_scale =   -1073741824.0000000
+20261227205629.306+0000:INFO : jules_urban:   l_moruses_albedo =  F
+20261227205629.306+0000:INFO : jules_urban:   l_moruses_emissivity =  F
+20261227205629.306+0000:INFO : jules_urban:   l_moruses_rough =  F
+20261227205629.306+0000:INFO : jules_urban:   l_moruses_storage =  F
+20261227205629.306+0000:INFO : jules_urban:   l_moruses_storage_thin =  F
+20261227205629.306+0000:INFO : jules_urban:   l_moruses_macdonald =  F
+20261227205629.306+0000:INFO : jules_urban: - - - - - - end of namelist - - - - - -
+20261227205629.307+0000:INFO : pftparm: Contents of namelist jules_pftparm
+20261227205629.307+0000:INFO : pftparm:   a_wl =   0.65000000000000002       0.65000000000000002        5.0000000000000001E-003   5.0000000000000001E-003  0.10000000000000001
+20261227205629.307+0000:INFO : pftparm:   a_ws =    10.000000000000000        10.000000000000000        1.0000000000000000        1.0000000000000000        10.000000000000000
+20261227205629.307+0000:INFO : pftparm:   act_jmax =    50000.000000000000        50000.000000000000        50000.000000000000        50000.000000000000        50000.000000000000
+20261227205629.307+0000:INFO : pftparm:   act_vcmax =    72000.000000000000        72000.000000000000        72000.000000000000        72000.000000000000        72000.000000000000
+20261227205629.307+0000:INFO : pftparm:   aef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   albsnc_max =   0.25000000000000000       0.25000000000000000       0.59999999999999998       0.59999999999999998       0.40000000000000002
+20261227205629.307+0000:INFO : pftparm:   albsnc_min =   0.29999999999999999       0.29999999999999999       0.80000000000000004       0.80000000000000004       0.80000000000000004
+20261227205629.307+0000:INFO : pftparm:   albsnf_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   alpha =    8.0000000000000002E-002   8.0000000000000002E-002   8.0000000000000002E-002   4.0000000000000001E-002   8.0000000000000002E-002
+20261227205629.307+0000:INFO : pftparm:   alpha_elec =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   alnir =   0.34100000000000003       0.27200000000000002       0.36899999999999999       0.36799999999999999       0.39500000000000002
+20261227205629.307+0000:INFO : pftparm:   alpar =    5.7000000000000002E-002   4.1000000000000002E-002   7.0999999999999994E-002   8.3000000000000004E-002   7.3999999999999996E-002
+20261227205629.307+0000:INFO : pftparm:   avg_ba =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   b_wl =    1.6670000000000000        1.6670000000000000        1.6670000000000000        1.6670000000000000        1.6670000000000000
+20261227205629.307+0000:INFO : pftparm:   c3 =            1           1           1           0           1
+20261227205629.307+0000:INFO : pftparm:   can_struct_a =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   catch0 =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261227205629.307+0000:INFO : pftparm:   ccleaf_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   ccleaf_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   ccwood_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   ccwood_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   ci_st =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   dcatch_dlai =    5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002
+20261227205629.307+0000:INFO : pftparm:   deact_vcmax =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   deact_vcmax =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   dfp_dcuo =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   dgl_dm =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   dgl_dt =    9.0000000000000000        9.0000000000000000        0.0000000000000000        0.0000000000000000        9.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   dqcrit =    8.9999999999999997E-002   5.9999999999999998E-002  0.10000000000000001        7.4999999999999997E-002  0.10000000000000001
+20261227205629.307+0000:INFO : pftparm:   ds_jmax =    646.00000000000000        646.00000000000000        646.00000000000000        646.00000000000000        646.00000000000000
+20261227205629.307+0000:INFO : pftparm:   ds_vcmax =    649.00000000000000        649.00000000000000        649.00000000000000        649.00000000000000        649.00000000000000
+20261227205629.307+0000:INFO : pftparm:   dust_veg_scj =    0.0000000000000000        0.0000000000000000        1.0000000000000000        1.0000000000000000       0.50000000000000000
+20261227205629.307+0000:INFO : pftparm:   dz0v_dh =    5.0000000000000003E-002   5.0000000000000003E-002  0.10000000000000001       0.10000000000000001       0.10000000000000001
+20261227205629.307+0000:INFO : pftparm:   emis_pft =   0.97999999999999998       0.98999999999999999       0.97999999999999998       0.97999999999999998       0.97999999999999998
+20261227205629.307+0000:INFO : pftparm:   eta_sl =    1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002
+20261227205629.307+0000:INFO : pftparm:   f0 =   0.87500000000000000       0.87500000000000000       0.90000000000000002       0.80000000000000004       0.90000000000000002
+20261227205629.307+0000:INFO : pftparm:   fd =    1.4999999999999999E-002   1.4999999999999999E-002   1.4999999999999999E-002   2.5000000000000001E-002   1.4999999999999999E-002
+20261227205629.307+0000:INFO : pftparm:   fef_bc =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_ch4 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_co =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_co2 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_nox =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_oc =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_so2 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_c2h4 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_c2h6 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_c3h8 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_hcho =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_mecho =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_nh3 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fef_dms =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fire_mort =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fl_o3_ct =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   fsmc_of =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   fsmc_p0 =   0.59999999999999998       0.59999999999999998       0.59999999999999998       0.59999999999999998       0.59999999999999998
+20261227205629.307+0000:INFO : pftparm:   sug_g0 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   g1_stomata =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   g_leaf_0 =   0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000
+20261227205629.307+0000:INFO : pftparm:   glmin =    9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007
+20261227205629.307+0000:INFO : pftparm:   gpp_st =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   sug_grec =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   gsoil_f =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   hw_sw =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261227205629.307+0000:INFO : pftparm:   ief =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   infil_f =    4.0000000000000000        4.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   jv25_ratio =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   kext =   0.50000000000000000       0.50000000000000000        1.0000000000000000        1.0000000000000000       0.50000000000000000
+20261227205629.307+0000:INFO : pftparm:   kn =   0.78000000000000003       0.78000000000000003       0.78000000000000003       0.78000000000000003       0.78000000000000003
+20261227205629.307+0000:INFO : pftparm:   knl =   0.20000000000000001       0.20000000000000001       0.20000000000000001       0.20000000000000001       0.20000000000000001
+20261227205629.307+0000:INFO : pftparm:   kpar =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261227205629.307+0000:INFO : pftparm:   lai_alb_lim =    5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003
+20261227205629.307+0000:INFO : pftparm:   lma =    8.2400000000000001E-002  0.22630000000000000        4.9799999999999997E-002  0.13700000000000001        6.9500000000000006E-002
+20261227205629.307+0000:INFO : pftparm:   mef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   neff =    8.0000000000000004E-004   8.0000000000000004E-004   8.0000000000000004E-004   4.0000000000000002E-004   8.0000000000000004E-004
+20261227205629.307+0000:INFO : pftparm:   nl0 =    4.0000000000000001E-002   2.9999999999999999E-002   5.9999999999999998E-002   2.9999999999999999E-002   2.9999999999999999E-002
+20261227205629.307+0000:INFO : pftparm:   nmass =    2.1000000000000001E-002   1.1500000000000000E-002   2.1899999999999999E-002   1.3100000000000001E-002   2.1899999999999999E-002
+20261227205629.307+0000:INFO : pftparm:   nr_nl =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   ns_nl =   0.10000000000000001       0.10000000000000001        1.0000000000000000        1.0000000000000000       0.10000000000000001
+20261227205629.307+0000:INFO : pftparm:   nsw =    7.1999999999999998E-003   8.3000000000000001E-003   1.6039999999999999E-002   2.0199999999999999E-002   7.1999999999999998E-003
+20261227205629.307+0000:INFO : pftparm:   nr =    1.7260000000000001E-002   7.8399999999999997E-003   1.6199999999999999E-002   8.3999999999999995E-003   1.7260000000000001E-002
+20261227205629.307+0000:INFO : pftparm:   omega =   0.10100000000000001        8.3000000000000004E-002  0.13200000000000001       0.13500000000000001       0.11500000000000000
+20261227205629.307+0000:INFO : pftparm:   omnir =   0.78800000000000003       0.54500000000000004       0.86399999999999999       0.78700000000000003       0.78500000000000003
+20261227205629.307+0000:INFO : pftparm:   orient =            0           0           0           0           0
+20261227205629.307+0000:INFO : pftparm:   q10_leaf =    2.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   r_grow =   0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000
+20261227205629.307+0000:INFO : pftparm:   rootd_ft =    3.0000000000000000        1.0000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261227205629.307+0000:INFO : pftparm:   sigl =    3.7499999999999999E-002  0.10000000000000001        2.5000000000000001E-002   5.0000000000000003E-002   5.0000000000000003E-002
+20261227205629.307+0000:INFO : pftparm:   tef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.307+0000:INFO : pftparm:   tleaf_of =    273.14999999999998        243.15000000000001        258.14999999999998        258.14999999999998        243.15000000000001
+20261227205629.307+0000:INFO : pftparm:   tlow =    0.0000000000000000       -5.0000000000000000        0.0000000000000000        13.000000000000000        0.0000000000000000
+20261227205629.307+0000:INFO : pftparm:   tupp =    36.000000000000000        31.000000000000000        36.000000000000000        45.000000000000000        36.000000000000000
+20261227205629.307+0000:INFO : pftparm:   vint =    5.7300000000000004        6.3200000000000003        6.4199999999999999        0.0000000000000000        14.710000000000001
+20261227205629.308+0000:INFO : pftparm:   vsl =    29.809999999999999        18.149999999999999        40.960000000000001        10.240000000000000        23.149999999999999
+20261227205629.308+0000:INFO : pftparm:   sug_yg =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.308+0000:INFO : pftparm:   z0v =    1.1000000000000001        1.1000000000000001       0.22000000000000000       0.22000000000000000        1.0000000000000000
+20261227205629.308+0000:INFO : pftparm:   sox_a =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.308+0000:INFO : pftparm:   sox_p50 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.308+0000:INFO : pftparm:   sox_rp_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.308+0000:INFO : pftparm: - - - - - - end of namelist - - - - - -
+20261227205629.308+0000:INFO : nvegparm: Contents of namelist jules_nvegparm
+20261227205629.308+0000:INFO : nvegparm:   albsnc_nvg =   0.40000000000000002       0.80000000000000004       0.80000000000000004       0.80000000000000004
+20261227205629.308+0000:INFO : nvegparm:   albsnf_nvg =   0.17999999999999999       0.12000000000000000       -1.0000000000000000       0.75000000000000000
+20261227205629.308+0000:INFO : nvegparm:   albsnf_nvgl =
+20261227205629.308+0000:INFO : nvegparm:   albsnf_nvgu =
+20261227205629.308+0000:INFO : nvegparm:   catch_nvg =   0.50000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261227205629.308+0000:INFO : nvegparm:   ch_nvg =    280000.00000000000        21100000.000000000        0.0000000000000000        0.0000000000000000
+20261227205629.308+0000:INFO : nvegparm:   emis_nvg =   0.96999999999999997       0.98499999999999999       0.90000000000000002       0.98999999999999999
+20261227205629.308+0000:INFO : nvegparm:   gs_nvg =    0.0000000000000000        0.0000000000000000        1.0000000000000000E-002   1000000.0000000000
+20261227205629.308+0000:INFO : nvegparm:   infil_nvg =   0.10000000000000001        0.0000000000000000       0.50000000000000000        0.0000000000000000
+20261227205629.308+0000:INFO : nvegparm:   vf_nvg =    1.0000000000000000        1.0000000000000000        0.0000000000000000        0.0000000000000000
+20261227205629.308+0000:INFO : nvegparm:   z0_nvg =    1.0000000000000000        1.0000000000000000E-004   1.0000000000000000E-003   5.0000000000000001E-004
+20261227205629.308+0000:INFO : nvegparm: - - - - - - end of namelist - - - - - -
+20261227205629.308+0000:INFO : C_Z0H_Z0M_PRINT: Contents of c_z0h_z0m
+20261227205629.308+0000:INFO : C_Z0H_Z0M_PRINT:   z0h_z0m_classic =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261227205629.308+0000:INFO : C_Z0H_Z0M_PRINT:   z0h_z0m =    1.0000000000000000        1.0000000000000000        1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   9.9999999999999995E-008  0.25000000000000000       0.20000000000000001       0.20000000000000001
+20261227205629.308+0000:INFO : C_Z0H_Z0M_PRINT: - - - - - - end of c_z0h_z0m - - - - - -
+20261227205629.308+0000:INFO : Tracers required (4):
+20261227205629.308+0000:INFO : Acc_INS_N
+20261227205629.308+0000:INFO : Acc_INS_DU
+20261227205629.308+0000:INFO : Cor_INS_N
+20261227205629.308+0000:INFO : Cor_INS_DU
+20261227205629.308+0000:INFO : NTPs required (1):
+20261227205629.308+0000:INFO : surfarea
+20261227205629.308+0000:INFO : Environmental drivers in scalar real group required (2):
+20261227205629.308+0000:INFO : sin_declination
+20261227205629.308+0000:INFO : equation_of_time
+20261227205629.308+0000:INFO : Environmental drivers in flat integer group required (4):
+20261227205629.308+0000:INFO : kent
+20261227205629.308+0000:INFO : kent_dsc
+20261227205629.308+0000:INFO : conv_cloud_base
+20261227205629.308+0000:INFO : conv_cloud_top
+20261227205629.308+0000:INFO : Environmental drivers in flat real group required (20):
+20261227205629.308+0000:INFO : pstar
+20261227205629.308+0000:INFO : latitude
+20261227205629.308+0000:INFO : longitude
+20261227205629.308+0000:INFO : cos_latitude
+20261227205629.308+0000:INFO : sin_latitude
+20261227205629.308+0000:INFO : tan_latitude
+20261227205629.308+0000:INFO : zbl
+20261227205629.308+0000:INFO : tstar
+20261227205629.308+0000:INFO : seaice_frac
+20261227205629.308+0000:INFO : rough_length
+20261227205629.308+0000:INFO : u_s
+20261227205629.308+0000:INFO : conv_cloud_lwp
+20261227205629.308+0000:INFO : surf_albedo
+20261227205629.308+0000:INFO : zhsc
+20261227205629.308+0000:INFO : dust_flux_div1
+20261227205629.308+0000:INFO : dust_flux_div2
+20261227205629.308+0000:INFO : dust_flux_div3
+20261227205629.308+0000:INFO : dust_flux_div4
+20261227205629.308+0000:INFO : dust_flux_div5
+20261227205629.308+0000:INFO : dust_flux_div6
+20261227205629.308+0000:INFO : Environmental drivers in flat logical group required (1):
+20261227205629.308+0000:INFO : land_sea_mask
+20261227205629.308+0000:INFO : Environmental drivers in flat PFT real group required (0):
+20261227205629.308+0000:INFO : Environmental drivers in full-height real group required (21):
+20261227205629.308+0000:INFO : theta
+20261227205629.308+0000:INFO : q
+20261227205629.308+0000:INFO : qcf
+20261227205629.308+0000:INFO : qcl
+20261227205629.308+0000:INFO : exner_theta_levels
+20261227205629.308+0000:INFO : p_rho_levels
+20261227205629.308+0000:INFO : p_theta_levels
+20261227205629.308+0000:INFO : cloud_frac
+20261227205629.308+0000:INFO : rho_r2
+20261227205629.308+0000:INFO : conv_cloud_amount
+20261227205629.308+0000:INFO : area_cloud_fraction
+20261227205629.308+0000:INFO : ls_rain3d
+20261227205629.308+0000:INFO : ls_snow3d
+20261227205629.308+0000:INFO : conv_rain3d
+20261227205629.308+0000:INFO : conv_snow3d
+20261227205629.308+0000:INFO : rel_humid_frac_clr
+20261227205629.308+0000:INFO : cloud_liq_frac
+20261227205629.308+0000:INFO : autoconv
+20261227205629.308+0000:INFO : accretion
+20261227205629.308+0000:INFO : rim_cry
+20261227205629.308+0000:INFO : rim_agg
+20261227205629.308+0000:INFO : Environmental drivers in full-height + level 0 real group required (0):
+20261227205629.308+0000:INFO : Environmental drivers in full-height + 1 real group required (1):
+20261227205629.308+0000:INFO : exner_rho_levels
+20261227205629.308+0000:INFO : Environmental drivers in boundary layer real group required (2):
+20261227205629.308+0000:INFO : rhokh_rdz
+20261227205629.308+0000:INFO : dtrdz
+20261227205629.308+0000:INFO : Environmental drivers in entrainment levels real group required (6):
+20261227205629.308+0000:INFO : we_lim
+20261227205629.308+0000:INFO : t_frac
+20261227205629.308+0000:INFO : zrzi
+20261227205629.308+0000:INFO : we_lim_dsc
+20261227205629.308+0000:INFO : t_frac_dsc
+20261227205629.308+0000:INFO : zrzi_dsc
+20261227205629.308+0000:INFO : Environmental drivers in land real group required (0):
+20261227205629.308+0000:INFO : Environmental drivers in land tile real group required (0):
+20261227205629.308+0000:INFO : Environmental drivers in land tile logical group required (0):
+20261227205629.308+0000:INFO : Environmental drivers in land PFT real group required (0):
+20261227205629.308+0000:INFO : Environmental drivers as photolysis rates required (0):
+20261227205629.308+0000:INFO : Total number of environmental drivers required: 57
+20261227205629.308+0000:INFO : Offline emissions active (0):
+20261227205629.308+0000:INFO : Namelist reading from lut/nml_ac_lw
+20261227205629.428+0000:INFO : Successful namelist read from lut/nml_ac_lw
+20261227205629.429+0000:INFO : Namelist reading from lut/nml_ac_sw
+20261227205629.541+0000:INFO : Successful namelist read from lut/nml_ac_sw
+20261227205629.541+0000:INFO : Namelist reading from lut/nml_an_lw
+20261227205629.653+0000:INFO : Successful namelist read from lut/nml_an_lw
+20261227205629.654+0000:INFO : Namelist reading from lut/nml_an_sw
+20261227205629.762+0000:INFO : Successful namelist read from lut/nml_an_sw
+20261227205629.763+0000:INFO : Namelist reading from lut/nml_cr_lw
+20261227205629.873+0000:INFO : Successful namelist read from lut/nml_cr_lw
+20261227205629.874+0000:INFO : Namelist reading from lut/nml_cr_sw
+20261227205629.976+0000:INFO : Successful namelist read from lut/nml_cr_sw
+20261227205629.983+0000:INFO : Initialising I/O context
+20261227205630.057+0000:INFO : XIOS domain ['node'] is already registered.
+20261227205630.065+0000:INFO : XIOS domain ['edge'] is already registered.
+20261227205630.067+0000:INFO : XIOS domain ['face'] is already registered.
+20261227205630.831+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261227205630.831+0000:INFO : Initialise surface altitude: Read surface altitude from ancil.
+20261227205630.839+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.14567779E+04
+20261227205630.839+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.14567779E+04
+20261227205630.839+0000:INFO : assign_orography_field: Assigning orography from surface_altitude field.
+20261227205630.854+0000:INFO : assign_orography_field: Assigning orography from surface_altitude field.
+20261227205631.183+0000:INFO : GungHo: Creating prognostics...
+20261227205631.184+0000:INFO : Create physics prognostics
+20261227205631.301+0000:INFO : Physics: Creating Finite Difference prognostics...
+20261227205631.304+0000:INFO : Creating new field for can_water_in
+20261227205631.304+0000:INFO : Creating new field for land_tile_temp
+20261227205631.304+0000:INFO : Creating new field for tstar_sea_ice
+20261227205631.304+0000:INFO : Creating new field for tile_snow_mass_in
+20261227205631.304+0000:INFO : Creating new field for n_snow_layers_in
+20261227205631.304+0000:INFO : Creating new field for snow_depth_in
+20261227205631.304+0000:INFO : Creating new field for tile_snow_rgrain_in
+20261227205631.304+0000:INFO : Creating new field for snow_under_canopy_in
+20261227205631.304+0000:INFO : Creating new field for snowpack_density_in
+20261227205631.304+0000:INFO : Creating new field for dust1_mmr
+20261227205631.304+0000:INFO : Creating new field for dust2_mmr
+20261227205631.305+0000:INFO : Physics: Finite diff prognostics created
+20261227205631.305+0000:INFO : Create ancil fields: Setting up ancil field collection
+20261227205631.305+0000:INFO : Creating new field for land_area_fraction
+20261227205631.305+0000:INFO : Creating new field for land_tile_fraction
+20261227205631.305+0000:INFO : Creating time axis field for canopy_height
+20261227205631.305+0000:INFO : Creating time axis field for leaf_area_index
+20261227205631.305+0000:INFO : Creating time axis field for chloro_sea
+20261227205631.305+0000:INFO : Creating new field for tstar_sea
+20261227205631.305+0000:INFO : Creating time axis field for tstar_sea
+20261227205631.305+0000:INFO : Creating time axis field for sea_ice_thickness
+20261227205631.305+0000:INFO : Creating new field for sea_ice_fraction
+20261227205631.305+0000:INFO : Creating time axis field for sea_ice_fraction
+20261227205631.305+0000:INFO : Creating new field for stdev_topog_index
+20261227205631.305+0000:INFO : Creating new field for grad_x_orog
+20261227205631.305+0000:INFO : Creating new field for grad_y_orog
+20261227205631.305+0000:INFO : Creating time axis field for ozone
+20261227205631.306+0000:INFO : Creating time axis field for acc_sol_bc
+20261227205631.307+0000:INFO : Creating time axis field for acc_sol_om
+20261227205631.308+0000:INFO : Creating time axis field for acc_sol_su
+20261227205631.308+0000:INFO : Creating time axis field for acc_sol_ss
+20261227205631.309+0000:INFO : Creating time axis field for n_acc_sol
+20261227205631.309+0000:INFO : Creating time axis field for ait_sol_bc
+20261227205631.310+0000:INFO : Creating time axis field for ait_sol_om
+20261227205631.311+0000:INFO : Creating time axis field for ait_sol_su
+20261227205631.311+0000:INFO : Creating time axis field for n_ait_sol
+20261227205631.312+0000:INFO : Creating time axis field for ait_ins_bc
+20261227205631.313+0000:INFO : Creating time axis field for ait_ins_om
+20261227205631.313+0000:INFO : Creating time axis field for n_ait_ins
+20261227205631.314+0000:INFO : Creating time axis field for cor_sol_bc
+20261227205631.314+0000:INFO : Creating time axis field for cor_sol_om
+20261227205631.315+0000:INFO : Creating time axis field for cor_sol_su
+20261227205631.316+0000:INFO : Creating time axis field for cor_sol_ss
+20261227205631.316+0000:INFO : Creating time axis field for n_cor_sol
+20261227205631.344+0000:INFO : Physics field collections initialised
+20261227205631.344+0000:INFO : Reading snow_soot
+20261227205631.344+0000:INFO : Reading sea_ice_temperature
+20261227205631.344+0000:INFO : Reading frozen_fraction
+20261227205631.344+0000:INFO : Reading tile_snow_mass_in
+20261227205631.344+0000:INFO : Reading n_snow_layers_in
+20261227205631.344+0000:INFO : Reading soil_moisture
+20261227205631.344+0000:INFO : Reading snow_layer_ice_mass
+20261227205631.345+0000:INFO : Reading ew_wind_in_w3
+20261227205631.345+0000:INFO : Reading snow_layer_temp
+20261227205631.345+0000:INFO : Reading dust1_mmr
+20261227205631.345+0000:INFO : Reading dust2_mmr
+20261227205631.346+0000:INFO : Reading zh
+20261227205631.346+0000:INFO : Reading tile_snow_rgrain_in
+20261227205631.346+0000:INFO : Reading ns_wind_in_w3
+20261227205631.346+0000:INFO : Reading snow_layer_rgrain
+20261227205631.346+0000:INFO : Reading soil_temperature
+20261227205631.346+0000:INFO : Reading dry_rho_in_w3
+20261227205631.346+0000:INFO : Reading snowpack_density_in
+20261227205631.346+0000:INFO : Reading snow_layer_liq_mass
+20261227205631.346+0000:INFO : Reading upward_wind_in_wtheta
+20261227205631.346+0000:INFO : Reading snow_under_canopy_in
+20261227205631.347+0000:INFO : Reading wetness_under_soil
+20261227205631.347+0000:INFO : Reading area_fraction
+20261227205631.347+0000:INFO : Reading can_water_in
+20261227205631.347+0000:INFO : Reading snow_layer_thickness
+20261227205631.347+0000:INFO : Reading water_table
+20261227205631.347+0000:INFO : Reading tstar_sea_ice
+20261227205631.347+0000:INFO : Reading mcf_in_wtheta
+20261227205631.347+0000:INFO : Reading soil_sat_frac
+20261227205631.347+0000:INFO : Reading land_tile_temp
+20261227205631.347+0000:INFO : Reading mcl_in_wtheta
+20261227205631.348+0000:INFO : Reading bulk_fraction
+20261227205631.348+0000:INFO : Reading mr_in_wtheta
+20261227205631.348+0000:INFO : Reading mv_in_wtheta
+20261227205631.348+0000:INFO : Reading theta_in_wtheta
+20261227205631.348+0000:INFO : Reading z0msea
+20261227205631.348+0000:INFO : Reading snow_depth_in
+20261227205631.349+0000:INFO : Reading liquid_fraction
+20261227205631.349+0000:INFO : Reading dd_mf_cb
+20261227205631.349+0000:INFO : Reading surface_conductance
+20261227205631.349+0000:INFO : Physics: Initialised FD prognostic fields from UM2LFRic dump
+20261227205634.358+0000:INFO : Gungho: Set prognostic fields from FD fields
+20261227205634.490+0000:INFO : Field Min/max u_in_w3 =     -51.47645992      84.81322358
+20261227205634.491+0000:INFO : Field Min/max v_in_w3 =     -49.87495617      49.65985345
+20261227205634.491+0000:INFO : Field Min/max w_in_wth =      -0.00709016       0.00952223
+20261227205634.491+0000:INFO : Reading canopy_height
+20261227205634.491+0000:INFO : Reading leaf_area_index
+20261227205634.492+0000:INFO : Updating canopy_height
+20261227205634.492+0000:INFO : Updating leaf_area_index
+20261227205634.492+0000:INFO : Reading chloro_sea
+20261227205634.492+0000:INFO : Updating chloro_sea
+20261227205634.492+0000:INFO : Reading tstar_sea
+20261227205634.492+0000:INFO : Updating tstar_sea
+20261227205634.492+0000:INFO : Reading sea_ice_thickness
+20261227205634.492+0000:INFO : Reading sea_ice_fraction
+20261227205634.492+0000:INFO : Updating sea_ice_thickness
+20261227205634.492+0000:INFO : Updating sea_ice_fraction
+20261227205634.493+0000:INFO : Reading ozone
+20261227205634.496+0000:INFO : Updating ozone
+20261227205634.497+0000:INFO : Reading acc_sol_bc
+20261227205634.499+0000:INFO : Reading acc_sol_om
+20261227205634.500+0000:INFO : Reading acc_sol_su
+20261227205634.502+0000:INFO : Reading acc_sol_ss
+20261227205634.504+0000:INFO : Reading n_acc_sol
+20261227205634.505+0000:INFO : Reading ait_sol_bc
+20261227205634.507+0000:INFO : Reading ait_sol_om
+20261227205634.509+0000:INFO : Reading ait_sol_su
+20261227205634.510+0000:INFO : Reading n_ait_sol
+20261227205634.512+0000:INFO : Reading ait_ins_bc
+20261227205634.514+0000:INFO : Reading ait_ins_om
+20261227205634.515+0000:INFO : Reading n_ait_ins
+20261227205634.517+0000:INFO : Reading cor_sol_bc
+20261227205634.518+0000:INFO : Reading cor_sol_om
+20261227205634.520+0000:INFO : Reading cor_sol_su
+20261227205634.522+0000:INFO : Reading cor_sol_ss
+20261227205634.523+0000:INFO : Reading n_cor_sol
+20261227205634.525+0000:INFO : Updating acc_sol_bc
+20261227205634.526+0000:INFO : Updating acc_sol_om
+20261227205634.526+0000:INFO : Updating acc_sol_su
+20261227205634.527+0000:INFO : Updating acc_sol_ss
+20261227205634.528+0000:INFO : Updating n_acc_sol
+20261227205634.528+0000:INFO : Updating ait_sol_bc
+20261227205634.529+0000:INFO : Updating ait_sol_om
+20261227205634.530+0000:INFO : Updating ait_sol_su
+20261227205634.531+0000:INFO : Updating n_ait_sol
+20261227205634.531+0000:INFO : Updating ait_ins_bc
+20261227205634.532+0000:INFO : Updating ait_ins_om
+20261227205634.533+0000:INFO : Updating n_ait_ins
+20261227205634.533+0000:INFO : Updating cor_sol_bc
+20261227205634.534+0000:INFO : Updating cor_sol_om
+20261227205634.535+0000:INFO : Updating cor_sol_su
+20261227205634.536+0000:INFO : Updating cor_sol_ss
+20261227205634.536+0000:INFO : Updating n_cor_sol
+20261227205634.537+0000:INFO : Gungho: Reading ancillaries from file
+20261227205634.537+0000:INFO : Reading soil_moist_sat
+20261227205634.537+0000:INFO : Read method for  acc_sol_bc not set up
+20261227205634.537+0000:INFO : Reading soil_moist_crit
+20261227205634.537+0000:INFO : Reading soil_roughness
+20261227205634.537+0000:INFO : Reading stdev_topog_index
+20261227205634.537+0000:INFO : Read method for  n_acc_sol not set up
+20261227205634.537+0000:INFO : Reading soil_suction_sat
+20261227205634.537+0000:INFO : Reading silhouette_area_orog
+20261227205634.537+0000:INFO : Reading soil_moist_wilt
+20261227205634.537+0000:INFO : Reading peak_to_trough_orog
+20261227205634.537+0000:INFO : Read method for  ait_ins_bc not set up
+20261227205634.537+0000:INFO : Read method for  acc_sol_om not set up
+20261227205634.537+0000:INFO : Read method for  ait_sol_bc not set up
+20261227205634.537+0000:INFO : Read method for  leaf_area_index not set up
+20261227205634.537+0000:INFO : Read method for  cor_sol_bc not set up
+20261227205634.537+0000:INFO : Read method for  n_ait_ins not set up
+20261227205634.537+0000:INFO : Reading soil_albedo
+20261227205634.537+0000:INFO : Reading sd_orog
+20261227205634.537+0000:INFO : Read method for  acc_sol_ss not set up
+20261227205634.537+0000:INFO : Read method for  acc_sol_su not set up
+20261227205634.537+0000:INFO : Read method for  n_ait_sol not set up
+20261227205634.537+0000:INFO : Read method for  chloro_sea not set up
+20261227205634.537+0000:INFO : Reading clapp_horn_b
+20261227205634.537+0000:INFO : Read method for  ozone not set up
+20261227205634.537+0000:INFO : Reading soil_sand
+20261227205634.537+0000:INFO : Read method for  ait_ins_om not set up
+20261227205634.537+0000:INFO : Read method for  n_cor_sol not set up
+20261227205634.537+0000:INFO : Reading soil_clay
+20261227205634.537+0000:INFO : Read method for  sea_ice_fraction not set up
+20261227205634.537+0000:INFO : Read method for  ait_sol_om not set up
+20261227205634.537+0000:INFO : Reading grad_x_orog
+20261227205634.538+0000:INFO : Reading grad_y_orog
+20261227205634.538+0000:INFO : Read method for  tstar_sea not set up
+20261227205634.538+0000:INFO : Reading land_area_fraction
+20261227205634.538+0000:INFO : Read method for  cor_sol_om not set up
+20261227205634.538+0000:INFO : Read method for  ait_sol_su not set up
+20261227205634.538+0000:INFO : Reading dust_mrel
+20261227205634.538+0000:INFO : Reading soil_cond_sat
+20261227205634.538+0000:INFO : Read method for  canopy_height not set up
+20261227205634.538+0000:INFO : Read method for  cor_sol_ss not set up
+20261227205634.538+0000:INFO : Read method for  sea_ice_thickness not set up
+20261227205634.538+0000:INFO : Read method for  cor_sol_su not set up
+20261227205634.538+0000:INFO : Reading grad_xx_orog
+20261227205634.538+0000:INFO : Reading grad_xy_orog
+20261227205634.538+0000:INFO : Reading grad_yy_orog
+20261227205634.538+0000:INFO : Reading soil_thermal_cap
+20261227205634.538+0000:INFO : Reading land_tile_fraction
+20261227205634.538+0000:INFO : Reading mean_topog_index
+20261227205634.538+0000:INFO : Reading soil_thermal_cond
+20261227205634.626+0000:INFO : Transport scheme built with 64-bit real numbers
+20261227205634.626+0000:INFO : SI solver built with 32-bit real numbers
+20261227205634.626+0000:INFO : Constructing pressure operator...
+20261227205634.626+0000:INFO : done
+20261227205634.626+0000:INFO : create_pressure_preconditioner: starting
+20261227205634.626+0000:INFO : Constructing pressure preconditioner...
+20261227205634.626+0000:INFO : done
+20261227205634.626+0000:INFO : create_pressure_preconditioner: done
+20261227205634.626+0000:INFO : create_pressure_solver: starting
+20261227205634.626+0000:INFO : bicgstab_constructor:
+20261227205634.626+0000:INFO : create_pressure_solver: done
+20261227205634.626+0000:INFO : create_mixed_preconditioner: starting
+20261227205634.626+0000:INFO : create_mixed_preconditioner: done
+20261227205634.626+0000:INFO : create_mixed_solver: starting
+20261227205634.626+0000:INFO : create_mixed_solver: done
+20261227205634.626+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261227205634.641+0000:S1:INFO : Start of timestep 1
+20261227205641.919+0000:S1:INFO : User has requested a 120 second microphysics iterative timestep 
+Using 15 iterations, such that timestep_mp =         120.00 seconds
+20261227205643.554+0000:S1:INFO : Radiation timestep
+20261227205644.814+0000:S1:INFO : Field Min/max dtheta slow =      -4.84443897       6.80250936
+20261227205650.086+0000:S1:INFO : Transport: max 3D Lipschitz   0.62751410E-01
+20261227205650.087+0000:S1:INFO : Transport: max intermediate Lipschitz   0.86991878E-01
+20261227205650.095+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.22066080E+00
+20261227205650.095+0000:S1:INFO : Transport: max vertical FFSL Courant   0.00000000E+00
+20261227205656.737+0000:S1:INFO : Field Min/max dtheta fast =      -4.80403938       4.97812353
+20261227205656.740+0000:S1:INFO : loop indices (o, i):   1  1
+20261227205656.773+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.36168033E-04
+20261227205656.808+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.21124815E+04
+20261227205656.831+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.40046727E-04
+20261227205656.867+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.25345308E-04
+20261227205656.899+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.86164454E-04
+20261227205656.911+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2112E+04 final= 0.50395808E-01 abs= 0.26938757E+02
+20261227205656.911+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.30497533E+03  0.12940348E+02  0.42430801E-01
+20261227205656.911+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.23627308E+01  0.49746665E-03  0.21054732E-03
+20261227205656.911+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.18051435E+04  0.13997912E+02  0.77544596E-02
+20261227205656.915+0000:S1:INFO : loop indices (o, i):   1  2
+20261227205656.949+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.92763565E-04
+20261227205656.956+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.18734131E+03
+20261227205656.979+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.41647504E-04
+20261227205657.010+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.46493491E-04
+20261227205657.043+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.61340472E-04
+20261227205657.055+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1873E+03 final= 0.81173762E-01 abs= 0.19443832E+01
+20261227205657.055+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12984066E+02  0.96467117E+00  0.74296540E-01
+20261227205657.055+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.34059320E-01  0.42825419E-04  0.12573774E-02
+20261227205657.055+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.17432319E+03  0.97966924E+00  0.56198447E-02
+20261227205657.062+0000:S1:INFO : Transport: max 3D Lipschitz   0.45960841E-01
+20261227205657.063+0000:S1:INFO : Transport: max intermediate Lipschitz   0.81994999E-01
+20261227205657.069+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.22404312E+00
+20261227205657.069+0000:S1:INFO : Transport: max vertical FFSL Courant   0.50715534E+00
+20261227205657.712+0000:S1:INFO : Field Min/max dtheta fast =      -4.79653146       4.90621422
+20261227205657.715+0000:S1:INFO : loop indices (o, i):   2  1
+20261227205657.744+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.30688700E-04
+20261227205657.751+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.16132596E+04
+20261227205657.774+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.41843970E-04
+20261227205657.809+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.16598242E-04
+20261227205657.846+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.14318291E-04
+20261227205657.858+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1613E+04 final= 0.72679139E-01 abs= 0.38460537E+01
+20261227205657.858+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.33474938E+02  0.23996955E+01  0.71686332E-01
+20261227205657.858+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11196147E+01  0.85842126E-04  0.76671130E-04
+20261227205657.858+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.15786650E+04  0.14462724E+01  0.91613635E-03
+20261227205657.862+0000:S1:INFO : loop indices (o, i):   2  2
+20261227205657.900+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.13795605E-04
+20261227205657.907+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.38272399E+02
+20261227205657.933+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.13798842E-04
+20261227205657.965+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.71420832E-04
+20261227205658.001+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.80108601E-05
+20261227205658.013+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.3827E+02 final= 0.74186124E-01 abs= 0.28217789E+00
+20261227205658.013+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.24138040E+01  0.16899285E+00  0.70011008E-01
+20261227205658.013+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.69794494E-02  0.71069832E-05  0.10182728E-02
+20261227205658.013+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.35851616E+02  0.11317793E+00  0.31568433E-02
+20261227205658.176+0000:S1:INFO : Field Min/max u_in_w3 =     -51.56250063      83.77067887
+20261227205658.176+0000:S1:INFO : Field Min/max v_in_w3 =     -51.73814858      48.72238015
+20261227205658.176+0000:S1:INFO : Field Min/max w_in_wth =      -0.18772891       0.31890025
+20261227205658.191+0000:S1:INFO : Number of online emission fields:   4
+20261227205658.191+0000:S1:INFO : Total number of emission fields:   4
+20261227205658.193+0000:S1:INFO : Number of independent hourly emission profiles found:   1
+20261227205658.203+0000:S1:INFO : End of timestep 1
+20261227205658.203+0000:S1:INFO : \****************************************************************************/
+20261227205658.204+0000:S2:INFO : Start of timestep 2
+20261227205658.597+0000:S2:INFO : Field Min/max dtheta slow =      -4.85482013       2.71746902
+20261227205658.625+0000:S2:INFO : Transport: max 3D Lipschitz   0.38096479E-01
+20261227205658.626+0000:S2:INFO : Transport: max intermediate Lipschitz   0.73649912E-01
+20261227205658.632+0000:S2:INFO : Transport: max horizontal FFSL Courant   0.22691596E+00
+20261227205658.632+0000:S2:INFO : Transport: max vertical FFSL Courant   0.12129335E+01
+20261227205658.989+0000:S2:INFO : Field Min/max dtheta fast =      -2.93795085       2.87757943
+20261227205658.992+0000:S2:INFO : loop indices (o, i):   1  1
+20261227205659.027+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.12998412E-04
+20261227205659.035+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.46664808E+04
+20261227205659.058+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.28924728E-04
+20261227205659.089+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.82148649E-04
+20261227205659.102+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.4666E+04 final= 0.89097084E-01 abs= 0.57783683E+02
+20261227205659.102+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.31842949E+03  0.25741859E+02  0.80840062E-01
+20261227205659.102+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12155966E+01  0.10769837E-02  0.88597123E-03
+20261227205659.102+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.43468357E+04  0.32040747E+02  0.73710508E-02
+20261227205659.106+0000:S2:INFO : loop indices (o, i):   1  2
+20261227205659.144+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.56712513E-05
+20261227205659.151+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.15703296E+03
+20261227205659.174+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.99244256E-04
+20261227205659.209+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.10033302E-04
+20261227205659.242+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.45933135E-04
+20261227205659.254+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1570E+03 final= 0.82251953E-01 abs= 0.35388231E+01
+20261227205659.254+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.25735584E+02  0.16983277E+01  0.65991421E-01
+20261227205659.254+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.30401403E-01  0.68100431E-04  0.22400423E-02
+20261227205659.254+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.13126697E+03  0.18404272E+01  0.14020490E-01
+20261227205659.261+0000:S2:INFO : Transport: max 3D Lipschitz   0.40030689E-01
+20261227205659.262+0000:S2:INFO : Transport: max intermediate Lipschitz   0.76261790E-01
+20261227205659.268+0000:S2:INFO : Transport: max horizontal FFSL Courant   0.22828193E+00
+20261227205659.268+0000:S2:INFO : Transport: max vertical FFSL Courant   0.12337387E+01
+20261227205700.006+0000:S2:INFO : Field Min/max dtheta fast =      -2.80579308       2.84925202
+20261227205700.009+0000:S2:INFO : loop indices (o, i):   2  1
+20261227205700.042+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.44710460E-04
+20261227205700.050+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.24515742E+04
+20261227205700.073+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.91875166E-04
+20261227205700.110+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.25685032E-04
+20261227205700.145+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.82809825E-04
+20261227205700.160+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2452E+04 final= 0.70079732E-01 abs= 0.40308273E+01
+20261227205700.160+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.32288114E+02  0.22349208E+01  0.69218066E-01
+20261227205700.160+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.70294553E+00  0.83760098E-04  0.11915589E-03
+20261227205700.160+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.24185831E+04  0.17958227E+01  0.74251025E-03
+20261227205700.164+0000:S2:INFO : loop indices (o, i):   2  2
+20261227205700.203+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.29755350E-04
+20261227205700.210+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.32302538E+02
+20261227205700.241+0000:S2:INFO : bicgstab:converged in    7 iters, final= 0.16710577E-04
+20261227205700.277+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.17070646E-04
+20261227205700.314+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.46123999E-04
+20261227205700.326+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.3230E+02 final= 0.81297896E-01 abs= 0.31936443E+00
+20261227205700.326+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.22502170E+01  0.16912849E+00  0.75160971E-01
+20261227205700.326+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.69952246E-02  0.79527270E-05  0.11368794E-02
+20261227205700.326+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.30045326E+02  0.15022799E+00  0.50000452E-02
+20261227205700.490+0000:S2:INFO : Field Min/max u_in_w3 =     -51.76840289      84.00655564
+20261227205700.490+0000:S2:INFO : Field Min/max v_in_w3 =     -53.30400644      49.08205071
+20261227205700.491+0000:S2:INFO : Field Min/max w_in_wth =      -0.26222607       0.27265282
+20261227205700.642+0000:S2:INFO : End of timestep 2
+20261227205700.642+0000:S2:INFO : \****************************************************************************/
+20261227205700.643+0000:S3:INFO : Start of timestep 3
+20261227205702.519+0000:S3:INFO : Radiation timestep
+20261227205703.759+0000:S3:INFO : Field Min/max dtheta slow =      -4.84710648       2.79326262
+20261227205703.797+0000:S3:INFO : Transport: max 3D Lipschitz   0.57835678E-01
+20261227205703.799+0000:S3:INFO : Transport: max intermediate Lipschitz   0.81329478E-01
+20261227205703.805+0000:S3:INFO : Transport: max horizontal FFSL Courant   0.22769802E+00
+20261227205703.805+0000:S3:INFO : Transport: max vertical FFSL Courant   0.11674178E+01
+20261227205704.263+0000:S3:INFO : Field Min/max dtheta fast =      -3.48906415       2.85280395
+20261227205704.268+0000:S3:INFO : loop indices (o, i):   1  1
+20261227205704.310+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.23352807E-04
+20261227205704.319+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.46748220E+04
+20261227205704.355+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.40104735E-05
+20261227205704.394+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.51198629E-05
+20261227205704.404+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.4675E+04 final= 0.85965971E-01 abs= 0.46470688E+02
+20261227205704.404+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.27620662E+03  0.21994068E+02  0.79629039E-01
+20261227205704.404+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11388352E+01  0.87812308E-03  0.77107123E-03
+20261227205704.404+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.43974765E+04  0.24475742E+02  0.55658607E-02
+20261227205704.408+0000:S3:INFO : loop indices (o, i):   1  2
+20261227205704.443+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.70891678E-04
+20261227205704.449+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.11710499E+03
+20261227205704.472+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.70634291E-04
+20261227205704.508+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.11499913E-04
+20261227205704.551+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.65875191E-04
+20261227205704.568+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1171E+03 final= 0.82642697E-01 abs= 0.27928628E+01
+20261227205704.568+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.21982645E+02  0.14730488E+01  0.67009627E-01
+20261227205704.568+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.24730841E-01  0.43402849E-04  0.17550090E-02
+20261227205704.568+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.95097618E+02  0.13197705E+01  0.13878061E-01
+20261227205704.577+0000:S3:INFO : Transport: max 3D Lipschitz   0.53486523E-01
+20261227205704.578+0000:S3:INFO : Transport: max intermediate Lipschitz   0.79871559E-01
+20261227205704.584+0000:S3:INFO : Transport: max horizontal FFSL Courant   0.22668160E+00
+20261227205704.584+0000:S3:INFO : Transport: max vertical FFSL Courant   0.10973679E+01
+20261227205705.399+0000:S3:INFO : Field Min/max dtheta fast =      -3.36540199       2.83489793
+20261227205705.402+0000:S3:INFO : loop indices (o, i):   2  1
+20261227205705.442+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.40866115E-05
+20261227205705.451+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.19005642E+04
+20261227205705.480+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.44591552E-04
+20261227205705.523+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.60822799E-05
+20261227205705.568+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.34313198E-05
+20261227205705.586+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1901E+04 final= 0.77020443E-01 abs= 0.45138886E+01
+20261227205705.586+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.30473873E+02  0.23081842E+01  0.75743054E-01
+20261227205705.586+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.56763826E+00  0.55399591E-04  0.97596647E-04
+20261227205705.586+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.18695226E+04  0.22056490E+01  0.11797926E-02
+20261227205705.591+0000:S3:INFO : loop indices (o, i):   2  2
+20261227205705.641+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.24269889E-04
+20261227205705.649+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.27372776E+02
+20261227205705.678+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.75318481E-04
+20261227205705.716+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.32415904E-04
+20261227205705.761+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.23164142E-04
+20261227205705.773+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2737E+02 final= 0.79331454E-01 abs= 0.33400448E+00
+20261227205705.773+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.23155009E+01  0.16491945E+00  0.71224092E-01
+20261227205705.773+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.61993944E-02  0.84193098E-05  0.13580858E-02
+20261227205705.773+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.25051076E+02  0.16907661E+00  0.67492755E-02
+20261227205705.951+0000:S3:INFO : Field Min/max u_in_w3 =     -51.85788871      85.24436802
+20261227205705.951+0000:S3:INFO : Field Min/max v_in_w3 =     -54.27304309      49.58498943
+20261227205705.951+0000:S3:INFO : Field Min/max w_in_wth =      -0.24610054       0.24954216
+20261227205705.983+0000:S3:INFO : End of timestep 3
+20261227205705.983+0000:S3:INFO : \****************************************************************************/
+20261227205705.985+0000:S4:INFO : Start of timestep 4
+20261227205706.445+0000:S4:INFO : Field Min/max dtheta slow =      -4.83263524       2.85289183
+20261227205706.479+0000:S4:INFO : Transport: max 3D Lipschitz   0.54898299E-01
+20261227205706.481+0000:S4:INFO : Transport: max intermediate Lipschitz   0.81076268E-01
+20261227205706.489+0000:S4:INFO : Transport: max horizontal FFSL Courant   0.22263714E+00
+20261227205706.489+0000:S4:INFO : Transport: max vertical FFSL Courant   0.10024713E+01
+20261227205706.958+0000:S4:INFO : Field Min/max dtheta fast =      -3.94770600       1.99319695
+20261227205706.962+0000:S4:INFO : loop indices (o, i):   1  1
+20261227205706.997+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.44266767E-04
+20261227205707.008+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.42174283E+04
+20261227205707.035+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.23290319E-04
+20261227205707.081+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.42734658E-05
+20261227205707.096+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.4217E+04 final= 0.79404417E-01 abs= 0.41885425E+02
+20261227205707.096+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.28847572E+03  0.21194637E+02  0.73471129E-01
+20261227205707.096+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.93431533E+00  0.62221537E-03  0.66595865E-03
+20261227205707.096+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.39280183E+04  0.20690167E+02  0.52673295E-02
+20261227205707.101+0000:S4:INFO : loop indices (o, i):   1  2
+20261227205707.147+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.13063077E-04
+20261227205707.154+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.12758945E+03
+20261227205707.181+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.79119153E-04
+20261227205707.226+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.11988563E-04
+20261227205707.271+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.29944948E-04
+20261227205707.288+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1276E+03 final= 0.74706353E-01 abs= 0.24239092E+01
+20261227205707.288+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.21179086E+02  0.13408349E+01  0.63309382E-01
+20261227205707.288+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.26438142E-01  0.32161103E-04  0.12164661E-02
+20261227205707.288+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10638393E+03  0.10830421E+01  0.10180505E-01
+20261227205707.295+0000:S4:INFO : Transport: max 3D Lipschitz   0.45245576E-01
+20261227205707.298+0000:S4:INFO : Transport: max intermediate Lipschitz   0.80339234E-01
+20261227205707.307+0000:S4:INFO : Transport: max horizontal FFSL Courant   0.22227747E+00
+20261227205707.307+0000:S4:INFO : Transport: max vertical FFSL Courant   0.92819770E+00
+20261227205708.103+0000:S4:INFO : Field Min/max dtheta fast =      -3.69418006       1.96402275
+20261227205708.108+0000:S4:INFO : loop indices (o, i):   2  1
+20261227205708.141+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.15850445E-04
+20261227205708.151+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.18431120E+04
+20261227205708.179+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.81917443E-04
+20261227205708.218+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.70278472E-04
+20261227205708.263+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.14023614E-04
+20261227205708.280+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1843E+04 final= 0.77321878E-01 abs= 0.46986891E+01
+20261227205708.280+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.30712309E+02  0.23319101E+01  0.75927541E-01
+20261227205708.280+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.45861477E+00  0.40425621E-04  0.88147229E-04
+20261227205708.280+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.18119410E+04  0.23667385E+01  0.13061896E-02
+20261227205708.285+0000:S4:INFO : loop indices (o, i):   2  2
+20261227205708.326+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.68818606E-04
+20261227205708.338+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.30981488E+02
+20261227205708.370+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.31612700E-04
+20261227205708.406+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.41979565E-04
+20261227205708.444+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.38550894E-04
+20261227205708.457+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.3098E+02 final= 0.87392345E-01 abs= 0.38224223E+00
+20261227205708.457+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.23467925E+01  0.18697708E+00  0.79673459E-01
+20261227205708.457+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.67294673E-02  0.60451732E-05  0.89831377E-03
+20261227205708.457+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.28627966E+02  0.19525911E+00  0.68205723E-02
+20261227205708.666+0000:S4:INFO : Field Min/max u_in_w3 =     -52.09230393      84.35944211
+20261227205708.667+0000:S4:INFO : Field Min/max v_in_w3 =     -53.84319351      49.08700382
+20261227205708.667+0000:S4:INFO : Field Min/max w_in_wth =      -0.37073562       0.29287882
+20261227205628.319+0000:WARN : Diagnostic output not enabled
+20261227205628.319+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261227205708.861+0000:S4:INFO : End of timestep 4
+20261227205708.861+0000:S4:INFO : \****************************************************************************/
+20261227205708.868+0000:INFO : finalise_model_data: all fields have been cleared
+20261227205708.872+0000:INFO : gungho finalised
+20261227205708.872+0000:INFO : lfric_atm application completed.

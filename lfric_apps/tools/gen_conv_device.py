@@ -708,7 +708,13 @@ def check_bodies(parts, runtime):
 
 def check_unverified(text):
     """Every optional output array of the call is either verified or in conv_gr.cpp's list of unverified ones."""
-    verified = {"cv_top_data", "cv_base_data"}
+    verified = {"cv_top_data", "cv_base_data",
+                "shallow_in_col_data", "mid_in_col_data", "freeze_level_data", "shallow_prec_data", "mid_prec_data", "lowest_cv_base_data",
+                "lowest_cv_top_data", "pres_cv_base_data", "pres_cv_top_data", "pres_lowest_cv_base_data", "pres_lowest_cv_top_data",
+                "lowest_cca_2d_data", "mid_cfl_limited_data", "entrain_up_data", "entrain_down_data", "detrain_up_data", "detrain_down_data",
+                "dd_dt_data", "dd_dq_data", "shallow_dt_data", "shallow_dq_data", "shallow_massflux_data", "mid_dt_data", "mid_dq_data",
+                "mid_massflux_data", "massflux_up_half_data", "massflux_up_cmpta_data", "cca_unadjusted_data", "ccw_unadjusted_data",
+                "dth_conv_noshal_data", "dmv_conv_noshal_data"}  # (the -opt-out cases)
     optional = set(re.findall(r'r\.get\("(\w+)"\)\.count\(\) == 1 \? nullptr', text))
     m = re.search(r"unverified_outputs\[\] = \{(.*?)\};", text, re.S)
     listed = set(re.findall(r'"(\w+)"', m.group(1))) if m else set()

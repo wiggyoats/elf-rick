@@ -8219,3 +8219,27 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500    
   - 18 CoMorph outputs that `glob-coma9-opt-out` asks for stop the port (`conv_comorph_kernel_mod.cpp`, not ported: entrainment and detrainment, `massflux_up_half`, cloud base and top, `lowest_cca_2d`, and the ICAO heights made from
     them). The case was compared without them.
 - **Not run:** the kernel captures (`kcap_*`, not in git); the committed opt-out cases on the start dump, so CASIM's reflectivity; anything on a GPU.
+
+## 2026-12-27 - The new diagnostics and cases against the Fortran on the reference machine
+
+The Fortran was run for the cases prepared since 2026-12-22 (one and six ranks, eight for the regional ones; `lfric_atm.xios-par-notrap`), and 75 tests were added on them. 69 passed at the first run of the port.
+What the six others and a closer look at the checkpoints found, all fixed:
+
+- **The LBC wind on several ranks** (`lbc_file.cpp`). `lam_ral4_dump_2T_seuk` (8 ranks) gave another `mr2` in the last bits, and `lam_ral4_lbcfile_2T_seuk`, whose checksums pass, differed from the Fortran in 7 cells of its
+  checkpoint after two steps. `combine_lbc_winds` multiplies the wind by dA up to the annexed faces and exchanges nothing. In the Fortran dA is one cached field: each rank's own values there in the first step, and the
+  exchanged ones once the native-W2 wind transport or Smagorinsky's stencils have read it into the halo (Finding 13). The port kept a copy of its own, never exchanged. Both cases' checkpoints now match in every field (123 and 156).
+  The cloud machine's unexplained `mr2` of `lam_ral4_lbcfile_2T_seuk` (2026-12-26) has the same signature; it was not run again there.
+  How it was found: the 8-rank case with analytic LBCs is identical, so the file's path was at fault; switching single transport options changed nothing.
+- **Checkpoints of planar periodic meshes** (`checkpoint.cpp`, the XIOS layer). There the Fortran uses its older layout (`gungho_model_mod.f90`, `legacy_W2` and the like: `u` whole, raw domains). `scm_hd209458b_ckpt_w3` and `_r3`.
+  A limited area on a periodic mesh still stops the run.
+- **`init_option='checkpoint_dump'`**: the Fortran makes no analytic wind then; the port did, and stopped on the sphere. `gal10_ckptdump` and `_anc`.
+- **RADAER with one integration point** (`ukca_radaer_band_average`, through `hand/reapply.py`): the branch was a stop. `lam_ral4_dump_seuk`.
+- **Snow layers from the ancillaries** (`ancil_fill.cpp`): `dzsnow` was read before JULES's own initialisation set it, so the land-ice tile's layer thickness and ice mass were missing-data values. No checksum shows it; the checkpoint does.
+- **`lfric_initial.nc`** was never written: the output's clock was advanced by 0 instead of 1 at the start.
+
+And before these: CoMorph's last optional outputs, and the sweeps of the pressure at mean sea level (N74).
+
+- **Diagnostics:** `unverified_diagnostics.inc` is down from 209 rows to 70 (`DIAGNOSTIC_AUDIT.md` lists what is left and why).
+- **Dropped:** `scm-gal10_bomex-out-mpi4`. **Left out:** the reference of the order-12 case on 30 ranks.
+- The large output files and checkpoints of the new references are not in git; `make_glob_cases.sh` and `run_atm.sh` make them again. `run_regression.cmake` skips the comparison of a file that is not there.
+- **Checked** before the commit: the 75 new tests and the 21 other regional ones pass (96 of 96, CPU), none with a comparison skipped.

@@ -248,6 +248,38 @@ void init_ugrid_domain(const std::string& id, const FunctionSpace& fs, const Fun
   cxios_set_domain_i_index(domain, index.data(), extent1);
 }
 
+// Port of legacy_domain_init for a lowest-order space: every dof of the space, level and all, is a point of one horizontal domain. The spaces
+// of `use_i_index` give their global dof ids (W2's are left to XIOS). No coordinate is scaled or wrapped here.
+void init_legacy_domain(const std::string& id, const FunctionSpace& fs, const FunctionSpace& w0, const Coords3& sample, const bool use_index) {
+  const r_def r2d = fs.mesh().is_spherical() ? radians_to_degrees : 1.0;
+  const Coords3 llr = nodal_llr(fs, w0, sample);
+  const int n = fs.last_dof_owned();
+  std::vector<double> lon(n), lat(n);
+  for (int i = 0; i < n; ++i) {
+    lon[i] = llr.v[0][i] * r2d;
+    lat[i] = llr.v[1][i] * r2d;
+  }
+  const int ibegin = exclusive_prefix_sum(n), ni_glo = global_sum(n);
+  Ptr group, domain;
+  cxios_domaingroup_handle_create(&group, "domain_definition", len("domain_definition"));
+  cxios_xml_tree_add_domain(group, &domain, id.c_str(), len(id));
+  cxios_set_domain_ni_glo(domain, ni_glo);
+  cxios_set_domain_ibegin(domain, ibegin);
+  cxios_set_domain_ni(domain, n);
+  cxios_set_domain_type(domain, "unstructured", len("unstructured"));
+  cxios_set_domain_nvertex(domain, 1);
+  int extent1[1] = {n}, extent2[2] = {1, n};
+  cxios_set_domain_lonvalue_1d(domain, lon.data(), extent1);
+  cxios_set_domain_latvalue_1d(domain, lat.data(), extent1);
+  cxios_set_domain_bounds_lon_1d(domain, lon.data(), extent2);
+  cxios_set_domain_bounds_lat_1d(domain, lat.data(), extent2);
+  if (use_index) {
+    std::vector<int> index(n);
+    for (int i = 0; i < n; ++i) index[i] = static_cast<int>(fs.global_dof_id()[i]);
+    cxios_set_domain_i_index(domain, index.data(), extent1);
+  }
+}
+
 // Port of init_xios_axis.
 void init_axis(const std::string& id, const FunctionSpace& fs) {
   std::vector<double> levels = levels_of(fs);
@@ -353,6 +385,14 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
   init_ugrid_domain(pre + "face_cf", w3, w0, sample, face_lon, face_lat, pre + "face_cf", 4, cell_index);
   if (!prime) return;
 
+  // The Fortran makes a legacy domain for each of its seven spaces on every mesh; only the checkpoints of planar, periodic meshes use any
+  // (handle_legacy_fields), and only these three. XIOS writes no domain that no field is on.
+  if (!mesh.is_spherical() && lm.topology_periodic) {
+    init_legacy_domain("legacy_W2", *spaces.get_fs(meshes.prime, 0, 0, FsKind::W2), w0, sample, false);
+    init_legacy_domain("legacy_W3", w3, w0, sample, true);
+    init_legacy_domain("legacy_Wtheta", *spaces.get_fs(meshes.prime, 0, 0, FsKind::Wtheta), w0, sample, true);
+  }
+
   // init_xios_dimensions: the vertical axes.
   init_axis("vert_axis_full_levels", w0);
   init_axis("vert_axis_half_levels", w3);
@@ -414,7 +454,7 @@ class XiosOutput final : public Output {
     for (const XiosSetup::ReadFile& f : s.read_files)
       if (f.id == "lfric_checkpoint_read") register_read_file(f);
     // before_context_close: the persistor's restart fields
-    for (const std::string& name : s.restart_fields) add_dictionary_copy("lfric_checkpoint_read", "restart_" + name, name, true);
+    for (const std::string& name : s.restart_fields) add_dictionary_copy("lfric_checkpoint_read", "restart_" + name, name, true, legacy_domain(name));
 
     // before_context_close: set_variable("DT", ...), the time step in the XML's expressions ($DT * convection__conv_rain), 0 in the file itself;
     // tolerant of XML without it
@@ -465,12 +505,28 @@ class XiosOutput final : public Output {
     return active;
   }
 
+  // Whether the field's domain_ref starts with "legacy_" (read_field_generic, write_field_generic).
+  bool on_legacy_domain(const std::string& id) override {
+    Ptr field;
+    cxios_field_handle_create(&field, id.c_str(), len(id));
+    if (!cxios_is_defined_field_domain_ref(field)) return false;
+    char buf[256];
+    std::memset(buf, 0, sizeof buf);
+    cxios_get_field_domain_ref(field, buf, sizeof buf - 1);
+    return std::strncmp(buf, "legacy_", 7) == 0;
+  }
+
   // Port of write_field_generic and format_field: level by level, the owned
   // columns in order.
   void write(const std::string& id, const Field& f) override {
     if (!is_active(id)) return;
     const FunctionSpace& fs = f.fs();
     const int undf = fs.last_dof_owned();
+    if (on_legacy_domain(id)) {  // (the dofs as they are)
+      std::vector<r_def> v = host_values(f);
+      cxios_write_data_k82(id.c_str(), len(id), v.data(), 1, undf, -1);
+      return;
+    }
     const int vdim = static_cast<int>(levels_of(fs).size()), hdim = undf / vdim;
     if (hdim * vdim != undf) throw std::runtime_error("assertion failed for field " + id + ": hdim*vdim == undf");
     const std::vector<r_def> v = host_values(f);
@@ -667,10 +723,18 @@ class XiosOutput final : public Output {
     }
   }
 
+  // The legacy domain of a checkpoint field (setup_.legacy_checkpoint_fields), empty for none.
+  std::string legacy_domain(const std::string& name) const {
+    const auto it = setup_.legacy_checkpoint_fields.find(name);
+    return it == setup_.legacy_checkpoint_fields.end() ? std::string() : it->second;
+  }
+
   // Port of add_field (lfric_xios_metafile_mod) with id_as_name: a field `field_id` in the file `file_id`, a copy of the
   // dictionary field `name` (its precision, its grid or domain on the "_cf" domains, its axis), operation "once"; a
   // restart field (mode RESTARTING) is also given read_access.
-  void add_dictionary_copy(const std::string& file_id, const std::string& field_id, const std::string& name, const bool restart) {
+  // With `legacy_domain` (handle_legacy_fields) the field is on that domain, and on no axis.
+  void add_dictionary_copy(const std::string& file_id, const std::string& field_id, const std::string& name, const bool restart,
+                           const std::string& legacy_domain) {
     bool field_valid = false;
     cxios_field_valid_id(&field_valid, field_id.c_str(), len(field_id));
     if (field_valid) {  // (old style checkpoint configuration: enable the field)
@@ -682,14 +746,15 @@ class XiosOutput final : public Output {
     }
     bool dict_valid = false;
     cxios_field_valid_id(&dict_valid, name.c_str(), len(name));
-    if (!dict_valid) throw std::runtime_error("io: no XIOS field '" + name + "' in the dictionary for the checkpoint");
-    Ptr file, dict, field;
+    // (a legacy field need not be in the dictionary: "u" is not)
+    if (!dict_valid && legacy_domain.empty()) throw std::runtime_error("io: no XIOS field '" + name + "' in the dictionary for the checkpoint");
+    Ptr file, dict = 0, field;
     cxios_file_handle_create(&file, file_id.c_str(), len(file_id));
-    cxios_field_handle_create(&dict, name.c_str(), len(name));
+    if (dict_valid) cxios_field_handle_create(&dict, name.c_str(), len(name));
     cxios_xml_tree_add_fieldtofile(file, &field, field_id.c_str(), len(field_id));
     // the precision of the dictionary field (else the group's, else the model's 8 bytes)
     int prec = 8;
-    if (cxios_is_defined_field_prec(dict)) cxios_get_field_prec(dict, &prec);
+    if (dict_valid && cxios_is_defined_field_prec(dict)) cxios_get_field_prec(dict, &prec);
     cxios_set_field_name(field, name.c_str(), len(name));
     cxios_set_field_prec(field, prec);
     cxios_set_field_operation(field, "once", 4);
@@ -702,8 +767,9 @@ class XiosOutput final : public Output {
       while (!v.empty() && (v.back() == ' ' || v.back() == '\0')) v.pop_back();
       return v;
     };
-    const std::string grid = get(cxios_is_defined_field_grid_ref, cxios_get_field_grid_ref);
-    if (!grid.empty()) {
+    if (!legacy_domain.empty()) {
+      cxios_set_field_domain_ref(field, legacy_domain.c_str(), len(legacy_domain));
+    } else if (const std::string grid = get(cxios_is_defined_field_grid_ref, cxios_get_field_grid_ref); !grid.empty()) {
       const std::string g = grid + "_cf";
       cxios_set_field_grid_ref(field, g.c_str(), len(g));
     } else {
@@ -815,7 +881,7 @@ class XiosOutput final : public Output {
       cxios_xml_tree_add_fieldgrouptofile(file, &group, group_id.c_str(), len(group_id));
     }
 
-    for (const std::string& name : f.fields) add_dictionary_copy(f.id, f.id + "_" + name, name, false);
+    for (const std::string& name : f.fields) add_dictionary_copy(f.id, f.id + "_" + name, name, false, legacy_domain(name));
     cxios_set_fieldgroup_enabled(group, true);
     cxios_set_file_enabled(file, true);
   }

@@ -34,7 +34,8 @@ struct LbcFileState {
   Field h_u;                             // lbc_h_u: the horizontal wind (W2H)
   Field v_u;                             // lbc_v_u: set to zero (W2V; the Fortran's is on Wtheta, passed to the same kernel argument)
   Field q, qcl, qcf, qrain;              // the specific humidities (Wtheta)
-  Field da;                              // get_da_at_w2
+  Field da;                              // get_da_at_w2, as combine_lbc_winds sees it (see exchange_da)
+  bool da_exchanged = false, stepped = false;
   std::array<Field, num_moist_factors> moist_dyn;  // lbc_moist_dyn
   Field qsum;
   // Through XIOS (read_field_time_var): each axis field's window of records, the owned columns, [(slot * ncol + c) * nlev + k]
@@ -122,6 +123,20 @@ void update_window(Model& model, LbcFileState& st) {
   receive_window(st, *model.output);
 }
 
+// The Fortran's get_da_at_w2 is one cached field: each rank's own values at the annexed faces (the two cells of a face
+// give values that differ in the last bit) until the first loop that reads it into the halo exchanges it. That is
+// sample_initial_u at the start (smp_init_wind), or in the first step the native-W2 wind transport or the Smagorinsky
+// stencils (as AtmPhysics::da_now). combine_lbc_winds multiplies the annexed faces too and exchanges nothing itself, so
+// the first step's LBC wind takes the local values and the later ones the exchanged.
+void exchange_da(Model& model, LbcFileState& st) {
+  const Settings& s = model.settings;
+  if (st.da_exchanged || st.da.fs().mesh().halo_depth() < 1) return;
+  if (!s.smp_init_wind && !(st.stepped && (s.transport.native_w2_wind_transport || s.smagorinsky.on))) return;
+  st.da.set_dirty();
+  st.da.halo_exchange(1);
+  st.da_exchanged = true;
+}
+
 // combine_lbc_winds (extensive = .false.): lbc_u from the horizontal wind and the (zero) vertical one, times dA
 void combine_lbc_winds(Model& model, LbcFileState& st) {
   LamFields& f = *model.lam;
@@ -172,6 +187,7 @@ void define_boundary_u(Model& model) {
 // the processing of the fields read (init_lbcs_file_alg's, and update_lbcs_file_alg's after the time axis)
 void process(Model& model, LbcFileState& st) {
   builtins::setval_c(st.v_u, 0.0);  // (invoke_2, invoke_3)
+  exchange_da(model, st);
   combine_lbc_winds(model, st);
   map_lbc_inputs(model, st);
   define_boundary_u(model);
@@ -237,6 +253,7 @@ void lbc_file_update(Model& model, const int timestep) {
   // populate_fields
   if (a.next_population.seconds() <= now) populate(model, st, model_date);
   process(model, st);
+  st.stepped = true;
 }
 
 }  // namespace gungho_model

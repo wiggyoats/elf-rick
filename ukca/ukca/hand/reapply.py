@@ -172,6 +172,24 @@ sub('gen/ukca_radaer_band_average.cpp',
     '''              ukca_radaer_get_lut_index_array(nni, ptr(im_m), ni_min, ni_max, ni_c, ptr(n_ni), precalc.n_integ_pts, &ni_c_power);  // hand''')
 sub('gen/ukca_radaer_band_average.cpp', '#include "ukca/gen/ukca_radaer_ri_calc_mod.hpp"',
     '#include "ukca/gen/ukca_radaer_ri_calc_mod.hpp"\n#include "ukca/gen/ukca_radaer_lut_in.hpp"')
+# one integration point (the RAL4 tasks' precalc file)
+sub('gen/ukca_radaer_band_average.cpp',
+    '''                throw std::runtime_error("ukca_radaer_band_average: lines 569-600 not ported (not run in the BOMEX reference)");
+''',
+    '''                // hand: lines 569-600, one integration point
+                factor = (1.0 / (((ukca_modal_density(i_prof, i_layr, i_mode) * loc_vol) * precalc.wavelength(1, i_band, isolir))));
+                if ((i_ukca_radaer_prescribe_ssa != do_not_prescribe)) {
+                  i_band_ssa = std::min<int>(npd_band_ssa, i_band);
+                  this_ssa = ukca_radaer_presc_ssa(i_prof, i_layr, i_band_ssa);
+                  ukca_absorption(i_prof, i_layr, i_mode, i_band) = fmax2(0.0, ((loc_sca(1) * factor) * ((1.0 - this_ssa))));
+                  ukca_scattering(i_prof, i_layr, i_mode, i_band) = fmax2(0.0, ((loc_sca(1) * factor) * this_ssa));
+                } else {
+                  loc_abs(1) = ukca_lut(this_mode_type, isolir).ukca_absorption(n_x, n_ni(1), n_nr);
+                  ukca_absorption(i_prof, i_layr, i_mode, i_band) = fmax2(0.0, (loc_abs(1) * factor));
+                  ukca_scattering(i_prof, i_layr, i_mode, i_band) = fmax2(0.0, (loc_sca(1) * factor));
+                }
+                ukca_asymmetry(i_prof, i_layr, i_mode, i_band) = fmax2(minus1_plus_epsi1, fmin2(one_minus_epsi1, loc_asy(1)));
+''')
 # ni_ind(:) = nint(b * logs_array_out(:) * inv_ln_10) + 1 and nint((im_m(:) - ni_min) / incr_ni) + 1 (elementwise nint)
 sub('gen/ukca_radaer_lut_in.cpp',
     '''    /* F2C-UNSUPPORTED (line 175): elementwise nint */

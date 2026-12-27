@@ -1,0 +1,1 @@
+glob-gal10-ckptdump: a new run from the checkpoint of glob-gal10-dump-ancil-ckpt-w2; see make_glob_cases.sh. 1 rank, 4 steps, run_atm.sh glob-gal10-ckptdump

@@ -1,0 +1,1 @@
+glob-gal10-dump-ancil-upd-reynolds: see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-gal10-dump-ancil-upd-reynolds

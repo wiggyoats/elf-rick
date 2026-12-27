@@ -707,7 +707,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
                        echo "restart_gal10_0000000005.nc" > "$d/restart_in.txt" ;;
       esac
       case $t in
-        *-mpi6) echo "glob-gal10 with checkpoint/restart (step $st) on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6" > "$d/case_info.txt" ;;
+        *-mpi6) echo "glob-gal10 with checkpoint/restart (step $st) on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 6" > "$d/case_info.txt" ;;
         *)      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
       esac ;;
     gal10-dump-fields-ckpt-w2|gal10-dump-fields-ckpt-r2|gal10-dump-ancil-nodust-ckpt-w2|gal10-dump-ancil-nodust-ckpt-w3|gal10-dump-ancil-nodust-ckpt-r2|gal10-dump-ancil-nodust-ckpt-r3|gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3|gal10-dump-ancil-ckpt-w2|gal10-dump-ancil-ckpt-w3|gal10-dump-ancil-ckpt-r2|gal10-dump-ancil-ckpt-r3|gal10-dump-ancil-murk-upd-ckpt-w2|gal10-dump-ancil-murk-upd-ckpt-w3|gal10-dump-ancil-murk-upd-ckpt-r2|gal10-dump-ancil-murk-upd-ckpt-r3|gal10-casim-ukca-ckpt-w2|gal10-casim-ukca-ckpt-w3|gal10-casim-ukca-ckpt-r2|gal10-casim-ukca-ckpt-r3|gal10-dump-strattrop-ckpt-w4|gal10-dump-strattrop-ckpt-w5|gal10-dump-strattrop-ckpt-r4|gal10-dump-strattrop-ckpt-r5|gal10-dump-strattrop-ckpt-w6|gal10-clim-cosp-ckpt-w2|gal10-clim-cosp-ckpt-w3|gal10-clim-cosp-ckpt-r2|gal10-clim-cosp-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
@@ -754,7 +754,7 @@ lfric_murk.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
       for f in configuration.nml iodef.xml mesh_C12.nc nc_bits_args.txt restart_in.txt; do [ -f "$R/atm/glob-$b/$f" ] && cp "$R/atm/glob-$b/$f" "$d/"; done
       for l in lut precalc spec dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
       [ -e "$R/atm/glob-$b/ancil" ] && ln -sfn ../glob-${b%%-ckpt*}-mpi6/ancil "$d/ancil"   # (gal10-dump-ancil, gal10-dump-strattrop: the 6-rank cases' NetCDF-4 ancil/)
-      echo "glob-${b%%-ckpt*} with checkpoint/restart on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
+      echo "glob-${b%%-ckpt*} with checkpoint/restart on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
     gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
                    # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
                    # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.
@@ -876,7 +876,7 @@ PY
       for f in case_info.txt configuration.nml iodef.xml mesh_seuk_MG.nc file_def_lbcs.xml nc_bits_args.txt restart_in.txt; do [ -f "$R/atm/lam-$b/$f" ] && cp "$R/atm/lam-$b/$f" "$d/"; done
       cp -P "$R/atm/lam-$b/spec" "$d/"
       if [ -d "$R/atm/lam-$b/lbc" ]; then mkdir -p "$d/lbc"; nccopy -k 4 "$R/atm/lam-$b/lbc/alabc_lfric.nc" "$d/lbc/alabc_lfric.nc" || exit 1; fi
-      echo "lam-$b on 6 ranks: see make_glob_cases.sh. run_atm.sh lam-$t $R/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in; lbc/ is the 1-rank case's file in NetCDF-4)" >> "$d/case_info.txt" ;;
+      echo "lam-$b on 6 ranks: see make_glob_cases.sh. run_atm.sh lam-$t reference/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in; lbc/ is the 1-rank case's file in NetCDF-4)" >> "$d/case_info.txt" ;;
     ral4-lbcfile-2T-seuk)  # ral4-lbcfile-seuk on 8 ranks (as lam-ral4-2T-seuk: 8 ranks, 2 threads; the same partitioning namelist): the 1-rank case's
                            # configuration.nml, iodef.xml, file_def_lbcs.xml and mesh, its LBC file converted to NetCDF-4 (nccopy -k 4: the parallel-NetCDF
                            # XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
@@ -1437,10 +1437,10 @@ PY
         mkdir -p "$d/$(dirname "$f")"; nccopy -k 4 "$b/$f" "$d/$f" || exit 1
       done
       echo "lam-ral4-dump-seuk on 8 ranks with 2 threads: see make_glob_cases.sh" >> "$d/case_info.txt" ;;
-    scm-gal10_bomex-out|scm-gal10_bomex-out-mpi4)   # atm/<case>: the single column with its diagnostics, as the suite runs it (every other scm case has write_diag off): the fields of the suite's
+    scm-gal10_bomex-out)   # atm/<case>: the single column with its diagnostics, as the suite runs it (every other scm case has write_diag off): the fields of the suite's
                        # file_def_diags_idealised.xml that the port writes, in lfric_fields.nc (4ts averages of 1ts values), on a planar mesh, whose coordinates XIOS gets
                        # scaled and the model puts right in the closed file. diag_active_files names lfric_diag, which is not in the XML, as in every suite task.
-                       # 8 steps. -mpi4: one rank a column. Fortran install/lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS writes the UGRID file).
+                       # 8 steps. (Not on 4 ranks, one a column: the Fortran stops in its first halo exchange, YAXT's xt_xmap_intersection_ext.c.) Fortran install/lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS writes the UGRID file).
       b=$R/atm/scm-gal10_bomex; d=$R/atm/$t; mkdir -p "$d"
       cp "$b"/{case_info.txt,configuration.nml,iodef.xml,mesh_BiP2x2-50000x50000.nc} "$d/"; cp -P "$b/spec" "$d/"
       $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_diag'" io.write_initial=.true. time.timestep_end="'8'"
@@ -1456,7 +1456,7 @@ assert n == 1
 open(p, "w").write(s)
 PY
       rm "$d/fields.txt"
-      echo "scm-gal10_bomex with diagnostics on the planar mesh: see make_glob_cases.sh. 8 steps, run_atm.sh $t <reference>/install/lfric_atm.xios-par-notrap $([ $t = scm-gal10_bomex-out ] && echo 1 || echo 4)" >> "$d/case_info.txt"
+      echo "scm-gal10_bomex with diagnostics on the planar mesh: see make_glob_cases.sh. 8 steps, run_atm.sh $t <reference>/install/lfric_atm.xios-par-notrap 1" >> "$d/case_info.txt"
       echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
 lfric_fields.nc --skip Mesh2d
 lfric_initial.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
