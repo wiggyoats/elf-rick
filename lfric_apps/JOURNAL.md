@@ -8191,3 +8191,31 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500    
 - **Also added:** `check_launch` after every column launch and in the radiation's fences (a failed launch was not looked for there); `LFRIC_POISON_SCRATCH=1` (arenas, thread stacks and the radiation's
   buffers filled with 0xff before each launch); `tests/gpu_hold_memory.py` (a run with part of the card held).
 - **Still so:** with the card fuller than that (6200 MB held) the model, also without any switch, stops with an illegal address instead of a message about memory.
+
+## 2026-12-26 - more-diagnostics brought up to main, built and run on a CPU-only cloud machine (branch cloud/more-diagnostics-merge)
+
+- **Merge.** main at 46bcd45 into more-diagnostics at 2fa898f. Only this file conflicted; both sides are kept. main's launch check, scratch poisoning and removal of the read-mostly advice are in shared headers, so
+  the branch's generated device code takes them as it is: all nine `gen_*_device.py --check` pass, and `check_column_scratch.py` has no complaint. No CUDA compiler has seen the merge.
+- **Machine.** 4-core Intel Xeon (AVX-512), 16 GB, no GPU, GCC 13, glibc 2.39; release preset with XIOS, and with `LFRIC_SYSTEMD_RUN=OFF` (no user bus). With `OMP_WAIT_POLICY=passive` four 4-thread runs at once
+  take 4 s where they took over 100 s.
+- **Suite:** 304 of 459 pass, on this branch and on plain main alike, and every number the tests print is the same on both. (`glob_thai_isot` was killed once here, when other runs had used up the memory; it passes
+  on its own.) The 155 others: 94 stop and 30 are skipped, for files that are not in git; 31 differ from the committed references.
+- **The Fortran lfric_atm built here** (unmodified) was then run in a copy of `reference/`; nothing in `reference/` itself was changed for a test. `make_glob_cases.sh` makes the IAU, nudging, LBC, checkpoint and COSP inputs without Met
+  Office data, and gives the committed `configuration.nml` each time. With that, 76 of the 155 are IDENTICAL on both branches: 18 of the 19 atmosphere tests that differ, and 58 that had lacked files. The Fortran itself does
+  not give the committed numbers for those 18, so the cause is the CPU. The other 79:
+  - 65 need the start dump and its ancillaries, or the RADAER tables;
+  - 12 dynamics tests: 8 `gm_moist_metoffice` and the 4 `alt2` ones on 6 ranks. The Fortran gungho_model built here does not reproduce their references either (the two C48 tests were not tried); the port, which follows the
+    reference machine's `MATMUL`, matches neither (as on 2026-12-07);
+  - `bip_rce`: the Fortran needs more memory than there is;
+  - `lam_ral4_lbcfile_2T_seuk` (8 ranks): all log lines match, but the checksum of `mr2` is one unit in the last place off the Fortran's made here, on both branches. Not explained; it is not the number of threads or the order of the
+    MPI sum, and the 1-rank case matches.
+- **The new diagnostics against that Fortran,** with `LFRIC_UNVERIFIED=1`: bit for bit for the opt-out cases of `scm-llcs`, `glob-coma9` and `lam-3dte-seuk`, and for the `opt-out`, `plev` and `plevclim` groups on the analytic `glob-gal10`
+  (1 and 6 ranks) in place of the start dump's. Two faults were found and fixed:
+  - `plev__thetaw`: thetaw.F90's constants are single precision (N73).
+  - The XIOS variable `DT` was never set, so fields that the XML makes with `$DT` were wrong. **main has this fault:** its accumulated rain and snow are 0.
+- **Still wrong or missing**
+  - The Fortran stops on the `rad` group of the opt-out cases: `processed__sw_aer_optical_depth_rts` and `processed__lw_aer_optical_depth_rts` take the same name in the file as the `radiation__` fields. They need a `name=` of their own in
+    `make_glob_cases.sh`; the copy used here had one.
+  - 18 CoMorph outputs that `glob-coma9-opt-out` asks for stop the port (`conv_comorph_kernel_mod.cpp`, not ported: entrainment and detrainment, `massflux_up_half`, cloud base and top, `lowest_cca_2d`, and the ICAO heights made from
+    them). The case was compared without them.
+- **Not run:** the kernel captures (`kcap_*`, not in git); the committed opt-out cases on the start dump, so CASIM's reflectivity; anything on a GPU.
