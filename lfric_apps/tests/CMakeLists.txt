@@ -681,9 +681,8 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_lam_ral4_ens_seuk_ckpt_r3|atm/lam-ral4_ens-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_scm_hd209458b_ckpt_w3|atm/scm-hd209458b-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_scm_hd209458b_ckpt_r3|atm/scm-hd209458b-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
-      # a single column with its diagnostics (the planar mesh in XIOS): one rank, and one a column
+      # a single column with its diagnostics (the planar mesh in XIOS). Not on 4 ranks, one a column: the Fortran stops in its first halo exchange
       "gungho_model|atm_scm_gal10_bomex_out|atm/scm-gal10_bomex-out|1|1|--program-name=lfric_atm --reference-order"
-      "gungho_model|atm_scm_gal10_bomex_out_mpi4|atm/scm-gal10_bomex-out-mpi4|4|1|--program-name=lfric_atm --reference-order"
       # the wind on the cell faces, the Exner pressure, the surface altitude and the sea surface temperature from the start dump, as the regional
       # tasks take them (stand-ins): with coordinates of order 1 (-co1), with a multigrid chain (-mg), and restarted (the surface altitude is read
       # from the dump again). Then ral4-seuk_MG itself on a stand-in dump, ancillaries and boundary file, on 1 rank and on 8 with 2 threads.

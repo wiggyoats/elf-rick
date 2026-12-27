@@ -1,0 +1,3 @@
+# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+lfric_plevclim.nc --skip Mesh2d
+lfric_plev.nc --skip Mesh2d

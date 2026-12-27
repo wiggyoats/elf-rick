@@ -64,3 +64,18 @@ reference/atm/glob-gal10-dump-ancil-nodust-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-dump-fields-ckpt-*/restart_*.nc
 reference/atm/lam-ral4-dump-*/dump/
 reference/atm/scm-hd209458b-ckpt-*/restart_*.nc
+reference/atm/scm-*-ckpt-*/restart_*.nc
+# The Fortran's output files of the -out cases (up to 25 MB each; made by run_atm.sh, compared where they are present)
+reference/atm/*-out*/lfric_aero.nc
+reference/atm/*-out*/lfric_column.nc
+reference/atm/*-out*/lfric_comorph.nc
+reference/atm/*-out*/lfric_conv.nc
+reference/atm/*-out*/lfric_drag.nc
+reference/atm/*-out*/lfric_fields.nc
+reference/atm/*-out*/lfric_hoc.nc
+reference/atm/*-out*/lfric_plev.nc
+reference/atm/*-out*/lfric_plevclim.nc
+reference/atm/*-out*/lfric_pv.nc
+reference/atm/*-out*/lfric_rad.nc
+reference/atm/*-out*/lfric_refl.nc
+reference/atm/*-out*/lfric_surface.nc

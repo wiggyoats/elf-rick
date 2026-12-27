@@ -5,6 +5,7 @@
 // touching the science code.
 #pragma once
 
+#include <map>
 #include <memory>
 #include <utility>
 #include <string>
@@ -53,6 +54,7 @@ class Output {
   virtual int axis_n_glo(const std::string& id) = 0;
   virtual std::vector<double> axis_values(const std::string& id) = 0;  // get_axis_dimension and get_axis_values (lfric_xios_diag_mod)
   virtual std::string field_axis_ref(const std::string& id) = 0;
+  virtual bool on_legacy_domain(const std::string& id) = 0;  // its domain_ref is one of the "legacy_" ones
 
   // A file read in an XIOS context of its own, as iau_multifile_io does: the context `context_id` is initialised (a step
   // calendar starting at zero at the model clock's step `clock_step`, the prime mesh's domains and vertical axes), the
@@ -124,6 +126,8 @@ struct XiosSetup {
   // The persistor's restart fields (add_field with mode RESTARTING): a copy "restart_<name>" of each dictionary field, in
   // the file lfric_checkpoint_read.
   std::vector<std::string> restart_fields;
+  // The checkpoint fields, written and read, that are on a legacy domain (handle_legacy_fields): name to domain.
+  std::map<std::string, std::string> legacy_checkpoint_fields;
 };
 
 // True when the port was built with XIOS.

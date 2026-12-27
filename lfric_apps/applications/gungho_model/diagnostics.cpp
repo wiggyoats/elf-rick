@@ -161,8 +161,9 @@ void initialise_io(Model& model) {
 
 void initialise_output(Model& model) {
   const Config::Io& io = model.config.io;
-  // write_initial_output: the clock's initialisation step.
-  if (model.output) model.output->advance(0);
+  // write_initial_output: at the initialisation the Fortran's clock stands at the first step already, so XIOS's calendar goes to 1 here and to 1
+  // again in the first step. (At 0 XIOS takes the fields and never makes the file.)
+  if (model.output) model.output->advance(1);
   if (io.write_initial && io.write_diag) write_diagnostics(model, 0);
 }
 

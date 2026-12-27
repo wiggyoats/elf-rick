@@ -1,19 +1,19 @@
 # What still stops each suite task in the port
 
-The 101 `lfric_atm` tasks of the rose-stem suite (the 102nd, `canned`, is not a model run), evaluated on 2026-12-22 by `tools/suite_status.py`: the port's own refusal
-rules over each task's configuration, without building or running anything. **Everything ported since 2026-12-22 is NOT BUILT, NOT TESTED.** "Nothing found" in a
+The 101 `lfric_atm` tasks of the rose-stem suite (the 102nd, `canned`, is not a model run), evaluated on 2026-12-27 by `tools/suite_status.py`: the port's own refusal
+rules over each task's configuration, without building or running anything. What was ported since 2026-12-22 has been built and its reference cases run. "Nothing found" in a
 column means that no rule stops the task, not that the task runs or matches the Fortran.
 
-- 101 tasks. 532 statements of the model code can stop a run (diagnostics 2, input 70, internal 107, option 37, rule 289, run 20, size 7)
+- 101 tasks. 533 statements of the model code can stop a run (diagnostics 2, input 70, internal 107, option 37, rule 290, run 20, size 7)
 - options stop 2, diagnostics 2, missing data 75; nothing found for 26
 - neither options nor missing data stop 26 (they could run here, with write_diag off where a diagnostic is refused)
   - **All 26 are flat-domain tasks.** 24 are single columns, which already match the Fortran at full length with the diagnostics off. The other two, `rce-BiP64x64` and
     `comp_tran_ref_3d_l120-BiP64x64`, match for 2 steps only, where the suite runs 120 and 1440.
   - **None of the 74 global and regional tasks is among them.** Each needs Met Office data, and two of them an ocean model as well.
-  - They are also the 26 with nothing found, and depend on the output code for planar meshes, which has never been built.
+  - They are also the 26 with nothing found. Their output goes through the code for planar meshes, which `lam-3dte-seuk-opt-out` and `scm-gal10_bomex-out` compare with the Fortran.
 - 80 tasks ask for diagnostics that the port writes only with LFRIC_UNVERIFIED=1 (until they have been compared)
-- not covered: the stop statements of the physics kernels (jules 139, casim 79, socrates 261, ukca 1095, lfric_apps/interfaces 197, lfric_apps/science 725)
-- compared: 210 reference cases with results
+- not covered: the stop statements of the physics kernels (jules 139, casim 79, socrates 263, ukca 1094, lfric_apps/interfaces 197, lfric_apps/science 699)
+- compared: 285 reference cases with results
 
 In short:
 
@@ -23,8 +23,8 @@ In short:
   `3dte-seuk_MG`, `ral4_ens-seuk_MG`, `hd209458b-C24` and `camembert_case3_gj1214b-C12`. Two more stops hit every task with diagnostics on and were in no list: output on planar meshes (all 27 planar tasks), and a
   file in `diag_active_files` that the XML does not define (all 81 that write diagnostics).
 - **Diagnostics:** two tasks, `clim_gal10_chem-C12` and `clim_gal10_chem-tr_bdf2-C12`, still ask for something the port refuses: five fields of UKCA's diagnostic requests.
-  The letter U marks 80 tasks whose files ask for diagnostics that the port writes only with `LFRIC_UNVERIFIED=1`: **their code is new, and none of it has been built, run or compared with
-  the Fortran** (`applications/gungho_model/unverified_diagnostics.inc`, 209 rows). Without it such a run stops at the start and names them. With `write_diag=.false.` none of this matters: it is output only.
+  The letter U marks 80 tasks whose files ask for diagnostics that the port writes only with `LFRIC_UNVERIFIED=1`: no reference case compares them with the Fortran yet
+  (`applications/gungho_model/unverified_diagnostics.inc`, 70 rows, 209 until 2026-12-27; `DIAGNOSTIC_AUDIT.md`). Without it such a run stops at the start and names them. With `write_diag=.false.` none of this matters: it is output only.
 - **Data:** three quarters need Met Office files we do not have: start dumps, ancillaries, boundary, nudging and increment files, or the exoplanets' spectral files. For most of these there are
   stand-ins, and cases on them.
 
@@ -35,7 +35,7 @@ What makes it evidence:
 - Every statement in the model code (`applications/gungho_model`, the configuration reader and the XIOS layer) that can stop a run is listed by the script itself and has to be classified in its table
   `SITES`; it fails on one it does not know. Where the table takes the rest of a file's statements together, they are listed one by one in `tools/suite_status_sites.txt`, and one that is
   not listed is an error too (until 2026-12-22 it was not: 26 of the 33 files took any new statement in silence). So a new refusal cannot be missed, though a rule can still be copied wrongly.
-- `--check` evaluates the same rules for the 350 reference cases that have Fortran results, which are the port's tests: none may be refused, and none is.
+- `--check` evaluates the same rules for the 426 reference cases that have Fortran results, which are the port's tests: none may be refused, and none is.
 - The diagnostics come from the table the port itself reads.
 
 What it does not see:
@@ -62,22 +62,22 @@ What it does not see:
 
 | task | option not ported | diagnostics not written | Met Office data missing | option values not compared yet |
 |---|---|---|---|---|
-| 3dte-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| aquaplanet-C12 | - | - U | start dump aquaplanet_N48L38_C12L38 | ancil_option=start_dump |
-| camembert_case3_gj1214b-C12 | - | - U | spectral files (socrates-spectral/gj1214b); ancillaries | profile_size=74, ancil_option=idealised, co2_rad_opt=ancil, internal_flux_method=uniform, surf_temp_forcing=int_flux |
+| 3dte-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| aquaplanet-C12 | - | - U | start dump aquaplanet_N48L38_C12L38 | - |
+| camembert_case3_gj1214b-C12 | - | - U | spectral files (socrates-spectral/gj1214b); ancillaries | - |
 | clim_casim_ukca-C12 | - | - U | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24 |
 | clim_gal10-C12 | - | - U | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24 |
 | clim_gal10-C48_MG | - | - U | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24 |
 | clim_gal10-chebyshev-C48_MG | - | - U | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24 |
-| clim_gal10_1T-C12 | - | - | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| clim_gal10_1T-C48_MG | - | - | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| clim_gal10_2T-C12 | - | - | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| clim_gal10_2T-C48_MG | - | - | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| clim_gal10_4T-C48_MG | - | - | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
+| clim_gal10_1T-C12 | - | - | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24 |
+| clim_gal10_1T-C48_MG | - | - | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24 |
+| clim_gal10_2T-C12 | - | - | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24 |
+| clim_gal10_2T-C48_MG | - | - | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24 |
+| clim_gal10_4T-C48_MG | - | - | start dump basic-gal_N96L70_C48L70; ancillaries | reset_hours=24 |
 | clim_gal10_chem-C12 | - | 5 (D1) U | start dump basic-gal_chem_N96L70_C12L70; ancillaries | reset_hours=24 |
 | clim_gal10_chem-tr_bdf2-C12 | - | 5 (D1) U | start dump basic-gal_chem_N96L70_C12L70; ancillaries | reset_hours=24 |
-| clim_gal10_chem_1T-C12 | - | - | start dump basic-gal_chem_N96L70_C12L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| clim_gal10_chem_2T-C12 | - | - | start dump basic-gal_chem_N96L70_C12L70; ancillaries | reset_hours=24, gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
+| clim_gal10_chem_1T-C12 | - | - | start dump basic-gal_chem_N96L70_C12L70; ancillaries | reset_hours=24 |
+| clim_gal10_chem_2T-C12 | - | - | start dump basic-gal_chem_N96L70_C12L70; ancillaries | reset_hours=24 |
 | clim_gal10_short-C12 | - | - | start dump basic-gal_N96L70_C12L70; ancillaries | reset_hours=24 |
 | clim_gc6-C48_MG | coupling to an ocean and sea ice model (sea_ice_source 'start_dump') | - | start dump cf652a.da19880101_00_UM2LFRIC; ancillaries; NEMO, SI3, the river model, their inputs and OASIS | reset_hours=24 |
 | comp_tran_ref_3d_l120-BiP64x64-1500x1500_MG | - | - U | - | - |
@@ -95,22 +95,22 @@ What it does not see:
 | nwp_gal10-pert-C12 | - | - U | ancillaries | - |
 | nwp_gal10-tr_bdf2-C12 | - | - U | ancillaries | - |
 | nwp_gal10-tr_bdf2-C224_MG | - | - U | start dump nwp-gal9_N320L70_C224L70; ancillaries | - |
-| nwp_gal10_1T-C12 | - | - | ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| nwp_gal10_1T-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| nwp_gal10_2T-C12 | - | - | ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| nwp_gal10_2T-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| nwp_gal10_3n_1T-C192_MG | - | - | start dump nwp-gal9_N320L70_C192L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4, n_radstep=5 |
-| nwp_gal10_3n_2T-C192_MG | - | - | start dump nwp-gal9_N320L70_C192L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4, n_radstep=5 |
-| nwp_gal10_3n_4T-C192_MG | - | - | start dump nwp-gal9_N320L70_C192L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4, n_radstep=5 |
-| nwp_gal10_4T-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| nwp_gal10_coarse_aero-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries | coarse_aerosol_ancil=.true., coarse_ozone_ancil=.true., coarse_rad_aerosol=.true. |
-| nwp_gal10_coarse_aero_threaded-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries | glomap_mode=climatology, coarse_aerosol_ancil=.true., coarse_ozone_ancil=.true., coarse_rad_aerosol=.true., gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
-| nwp_gal10_da-C12 | - | - U | checkpoint dump lfric_atm_nwp_gal10_restart-24-03-21-3Z; ancillaries; IAU increments | iau_ainc_multifile=.false., iau_outerloop=.false., iau_tendency_ainc=.false., start_time=23400, start_time=45000, start_time=23400, init_option=checkpoint_dump, sea_ice_source=surf, snow_source=surf, sst_source=surf |
+| nwp_gal10_1T-C12 | - | - | ancillaries | - |
+| nwp_gal10_1T-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
+| nwp_gal10_2T-C12 | - | - | ancillaries | - |
+| nwp_gal10_2T-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
+| nwp_gal10_3n_1T-C192_MG | - | - | start dump nwp-gal9_N320L70_C192L70; ancillaries | n_radstep=5 |
+| nwp_gal10_3n_2T-C192_MG | - | - | start dump nwp-gal9_N320L70_C192L70; ancillaries | n_radstep=5 |
+| nwp_gal10_3n_4T-C192_MG | - | - | start dump nwp-gal9_N320L70_C192L70; ancillaries | n_radstep=5 |
+| nwp_gal10_4T-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
+| nwp_gal10_coarse_aero-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
+| nwp_gal10_coarse_aero_threaded-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
+| nwp_gal10_da-C12 | - | - U | checkpoint dump lfric_atm_nwp_gal10_restart-24-03-21-3Z; ancillaries; IAU increments | iau_ainc_multifile=.false., iau_outerloop=.false., iau_tendency_ainc=.false., start_time=23400, start_time=45000, start_time=23400 |
 | nwp_gal10_debug-C12 | - | - | ancillaries | - |
 | nwp_gal10_debug-C224_MG | - | - | start dump nwp-gal9_N320L70_C224L70; ancillaries | n_radstep=5 |
 | nwp_gal10_debug-C48_MG | - | - | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
-| nwp_gal10_eda-C12 | - | - U | checkpoint dump lfric_atm_nwp_gal10_restart-24-03-21-3Z; ancillaries; IAU increments | iau_outerloop=.false., iau_tendency_ainc=.false., iau_window_length=21600, start_time=23400, start_time=45000, start_time=18000, start_time=7200, start_time=23400, init_option=checkpoint_dump, sea_ice_source=surf, snow_source=surf, sst_source=surf |
-| nwp_gal10_eda_jada-C12 | - | - U | checkpoint dump lfric_atm_nwp_gal10_restart-24-03-21-3Z; ancillaries; IAU increments | iau_ainc_multifile=.false., iau_outerloop=.false., iau_tendency_ainc=.false., iau_use_addinf=.false., iau_use_bcorr=.false., iau_window_length=21600, init_option=checkpoint_dump, sea_ice_source=surf, snow_source=surf, sst_source=surf |
+| nwp_gal10_eda-C12 | - | - U | checkpoint dump lfric_atm_nwp_gal10_restart-24-03-21-3Z; ancillaries; IAU increments | iau_outerloop=.false., iau_tendency_ainc=.false., iau_window_length=21600, start_time=23400, start_time=45000, start_time=18000, start_time=7200, start_time=23400 |
+| nwp_gal10_eda_jada-C12 | - | - U | checkpoint dump lfric_atm_nwp_gal10_restart-24-03-21-3Z; ancillaries; IAU increments | iau_ainc_multifile=.false., iau_outerloop=.false., iau_tendency_ainc=.false., iau_use_addinf=.false., iau_use_bcorr=.false., iau_window_length=21600 |
 | nwp_gal10_ls_and_jedi-C12 | - | - U | ancillaries | - |
 | nwp_gal10_ls_and_jedi-C224_MG | - | - U | start dump nwp-gal9_N320L70_C224L70; ancillaries | n_radstep=5 |
 | nwp_gal10_mol-C12 | - | - U | ancillaries | - |
@@ -119,23 +119,23 @@ What it does not see:
 | nwp_gal10_nudging-spectral-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries; nudging file | - |
 | nwp_gal10_nudging-spectral-coarse-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries; nudging file | - |
 | nwp_gal10_oper-C224_MG | - | - U | start dump nwp-gal9_N320L70_C224L70; ancillaries | n_radstep=5 |
-| nwp_gal10_ragged-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries | gw_segment=32, ls_ppn_segment=32, ussp_segment=4 |
+| nwp_gal10_ragged-C48_MG | - | - U | start dump nwp-gal9_N320L70_C48L70; ancillaries | - |
 | nwp_gal10_regrav-C12 | - | - U | ancillaries | - |
 | nwp_gal10_short-C12 | - | - | ancillaries | - |
 | nwp_gal10_vernier-C12 | - | - U | ancillaries | - |
-| nwp_gc6-C48_MG | coupling to an ocean and sea ice model (sea_ice_source 'start_dump') | - U | start dump cf652a.da19880101_00_UM2LFRIC; ancillaries; NEMO, SI3, the river model, their inputs and OASIS | glomap_mode=climatology |
-| ral4-2T-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-melbourne_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-seuk_ls_and_jedi | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-tr_bdf2-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-uk_672_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-uk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4-ukv_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4_ens-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4_mixmol-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral4_mixmol-uk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
-| ral_dev-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | activation_scheme=off, glomap_mode=climatology, n_radaer_step=4, output_lbcs=.true., orog_init_option=start_dump |
+| nwp_gc6-C48_MG | coupling to an ocean and sea ice model (sea_ice_source 'start_dump') | - U | start dump cf652a.da19880101_00_UM2LFRIC; ancillaries; NEMO, SI3, the river model, their inputs and OASIS | - |
+| ral4-2T-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-melbourne_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-seuk_ls_and_jedi | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-tr_bdf2-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-uk_672_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-uk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4-ukv_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4_ens-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4_mixmol-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral4_mixmol-uk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
+| ral_dev-seuk_MG | - | - U | start dump astart_lfric; ancillaries; boundary file | output_lbcs=.true. |
 | rce-BiP64x64-1500x1500_MG | - | - U | - | - |
 | scm_coma9_bomex-BiP2x2-50000x50000 | - | - U | - | - |
 | scm_coma9_toga-BiP2x2-50000x50000 | - | - U | - | - |

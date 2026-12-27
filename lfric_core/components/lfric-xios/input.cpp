@@ -56,6 +56,15 @@ void Output::read_field(const std::string& id, const Field& field) {
   if (fs.ndata() != 1 && !fs.ndata_first())
     throw std::runtime_error("io: reading the layer-first multidata field " + id + " is not ported");
   const int undf = fs.last_dof_owned();
+  if (on_legacy_domain(id)) {  // inverse_format_field's legacy branch: the dofs as they are, the missing data too
+    const std::vector<double> data = recv(id, undf);
+    auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), field.data());
+    for (int i = 0; i < undf; ++i) h(i) = data[i];
+    Kokkos::deep_copy(field.data(), h);
+    field.set_dirty();
+    if (horizontally_continuous(fs.kind())) field.halo_exchange(1);
+    return;
+  }
   const int vdim = fs.ndata() * levels_of(fs);
   const int hdim = undf / vdim;
   if (hdim * vdim != undf) throw std::runtime_error("assertion failed for field " + id + ": hdim*vdim must equal undf");

@@ -1,0 +1,12 @@
+mesh_C12 dt=1800 steps=24 opts=C12,l66_4000km,camembert_case3_gj1214b
+needs: file:$DESTINATION_DIRECTORY 
+needs: file:iodef.xml $ROSE_SUITE_DIR/app/lfric_atm/file/iodef_idealised.xml
+needs: file:lut $BIG_DATA_DIR/um_aux/UKCA/radaer/ga7_1
+needs: file:precalc $BIG_DATA_DIR/um_aux/spectral/ga7_1
+needs: file:spec $SOURCE_ROOT/socrates-spectral/gj1214b
+needs: file:mesh_C12.nc $MESH_DIR/mesh_C12.nc
+files: ancil_directory = '$BIG_DATA_DIR/ancils/idealised/C12/Ticket105'
+files: gas_mmr_ancil_path = 'camembert_case3_gj1214b_gas_mmr_C12_l66'
+files: start_dump_directory = ''
+files: start_dump_filename = ''
+note: ga9 spectra in place of the task's, stand-in gas (and internal flux) files; see make_glob_cases.sh. 1 rank, run_atm.sh glob-camembert

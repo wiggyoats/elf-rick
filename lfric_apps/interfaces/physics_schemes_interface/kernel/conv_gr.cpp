@@ -1529,16 +1529,11 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
 namespace {
 
 // Optional outputs written from the Fortran that no reference case covers yet (tools/gen_conv_device.py checks the list
-// against the call below: every optional array but the verified cv_top and cv_base).
+// against the call below, with its own list of the verified ones). The deep outputs and the CAPE time scale are constant in
+// every case so far, so a comparison of them shows nothing.
 constexpr const char* unverified_outputs[] = {
-    "deep_in_col_data", "shallow_in_col_data", "mid_in_col_data", "freeze_level_data", "deep_prec_data", "shallow_prec_data",
-    "mid_prec_data", "deep_term_data", "cape_timescale_data", "lowest_cv_base_data", "lowest_cv_top_data",
-    "pres_cv_base_data", "pres_cv_top_data", "pres_lowest_cv_base_data", "pres_lowest_cv_top_data", "lowest_cca_2d_data",
-    "deep_cfl_limited_data", "mid_cfl_limited_data", "entrain_up_data", "entrain_down_data", "detrain_up_data",
-    "detrain_down_data", "dd_dt_data", "dd_dq_data", "deep_dt_data", "deep_dq_data", "deep_massflux_data", "shallow_dt_data",
-    "shallow_dq_data", "shallow_massflux_data", "mid_dt_data", "mid_dq_data", "mid_massflux_data", "deep_tops_data",
-    "massflux_up_half_data", "massflux_up_cmpta_data", "cca_unadjusted_data", "ccw_unadjusted_data", "dth_conv_noshal_data",
-    "dmv_conv_noshal_data"};
+    "deep_in_col_data", "deep_prec_data", "deep_term_data", "cape_timescale_data", "deep_cfl_limited_data", "deep_dt_data",
+    "deep_dq_data", "deep_massflux_data", "deep_tops_data"};
 
 // Refuses the options whose code has not been compared with the Fortran, unless LFRIC_UNVERIFIED=1 (then warns once). The same
 // for the host and the device.

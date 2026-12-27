@@ -1,0 +1,205 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for photol_scheme enumeration in chemistry namelist.
+Missing key for top_bdy_opt enumeration in chemistry namelist.
+Missing key for cv_scheme enumeration in convection namelist.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for cloud_inhomogeneity enumeration in radiation namelist.
+Missing key for cloud_overlap enumeration in radiation namelist.
+Missing key for droplet_effective_radius enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for photol_scheme enumeration in chemistry namelist.
+Missing key for top_bdy_opt enumeration in chemistry namelist.
+Missing key for cv_scheme enumeration in convection namelist.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_bcorr_io namelist: missing profile name.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for cloud_inhomogeneity enumeration in radiation namelist.
+Missing key for cloud_overlap enumeration in radiation namelist.
+Missing key for droplet_effective_radius enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261227205525.592+0000:INFO : Runtime message logging severity set to log level: INFO
+20261227205525.592+0000:INFO : Initialising gungho
+20261227205525.592+0000:INFO : Checking gungho configuration...
+20261227205525.592+0000:INFO : ...Check gungho config done
+20261227205525.592+0000:INFO : Application built with 64-bit real numbers
+20261227205525.593+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261227205525.593+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261227205525.593+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261227205525.593+0000:INFO : FEM specifics: creating function spaces...
+20261227205525.594+0000:INFO : FEM specifics created
+20261227205525.602+0000:INFO : SW bands:
+20261227205525.602+0000:INFO :   1  0.20000000E-06  0.32000000E-06
+20261227205525.602+0000:INFO :   2  0.32000000E-06  0.50500000E-06
+20261227205525.602+0000:INFO :   3  0.50500000E-06  0.69000000E-06
+20261227205525.602+0000:INFO :   4  0.69000000E-06  0.11900000E-05
+20261227205525.602+0000:INFO :   5  0.11900000E-05  0.23800000E-05
+20261227205525.602+0000:INFO :   6  0.23800000E-05  0.10000000E-04
+20261227205525.617+0000:INFO : LW bands:
+20261227205525.617+0000:INFO :   1  0.25000000E-04  0.10000000E-01
+20261227205525.617+0000:INFO :   2  0.18181818E-04  0.25000000E-04
+20261227205525.617+0000:INFO :   3  0.12500000E-04  0.18181818E-04
+20261227205525.617+0000:INFO :   4  0.13333333E-04  0.16949153E-04
+20261227205525.617+0000:INFO :   5  0.83333333E-05  0.12500000E-04
+20261227205525.617+0000:INFO :   6  0.89285714E-05  0.10101010E-04
+20261227205525.617+0000:INFO :   7  0.75187970E-05  0.83333333E-05
+20261227205525.617+0000:INFO :   8  0.66666667E-05  0.75187970E-05
+20261227205525.617+0000:INFO :   9  0.33388982E-05  0.66666667E-05
+20261227205525.617+0000:INFO : jules_control_init
+20261227205525.617+0000:INFO : No surface scheme is being used.
+20261227205525.617+0000:INFO : Initialising I/O context
+20261227205525.617+0000:INFO : Adding checkpoint file for writing: restart_scm_hd209458b_0000000003
+20261227205525.618+0000:INFO : XIOS domain ['node'] is already registered.
+20261227205525.618+0000:INFO : XIOS domain ['edge'] is already registered.
+20261227205525.618+0000:INFO : XIOS domain ['face'] is already registered.
+20261227205525.619+0000:INFO : Persistor initialisation: Creating checkpoint file restart_scm_hd209458b_0000000003
+20261227205525.639+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261227205525.639+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261227205525.640+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261227205525.640+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261227205525.640+0000:INFO : assign_orography_field: Flat surface requested.
+20261227205525.640+0000:INFO : assign_orography_field: Flat surface requested.
+20261227205525.640+0000:INFO : GungHo: Creating prognostics...
+20261227205525.641+0000:INFO : Create physics prognostics
+20261227205525.645+0000:INFO : Physics field collections initialised
+20261227205525.645+0000:INFO : Gungho: Initialising prognostic fields
+20261227205525.645+0000:INFO : Initialise u with projection
+20261227205525.659+0000:INFO : Gungho: Initialised prognostic fields
+20261227205525.659+0000:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261227205525.659+0000:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261227205525.659+0000:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261227205525.659+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261227205525.659+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261227205525.660+0000:S1:INFO : Start of timestep 1
+20261227205525.663+0000:S1:INFO : Running flexible chemistry scheme
+20261227205525.675+0000:S1:INFO : Radiation timestep
+20261227205525.679+0000:S1:INFO : Field Min/max dtheta slow =      -7.26968857   59071.36864327
+20261227205525.679+0000:S1:INFO :    excess count =                0               68
+20261227205525.679+0000:S1:INFO :    degeneracy =                4                4
+20261227205525.679+0000:S1:INFO :      at level =               37               66
+20261227205525.679+0000:S1:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261227205525.679+0000:S1:INFO :   at latitude =      45.00000000      45.00000000
+20261227205525.679+0000:S1:INFO :  at longitude =       0.00000000       0.00000000
+20261227205525.694+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261227205525.694+0000:S1:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261227205525.694+0000:S1:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261227205525.694+0000:S1:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261227205525.694+0000:S1:INFO : End of timestep 1
+20261227205525.694+0000:S1:INFO : \****************************************************************************/
+20261227205525.694+0000:S2:INFO : Start of timestep 2
+20261227205525.695+0000:S2:INFO : Running flexible chemistry scheme
+20261227205525.695+0000:S2:INFO : Radiation timestep
+20261227205525.698+0000:S2:INFO : Field Min/max dtheta slow =      -7.23687997   33753.39405801
+20261227205525.698+0000:S2:INFO :    excess count =                0               68
+20261227205525.698+0000:S2:INFO :    degeneracy =                4                4
+20261227205525.698+0000:S2:INFO :      at level =               37               66
+20261227205525.698+0000:S2:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261227205525.698+0000:S2:INFO :   at latitude =      45.00000000      45.00000000
+20261227205525.698+0000:S2:INFO :  at longitude =       0.00000000       0.00000000
+20261227205525.698+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261227205525.699+0000:S2:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261227205525.699+0000:S2:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261227205525.699+0000:S2:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261227205525.699+0000:S2:INFO : End of timestep 2
+20261227205525.699+0000:S2:INFO : \****************************************************************************/
+20261227205525.699+0000:S3:INFO : Start of timestep 3
+20261227205525.700+0000:S3:INFO : Running flexible chemistry scheme
+20261227205525.700+0000:S3:INFO : Radiation timestep
+20261227205525.703+0000:S3:INFO : Field Min/max dtheta slow =      -7.20481665   11283.88210878
+20261227205525.703+0000:S3:INFO :    excess count =                0               68
+20261227205525.703+0000:S3:INFO :    degeneracy =                4                4
+20261227205525.703+0000:S3:INFO :      at level =               37               66
+20261227205525.703+0000:S3:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261227205525.703+0000:S3:INFO :   at latitude =      45.00000000      45.00000000
+20261227205525.703+0000:S3:INFO :  at longitude =       0.00000000       0.00000000
+20261227205525.703+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261227205525.703+0000:S3:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261227205525.703+0000:S3:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261227205525.703+0000:S3:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261227205525.703+0000:S3:INFO : End of timestep 3
+20261227205525.703+0000:S3:INFO : \****************************************************************************/
+20261227205525.704+0000:S3:INFO : Writing checkpoint for he
+20261227205525.714+0000:S3:INFO : Writing checkpoint for m_g
+20261227205525.714+0000:S3:INFO : Writing checkpoint for k
+20261227205525.714+0000:S3:INFO : Writing checkpoint for na
+20261227205525.714+0000:S3:INFO : Writing checkpoint for m_ci
+20261227205525.715+0000:S3:INFO : Writing checkpoint for co
+20261227205525.715+0000:S3:INFO : Writing checkpoint for m_cl
+20261227205525.715+0000:S3:INFO : Writing checkpoint for rb
+20261227205525.715+0000:S3:INFO : Writing checkpoint for li
+20261227205525.592+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261227205525.715+0000:S3:INFO : Writing checkpoint for cs
+20261227205525.715+0000:S3:INFO : Writing checkpoint for u
+20261227205525.715+0000:S3:INFO : Writing checkpoint for m_r
+20261227205525.715+0000:S3:INFO : Writing checkpoint for m_s
+20261227205525.715+0000:S3:INFO : Writing checkpoint for m_v
+20261227205525.716+0000:S3:INFO : Writing checkpoint for rho
+20261227205525.716+0000:S3:INFO : Writing checkpoint for vo
+20261227205525.716+0000:S3:INFO : Writing checkpoint for tio
+20261227205525.716+0000:S3:INFO : Writing checkpoint for theta
+20261227205525.716+0000:S3:INFO : Writing checkpoint for exner
+20261227205525.716+0000:S3:INFO : Writing checkpoint for h2
+20261227205525.716+0000:S3:INFO : Writing checkpoint for ozone
+20261227205525.716+0000:S3:INFO : Writing checkpoint for ch4
+20261227205525.717+0000:S3:INFO : Writing checkpoint for nh3
+20261227205525.717+0000:S3:INFO : Writing checkpoint for h2o
+20261227205525.717+0000:INFO : finalise_model_data: all fields have been cleared
+20261227205526.723+0000:INFO : gungho finalised
+20261227205526.724+0000:INFO : lfric_atm application completed.

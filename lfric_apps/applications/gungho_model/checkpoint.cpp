@@ -1,6 +1,7 @@
 // Checkpoint and restart (see checkpoint.hpp).
 #include "applications/gungho_model/checkpoint.hpp"
 
+#include <map>
 #include <Kokkos_Core.hpp>
 
 #include <algorithm>
@@ -103,6 +104,19 @@ bool cadence_flag(const Model& model, const int n) {
 
 }  // namespace
 
+// gungho_model_mod's `legacy`: on a planar, periodic mesh the dynamics' prognostics are checkpointed on the legacy domains, and the wind whole.
+bool legacy_checkpoint(const Model& model) {
+  const Cfg cfg(model.config_path);
+  return cfg.s("base_mesh", "geometry", "spherical") == "planar" && cfg.s("base_mesh", "topology", "fully_periodic") == "fully_periodic";
+}
+
+std::map<std::string, std::string> legacy_checkpoint_domains(const Model& model) {
+  if (!legacy_checkpoint(model)) return {};
+  std::map<std::string, std::string> m = {{"u", "legacy_W2"}, {"rho", "legacy_W3"}, {"exner", "legacy_W3"}, {"ageofair", "legacy_W3"}};
+  for (const char* n : {"theta", "m_v", "m_cl", "m_r", "m_ci", "m_s", "m_g"}) m[n] = "legacy_Wtheta";
+  return m;
+}
+
 std::vector<std::string> checkpoint_field_names(const Model& model) {
   const Settings& st = model.settings;
   const Cfg cfg(model.config_path);
@@ -115,7 +129,9 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
 
   // ---- process_gungho_prognostics ----
   const bool refs = reference_flag(model);
-  add({"theta", "h_u", "v_u", "rho", "exner"});
+  const bool legacy = legacy_checkpoint(model);
+  if (legacy) add({"theta", "u", "rho", "exner"});
+  else add({"theta", "h_u", "v_u", "rho", "exner"});
   if (refs) add({"theta_ref", "rho_ref", "exner_ref"});
   add({"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"});
   if (refs) add({"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"});
@@ -136,6 +152,7 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   // the lateral boundary fields (create_lbcs_mod process_lbc_fields: checkpointed with analytic LBCs only; those read from a file
   // are re-read at the restart date)
   if (st.lam.on) {
+    if (legacy) not_ported("the limited-area fields of a periodic mesh");
     const std::string lbc = cfg.s("initialization", "lbc_option", "none");
     if (lbc == "analytic") {
       add({"lbc_theta", "lbc_h_u", "lbc_v_u", "lbc_rho", "lbc_exner", "boundary_h_u_diff", "boundary_v_u_diff", "boundary_h_u_driving",
@@ -298,6 +315,7 @@ void checkpoint_setup_output(const Model& model, io::XiosSetup& setup) {
   const std::vector<int> steps = checkpoint_steps(model);
   if (steps.empty()) throw std::runtime_error("Checkpointing has been turned on but no checkpoint times have been specified.");
   const std::vector<std::string> names = checkpoint_field_names(model);
+  setup.legacy_checkpoint_fields = legacy_checkpoint_domains(model);
   for (const int step : steps) {
     lfric::io::XiosSetup::CheckpointFile f;
     f.id = checkpoint_id(model, step);
@@ -323,6 +341,7 @@ void checkpoint_setup_input(const Model& model, io::XiosSetup& setup) {
   f.cf = true;
   setup.read_files.push_back(std::move(f));
   setup.restart_fields = checkpoint_field_names(model);
+  setup.legacy_checkpoint_fields = legacy_checkpoint_domains(model);
 }
 
 // ---------------------------------------------------------------------------
@@ -341,7 +360,7 @@ void write_checkpoint(Model& model, const int timestep) {
 
   // split_complex_prognostics: the wind's horizontal and vertical parts
   const Field h_u(model.fs(FsKind::W2H), "h_u"), v_u(model.fs(FsKind::W2V), "v_u");
-  split_w2_field(model, h_u, v_u, model.u);
+  if (!legacy_checkpoint(model)) split_w2_field(model, h_u, v_u, model.u);
 
   const char* mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
   const char* factor_names[num_moist_factors] = {"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"};
@@ -350,6 +369,7 @@ void write_checkpoint(Model& model, const int timestep) {
     if (name == "theta") out.write(id, model.theta);
     else if (name == "rho") out.write(id, model.rho);
     else if (name == "exner") out.write(id, model.exner);
+    else if (name == "u") out.write(id, model.u);  // (a legacy checkpoint)
     else if (name == "h_u") out.write(id, h_u);
     else if (name == "v_u") out.write(id, v_u);
     else if (name == "theta_ref") out.write(id, model.ref.theta);
@@ -473,7 +493,9 @@ void read_checkpoint_prognostics_xios(Model& model) {
   restart_read(model, "exner", model.exner);
   const char* mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
   for (int i = 0; i < nummr; ++i) restart_read(model, mr_names[i], model.mr[i]);
-  {
+  if (listed("u")) {  // (a legacy checkpoint)
+    restart_read(model, "u", model.u);
+  } else {
     const Field h_u(model.fs(FsKind::W2H), "h_u"), v_u(model.fs(FsKind::W2V), "v_u");
     restart_read(model, "h_u", h_u);
     restart_read(model, "v_u", v_u);
@@ -515,7 +537,7 @@ void read_checkpoint_physics(Model& model) {
   if (!model.atm) return;
   atm::Store& store = model.atm->store;
   const std::vector<std::string> names = checkpoint_field_names(model);
-  static const std::vector<std::string> prognostic = {"theta", "h_u", "v_u", "rho", "exner", "theta_ref", "rho_ref", "exner_ref",
+  static const std::vector<std::string> prognostic = {"theta", "u", "h_u", "v_u", "rho", "exner", "theta_ref", "rho_ref", "exner_ref",
                                                       "m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci", "moist_dyn_gas_law_ref",
                                                       "moist_dyn_total_mass_ref", "moist_dyn_water_ref", "ageofair", "temperature_correction_rate"};
   for (const std::string& name : names) {

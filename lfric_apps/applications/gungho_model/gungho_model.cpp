@@ -888,6 +888,7 @@ Settings Settings::from_file(const std::string& path) {
     s.checkpoint_dump.on = true;
     s.checkpoint_dump.path =
         nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename");
+    s.smp_init_wind = false;  // (as below: gungho_init_fields makes no analytic start)
   }
   if (init_option == "fd_start_dump" || s.orog_init_option == "start_dump")
     s.start_dump.path = nml.get_string("files", "start_dump_directory") + "/" + nml.get_string("files", "start_dump_filename") + ".nc";

@@ -640,6 +640,9 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     multi_insert(store["snowpack_density"], store["snowpack_density_in"], 1, n_land);
 
     namespace js = lfric::physics::jules_snow_mod;
+    // jules_physics_init has set the layers' thicknesses and the tiles with canopy snow by now (the surface kernels' own calls come later)
+    js::init_canopy_snow(nml);
+    js::init_snow(nml);
     constexpr double snow_landice_min = 5.0e4, snow_icefree_max = 5.0e3, rgrain_icesheet = 150.0, snow_land_min = -1000.0;
     const double tm = 273.15;  // water_constants_mod
     const int can_model = lfric::physics::jules_vegetation_mod::can_model;
