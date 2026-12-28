@@ -8317,3 +8317,9 @@ And before these: CoMorph's last optional outputs, and the sweeps of the pressur
 - **Dropped:** `scm-gal10_bomex-out-mpi4`. **Left out:** the reference of the order-12 case on 30 ranks.
 - The large output files and checkpoints of the new references are not in git; `make_glob_cases.sh` and `run_atm.sh` make them again. `run_regression.cmake` skips the comparison of a file that is not there.
 - **Checked** before the commit: the 75 new tests and the 21 other regional ones pass (96 of 96, CPU), none with a comparison skipped.
+
+**The full gates on 58d6b577** (reference machine, 2026-12-27 and -28):
+
+- CPU, release build: 770 of 770 tests pass (442 regressions, 236 kernel captures, 92 others).
+- GPU, default CUDA build (RTX 3070): 773 of 789 pass. 15 of the 16 failures are the known ones; the new one, `lam_ral4_dump_2T_seuk`, stops with "CUDA kernel launch
+  failed: out of memory" like the two other cases on 8 processes. It is added to the list in `TESTING.md`. No GPU run of it that got as far as an answer exists yet.
