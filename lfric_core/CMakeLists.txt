@@ -16,8 +16,7 @@ endif()
 option(LFRIC_STRICT_FP "Disable FP contraction so results can match the Fortran bit for bit" ON)
 option(LFRIC_PLAIN_MATMUL "Round products and sums separately in matrix products (gfortran's MATMUL on CPUs without FMA)" OFF)
 option(LFRIC_R_SOLVER_PRECISION_64 "64-bit solver precision (LFRic R_SOLVER_PRECISION=64, its rsolver64 builds)" OFF)
-set(LFRIC_MAX_COLUMN_LAYERS "" CACHE STRING "Longest column (layers) of the kernels with per-thread column arrays; empty: 512, or 128 on a CUDA build")
-option(LFRIC_DYNAMIC_COLUMN_SCRATCH "Size those kernels' column arrays at run time, from a device memory pool on a CUDA build (infrastructure/column_scratch.hpp)" OFF)
+set(LFRIC_MAX_COLUMN_LAYERS "" CACHE STRING "Longest column (layers) of the kernels with per-thread column arrays; empty: 512, or 128 on a CUDA build without LFRIC_DYNAMIC_COLUMN_SCRATCH")
 option(LFRIC_COLUMN_SCRATCH_CHECK "Check every index into those arrays (with LFRIC_DYNAMIC_COLUMN_SCRATCH; slow)" OFF)
 
 include(FetchContent)
@@ -36,6 +35,13 @@ if(NOT Kokkos_FOUND)
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(Kokkos)
 endif()
+
+# On by default in a CUDA build, unless LFRIC_MAX_COLUMN_LAYERS asks for arrays of a fixed length.
+set(lfric_column_scratch_default OFF)
+if((Kokkos_ENABLE_CUDA OR "CUDA" IN_LIST Kokkos_DEVICES) AND NOT LFRIC_MAX_COLUMN_LAYERS)
+  set(lfric_column_scratch_default ON)
+endif()
+option(LFRIC_DYNAMIC_COLUMN_SCRATCH "Size those kernels' column arrays at run time, from a device memory pool on a CUDA build (infrastructure/column_scratch.hpp)" ${lfric_column_scratch_default})
 
 # --- MPI ----------------------------------------------------------------------
 find_package(MPI REQUIRED COMPONENTS CXX)
