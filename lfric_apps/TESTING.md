@@ -12,8 +12,9 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 
 (in `lfric_apps`, with the other repositories beside it: README, Build and run.)
 
-The full suite had 558 tests on 2026-12-21, all passing on the reference machine (AMD
-Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, about 30 minutes). They are:
+The full suite had 770 tests on 2026-12-27, all passing on the reference machine (AMD
+Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, 66 minutes with other work on the machine): 442 regressions,
+236 kernel captures and 92 others. They are:
 
 - unit tests, and the halo-exchange tests on 1, 2 and 6 processes;
 - `kcap_*`: every ported `lfric_atm` physics kernel, checked bit for bit against calls
@@ -25,8 +26,8 @@ Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, about 30 minutes). They ar
 
 Other presets: `debug` (unoptimised, bounds-checked; too slow for the `gravity_wave`
 regressions), `checked` (optimised, bounds-checked) and `release-rsolver64` (a 64-bit
-solver, as LFRic's `rsolver64` builds; its `ctest` runs the 204 tests whose Fortran
-reference was made with a 64-bit solver, marked by a file `rsolver64` in the reference
+solver, as LFRic's `rsolver64` builds; its `ctest` runs the tests whose Fortran
+reference was made with a 64-bit solver (204 on 2026-12-21), marked by a file `rsolver64` in the reference
 directory).
 
 Not in the suite: the full 864-step `dcmip200` run (about 4 minutes;
@@ -223,11 +224,11 @@ How results stay identical on the GPU:
 - **Order.** Sums in the Fortran's order (`--reference-order`) and loops where two cells
   write the same value run in cell order on the host, as on the CPU.
 
-### The 15 tests that fail on the GPU, and why
+### The 16 tests that fail on the GPU, and why
 
 These fail in the default CUDA build on this card. They are limits of that build and of 8 GB, not
-regressions, and all 15 pass on the CPU. The last full GPU gate recorded in `JOURNAL.md` (2026-12-21) selected
-554 of the then 558 tests (its name filter missed four unit tests): 539 passed and these 15 failed. A failure
+regressions, and all 16 pass on the CPU. The last full GPU gate (58d6b577, 2026-12-28) ran all 789 tests of the CUDA
+build (the CPU's, less `dev_column_lanes`, and 20 of the radiation's device code): 773 passed and these 16 failed. A failure
 outside this list needs looking into, unless it is a newer test that hits one of the two limits below.
 
 Two limits are behind them. Kernels with per-thread column arrays are compiled for a fixed number of layers, 128 on CUDA
@@ -245,6 +246,7 @@ does not fit, the run stops with "CUDA kernel launch failed: out of memory".
 | `gm_planar_robert_moist_smagorinsky_300_levels_mpi_10` | 10 | 300 | more than 128 layers | out of memory with 320 layers: cannot run on this card |
 | `gm_planar_bryan_fritsch_dry_mpi_10_ranks`, `gm_planar_bryan_fritsch_moist_mpi_10_ranks`, `gm_planar_grabowski_clark_mpi_10_ranks` | 10 | 100 | out of memory: ten processes on 8 GB | no passing GPU run is recorded |
 | `atm_lam_ral4_2T_seuk`, `atm_lam_ral4_lbcfile_2T_seuk` | 8 | 70 | out of memory: eight processes on 8 GB | pass with 80 layers |
+| `atm_lam_ral4_dump_2T_seuk` (new, 2026-12-27) | 8 | 70 | out of memory: eight processes on 8 GB | not run |
 
 The other builds are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
 Do not raise the default to cover them all: with 320 layers the 5-rank cases run out of memory too.
@@ -252,7 +254,7 @@ Do not raise the default to cover them all: with 320 layers the 5-rank cases run
 `-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` (off by default) removes both limits in one build: the
 column arrays then follow the column's length at run time and live in a pool of device memory
 (`lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`; `LFRIC_COLUMN_SCRATCH_MB` in the environment caps the pool, default 64 per
-process). With it all 714 GPU tests pass, these 15 included (71b0cb61, 2026-12-23). Its speed has not been compared with the default build's on a
+process). With it all 714 GPU tests of 2026-12-23 pass, the first 15 above included (71b0cb61). Its speed has not been compared with the default build's on a
 quiet machine. The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
 the kernels' side of it without a GPU: 695 of 695 pass on the reference machine. (A first run got 693: `regression_atm_glob_aqua_threads_8` and
 `regression_atm_glob_gal10_threads_8` ran out of time, 1500 s, on an overloaded machine; both have passed since.)
