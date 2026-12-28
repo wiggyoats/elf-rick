@@ -22,4 +22,5 @@ repositories follow the Fortran's: lfric_core, lfric_apps, and the physics libra
 CASIM. lfric_apps builds the models and holds the tests, the Fortran reference and the journal; its
 `dependencies.yaml` pins the commit of each of the others, and its README says how to build them together.
 
-Licence: BSD 3-Clause, as the codes it is derived from (`LICENCE`).
+Licence: BSD 3-Clause, as the codes it is derived from, except the routines ported from the GNU C Library
+(`support/glibc_libm*.hpp`), which are under the LGPL 2.1 or later (`LICENCE`, `LICENCE.LGPL-2.1`).

@@ -101,7 +101,7 @@ aquaplanet configurations.
 
 ## The kernel harness (2026-12-03)
 
-Kernels are ported one at a time, by Sonnet subagents following
+Kernels are ported one at a time, following
 `reference/kcap/BRIEF.md`. Each is checked bit for bit against kernel arguments
 captured from the Fortran (`reference/kcap`, `tools/kcap_check.sh`) in two
 cases: `scm-bomex`, and `scm-bomex-rand` (theta perturbed, so the columns
@@ -121,7 +121,7 @@ differ). Integration into the port's step follows (Stage 1 first).
   microphysics and deep convection, land surface, then the global aquaplanet;
   and more processes and threads.
 
-## Status (2026-12-04, afternoon) — verified by OpenCode/Strata pickup
+## Status (2026-12-04, afternoon)
 
 The tree was picked up from the uncommitted radiation WIP (nothing committed;
 HEAD still `8d781d1`; no source changed). Full `ctest --preset release`:
@@ -159,8 +159,8 @@ are excluded from the linked `lfric_physics` (`LFRIC_PHYSICS_EXCLUDE`), so
   `gal10_snow`, `llcs` (later cases, own branches).
 
 **LW clear-sky now PASSES (2026-12-04 evening):** `lw`/`rad_gas` is 5/5 bit for
-bit and `sw`/`rad_gas` still 5/5 (fix came from the orphaned Strata
-server-side session; verified independently, `SOC_FORCE_NOSCAT` hack removed).
+bit and `sw`/`rad_gas` still 5/5 (verified independently; the
+`SOC_FORCE_NOSCAT` hack removed).
 A new `methox` kernel passes `gal10_seaice` 4/4. **Next:** review the socrates
 diffs against the Fortran and strip the leftover `std::getenv("SOC_*")` debug
 blocks; then enable `lw`+`sw`+`../socrates/socrates/*.cpp` in the build and add

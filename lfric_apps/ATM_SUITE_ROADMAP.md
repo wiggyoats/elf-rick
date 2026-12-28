@@ -48,7 +48,7 @@ dynamics and physics options but not the data paths.
 | scm_hd209458b | yes (test `regression_atm_scm_hd209458b`; ga9 spectra in place of socrates-spectral hd209458b, no diagnostic file) | with the ga9 spectra, all 120 steps bit for bit (2026-12-16) |
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
-| camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file. Its options are ported (2026-12-22, NOT BUILT, NOT TESTED); case `glob-camembert`, with other spectra, is not made yet |
+| camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file. Its options are ported: cases `glob-camembert` and `-nonuni`, with other spectra, match the Fortran (2026-12-27) |
 | hd209458b-C24 | yes (test `regression_atm_glob_hd209458b`; ga9 spectra, no diagnostic file, 6 ranks, all 120 steps, ~115 s) | with the ga9 spectra, all 120 steps on 6 ranks as the task runs it, bit for bit (2026-12-16) |
 | thai_ben1-C48_MG | no (needs socrates-spectral) | with the ga9 spectra, bit for bit (`regression_atm_glob_thai_isot`, 4 steps, 2026-12-14) |
 
@@ -75,11 +75,11 @@ dynamics and physics options but not the data paths.
 | Stochastic physics (glob-gal10-stph: nwp_gal10 with the climate suites' `lowres_stp` settings, SPT with MSE and moisture conservation, SKEB with the finite-difference options and convective dissipation, at the fast placement) | **matches** on 1 rank (`regression_atm_glob_gal10_stph`, 4 steps) and on 6 ranks against the Fortran on 6 (`regression_atm_glob_gal10_stph_np6`): the two differ from each other (UPSTREAM_ISSUES N14); the 13 stph kernels 4 of 4 on the case's captures. The finite-element SKEB options (`skeb_numerical_dissipation`, `skeb_rot_du`, `skeb_div_du` = 'fe', which no rose-stem configuration uses) match too (2026-12-17, 4 steps): each alone on 1 rank (`glob-gal10-stph-fe-nd`, `-fe-rot`, `-fe-div`), all three on 1 rank (`-fe-all`) and on 6 ranks against the Fortran on 6 (`-fe-all-np6`). Restarts: the random state and spectral arrays are checkpointed and restart bit for bit on 1 rank (2026-12-17, `glob-gal10-stph-ckpt-*`) |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) and CASIM's ARG activation from GLOMAP run in the model; these need their start dumps and ancillaries (Tier B), and strattrop chemistry for clim_gal10_chem |
 | Checkpoint and restart (glob-gal10, 1 rank, 2026-12-17) | **matches**: checkpoints at steps 4 and 5 bit for bit against the Fortran's (`regression_atm_glob_gal10_ckpt_w4`, `_w5`); restarts from the Fortran's checkpoints to step 8 equal the Fortran restart's log and checksums (`_r4`, `_r5`). Stochastic-physics state (`glob-gal10-stph-ckpt-*`), energy correction and age of air (`glob-gal10-ageenc-ckpt-*`) also match, on 1 rank. The climate case (offline oxidants, aerosol precursors, GLOMAP-UKCA, emissions, radaer diagnostics) matches too, with no port change (`glob-gal10-clim-ckpt-*`, 188 and 215 variables, 2026-12-17). Also matching on 1 rank (2026-12-19): restart from a start dump with fixed and updating ancillaries (`glob-gal10-dump-ancil-ckpt-*`), casim with UKCA (`glob-gal10-casim-ukca-ckpt-*`), StratTrop chemistry (`glob-gal10-dump-strattrop-ckpt-*`, restarts at steps 4 and 5, and a step-6 checkpoint), COSP (`glob-gal10-clim-cosp-ckpt-*`) and the limited area with analytic LBCs and with LBCs from file (`lam-ral4-seuk-ckpt-*`, `lam-ral4-lbcfile-seuk-ckpt-*`, boundary-layer perturbations included). The prognostic murk is checkpointed too (`glob-gal10-dump-ancil-murk-upd-ckpt-{w2,w3}`, header and data bit for bit); restarting a murk run is not possible to compare, because the Fortran's own restart stops with SIGFPE (UPSTREAM_ISSUES N39). Also matching on 6 ranks (2026-12-19, `lfric_atm.xios-par-notrap`): restart from a start dump with ancillaries (`glob-gal10-dump-ancil-ckpt-*-mpi6`), casim with UKCA, StratTrop chemistry and COSP (`-mpi6` forms of the 1-rank cases). Not ported: a restart with murk (N39), COSP with `n_cosp_step` other than 1 (the Fortran fails, UPSTREAM_ISSUES N38), the 6-rank forms of the stochastic-physics, age-of-air, climate (no COSP) and LAM checkpoint cases (1 rank only). 6 ranks (2026-12-18, Fortran `lfric_atm.xios-par-notrap`, run by the owner): checkpoints at steps 4 and 5 bit for bit (`regression_atm_glob_gal10_ckpt_w4_mpi6`, `_w5_mpi6`) and restarts to step 8 equal the Fortran's log and checksums (`_r4_mpi6`, `_r5_mpi6`), with no port change. The Fortran's 6-rank restarts are not reproducible (they differ from its straight run, and from each other): the straight run builds the physics' cell-centre winds from u before its annexed faces are reconciled by a halo exchange (`map_physics_winds` before `split_wind_alg`), a restart from the owners' values; the port reproduces this (JOURNAL.md 2026-12-18) |
-| nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed. `init_option='checkpoint_dump'` is ported (2026-12-22, NOT BUILT, NOT TESTED); cases `glob-gal10-ckptdump` and `-anc` are not made yet |
+| nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed. `init_option='checkpoint_dump'` is ported: cases `glob-gal10-ckptdump` and `-anc` match the Fortran (2026-12-27) |
 
 ## Tier C: limited-area (RAL), from Met Office data and LBC files
 
-2026-12-22 (NOT BUILT, NOT TESTED): what these tasks read from their start dump is ported (face winds, Exner pressure, surface altitude, sea surface temperature).
+2026-12-22 (compared with the Fortran on 2026-12-27): what these tasks read from their start dump is ported (face winds, Exner pressure, surface altitude, sea surface temperature).
 `lam-ral4-dump-seuk` is ral4-seuk_MG itself on a stand-in dump, ancillaries and boundary file; `glob-gal10-dump-fields*` has the four on the C12 dump.
 
 ral4 (seuk, uk, ukv, melbourne, uk_672; 2T, ens, mixmol, tr_bdf2, ls_and_jedi), ral_dev, 3dte: spherical
@@ -163,7 +163,7 @@ About 2,285 "not ported" refusals exist, but almost all guard options no suite t
 | `lake_water_conservation=.true.` | nwp_gc6, clim_gc6 | yes (needs diagnostics on: the Fortran writes `surface__lake_evap` unconditionally) | **ported 2026-12-21** (`glob-gal10-dump-ancil-lake`, 1 and 6 ranks) |
 | CASIM rain and snow numbers in the visibility diagnostics (`beta_precip`) | ral4-uk_MG | yes | **ported 2026-12-21** (`glob-gal10-dump-ancil-murk-casim-vis-out`) |
 | 3D `aerosol__murk` output | ral4-uk_MG | yes | **ported 2026-12-21** (`glob-gal10-dump-ancil-murk-3d-out`) |
-| `coarse_rad_aerosol=.true.` (the aerosol and RADAER chain on a coarser mesh, coarse ozone and aerosol ancillaries) | nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded | not run yet (the cases `glob-gal10-dump-ancil-caero*` are in the generator, not made) | **written 2026-12-22, NOT BUILT, NOT TESTED**: see "The aerosol mesh" below |
+| `coarse_rad_aerosol=.true.` (the aerosol and RADAER chain on a coarser mesh, coarse ozone and aerosol ancillaries) | nwp_gal10_coarse_aero, nwp_gal10_coarse_aero_threaded | **matches** on stand-in files, on 1 and 6 ranks: the cases `glob-gal10-dump-ancil-caero*` (2026-12-27) | see "The aerosol mesh" below |
 | `iau_ts_start` > 1 | none (the suite uses 1; 2 tasks) | the Fortran stops with a division by zero for the non-instantaneous modes (N27) | skipped: no task reaches it |
 | `flexchem_opt` other than `bs1999` | none | - | skipped |
 | `h2o_rad_opt='prognostic'` | 97 tasks | yes | already supported (the old roadmap line was out of date); `'ancil'` is the exoplanet tasks' (camembert, hd209458b, thai) |
@@ -173,7 +173,7 @@ About 2,285 "not ported" refusals exist, but almost all guard options no suite t
 | `ls_ppn_segment`, `ussp_segment`, `gw_segment` 32, `n_radstep` 5, energy correction `reset_hours` 24, glomap climatology, `activation_scheme` off, `n_radaer_step` 4, `output_lbcs` | many | - | column chunking or plumbing the port already supports; nothing to port |
 | DA tasks (checkpoint dump and the surface sources), Met Office data paths | - | no data here | not verifiable here |
 
-## The aerosol mesh (`coarse_rad_aerosol`): design (2026-12-22, NOT BUILT, NOT TESTED)
+## The aerosol mesh (`coarse_rad_aerosol`): design
 
 What the Fortran does, and where the port does it (`applications/gungho_model/coarse_aerosol.cpp` unless named).
 
@@ -213,7 +213,7 @@ The coarse ancillaries also work without `coarse_rad_aerosol` (the C768_MG and C
 
 **Checkpoints and diagnostics.** The 17 climatology fields are written and read on the aerosol mesh's domain; the case's iodef must include
 `grid_def_aero_coarse.xml` and `grid_def_radaer_coarse.xml`. The GLOMAP and RADAER diagnostics
-(`aerosol_diags.cpp`, NOT BUILT, NOT TESTED) are written on the prime mesh. On the aerosol mesh only the optical depths, the tropopause level, the dust and the droplet
+(`aerosol_diags.cpp`) are written on the prime mesh. On the aerosol mesh only the optical depths, the tropopause level, the dust and the droplet
 number are; the other fields' XIOS ids have the prime mesh's grid, so a file that requests them is refused.
 
 **Refused** (`read_aerosol_mesh` in `gungho_model.cpp`): no `use_multires_coupling`; the prime mesh as the aerosol mesh; `reconstruction` other than
@@ -223,11 +223,12 @@ other; and with `coarse_rad_aerosol` also `glomap_mode` other than `climatology`
 
 ## The tasks with the GLOMAP climatology
 
-`glomap_mode='climatology'` (written 2026-12-22, NOT BUILT, NOT TESTED): every GLOMAP mode comes from the aerosol ancillary, interpolated in time once a day; the ancillary
+`glomap_mode='climatology'`: every GLOMAP mode comes from the aerosol ancillary, interpolated in time once a day; the ancillary
 has no dust, so the four dust fields stay zero, are not transported, mixed or scavenged, and there is no UKCA step at the end of the step and no soil dust file. `glomap_aerosol_alg` makes the
 particle properties and, with `activation_scheme='jones'`, the droplet number, RADAER the optical properties. The checkpoint holds the 17 climatology fields and the four (zero) dust fields, not the
 soil or dust-source fields. By reading, the port already did all of this for `dust_and_clim` or for the aerosol mesh; only the refusal stood in the way. It is accepted now, with the cases
-`glob-gal10-dump-ancil-nodust` (and `-upd`, `-casim`, `-ckpt-*`, `-aero-out`), on 1 and 6 ranks, prepared but not made.
+`glob-gal10-dump-ancil-nodust` (and `-upd`, `-casim`, `-ckpt-*`, `-aero-out`), on 1 and 6 ranks, all matching the Fortran
+(2026-12-27).
 
 What still stops each task, these 15 and all the others: SUITE_STATUS.md.
 
@@ -243,7 +244,7 @@ Done (2026-12-16):
   pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and
   tan followed on 2026-12-19, and double-precision tanh and expm1 on 2026-12-21.
   No kernel declares `host_libm` any more: the last three, `nudging_ecmwf_vert_interp_kernel` (`nudging_kernels.hpp`),
-  `dg_convert_hdiv_field_kernel` and `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`), were moved on 2026-12-22 (NOT BUILT, NOT TESTED).
+  `dg_convert_hdiv_field_kernel` and `project_ws_to_w1_operator_kernel` (`skeb_kernels.hpp`), were moved on 2026-12-22.
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
@@ -254,7 +255,7 @@ Done since (2026-12-17, see JOURNAL.md):
   glob_gal10_mpi6 102 s to 40 s.
 
 Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and without MPS (967 s without, 409 s with; JOURNAL.md).
-**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- tests/gpu_mps_run.sh ctest -R <cases>`.
+**Run multi-rank GPU tests under MPS**: `tests/gpu_mps_run.sh ctest -R <cases>`.
 
 Done since (2026-12-19 to 2026-12-21, details in JOURNAL.md):
 - **Field allocation and halo exchange (2026-12-20)**: field zero-fills are deferred and batched (alloc 1.4 s to 0.12 s on glob_aqua),
@@ -279,7 +280,7 @@ Done since (2026-12-19 to 2026-12-21, details in JOURNAL.md):
   `tools/gen_bl_device.py`. `bl_exp` stays on the host with `l_use_surf_in_ri`, `cldbase_opt_dp` or `cldbase_opt_md` 3, `l_rp2`
   or a non-scalar `zht`, `oblen` or `cape` argument (no suite case).
 
-Written on 2026-12-22, NOT BUILT, NOT TESTED, and off unless asked for (all in one CUDA build; `LFRIC_PHYS_DEVICE=0` turns every one off but the radiation):
+Written on 2026-12-22 and off unless asked for; what was run with them is in TESTING.md, "On the GPU" (all in one CUDA build; `LFRIC_PHYS_DEVICE=0` turns every one off but the radiation):
 
 | switch | what runs on the device |
 |---|---|

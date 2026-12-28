@@ -38,6 +38,27 @@ help when hunting a difference: `LFRIC_TRACE=1` logs a fingerprint of chosen fie
 and `LFRIC_DUMP_GCR=first,last` writes the outer solver's vectors for those iterations
 as raw files.
 
+### What a fresh clone runs
+
+Measured on 2026-12-28 on the reference machine, from a new clone:
+
+| set-up | tests registered | pass | skipped |
+|---|---|---|---|
+| the clone alone | 537 | 220 | 317 |
+| with XIOS, SOCRATES, `lfric_core` and `lfric_apps` in `reference/src` | 537 | 352 | 185 |
+| the reference machine | 773 | 773 | 0 |
+
+`reference/scripts/setup_cloud.sh` makes the second set-up on Ubuntu 24.04 (it installs packages, so read it
+first); it gets everything from public repositories. A test is skipped, with the reason in its output
+(`ctest -V`), when its run stops and an input is missing. The 185 want:
+
+- the Met Office's C12 start dump, RADAER's tables or FastJX's data, which are not in the repository;
+- stand-in ancillaries, boundary, nudging or increment files: `reference/scripts/make_glob_cases.sh` makes them;
+- checkpoints written by the Fortran, for the restart cases (large, so not in git).
+
+The other 236 tests, `kcap_*`, need the calls captured from the Fortran and are not registered without them. Some
+comparisons of output files are left out too where the Fortran's file is not in git; the test's output says so.
+
 ### On other machines
 
 The references were made on the reference machine. On another CPU or libm a few tests
@@ -45,7 +66,7 @@ differ in the last bits even though both codes are right, because the Fortran's 
 results change: 3 single-column tests through glibc's `erf` (not correctly rounded in
 older glibc), and 5 `gm_moist_metoffice` tests and 4 single-column tests through
 gfortran's CPU-specific `MATMUL`. On another machine, build the Fortran there and
-compare against that (`HPC_BENCHMARK_PROMPT.md` describes how).
+compare against that (`BENCHMARKING.md` describes how).
 
 ## Results in detail: the dynamics apps
 

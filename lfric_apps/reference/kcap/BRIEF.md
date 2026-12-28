@@ -1,8 +1,7 @@
 # Brief: port one lfric_atm physics kernel to C++, bit for bit
 
 You are porting a physics kernel of the Met Office's lfric_atm (Fortran) to
-C++ inside the LFRic C++/Kokkos port in `~/game-opt/lfric-kokkos`. Paths below are
-relative to its `lfric_apps/` folder; `../lfric_core` and `../jules` are the folders beside it. The port
+C++ inside this port. Paths below are relative to the `lfric_apps/` folder; `../lfric_core` and `../jules` are the folders beside it. The port
 already reproduces the Fortran dynamical core bit for bit; the physics is new.
 The result must reproduce the Fortran **bit for bit** on calls captured from
 the Fortran reference run. A close answer is a failure.
@@ -11,13 +10,13 @@ the Fortran reference run. A close answer is a failure.
 
 - **The Fortran.** Read the preprocessed sources the reference was built from
   (macros already resolved), under
-  `~/game-opt/lfric-kokkos/lfric_apps/reference/src/lfric_apps/applications/lfric_atm/working/`:
+  `reference/src/lfric_apps/applications/lfric_atm/working/`:
   the kernel is `kernel/<kernel>_kernel_mod.f90`; UM routines are in
   `boundary_layer/`, `large_scale_cloud/`, `large_scale_precipitation/`,
   `convection/`, `atmosphere_service/`, ...; JULES under `jules/`. Find a routine
   with `grep -rl "subroutine <name>" --include=*.f90 <working dir>`. Do not edit
   anything under `reference/`.
-- **What actually runs.** `~/game-opt/lfric-kokkos/lfric_apps/reference/kcap/annotate.sh <file stem>`
+- **What actually runs.** `reference/kcap/annotate.sh <file stem>`
   (e.g. `annotate.sh pc2_checks`) prints a source annotated with how often each
   line ran in the reference case ("#####" = never ran). Port every line that
   runs. Branches that never run and belong to other configurations may instead

@@ -12,8 +12,8 @@ overtakes the host. **Nothing here has been run yet**; only the bookkeeping was 
 2. For the CUDA runs: `export LD_LIBRARY_PATH=<CUDA>/lib64:$LD_LIBRARY_PATH` as for the GPU tests.
 3. `tests/bench/run_bench.py prepare` makes the meshes and cases in `build/bench` (seconds; the mesh generator runs on one core).
 4. `tests/bench/run_bench.py plan` lists the runs and their memory.
-5. `tests/bench/run_bench.py run` does them. Each GPU run is one `gpu_run.py` call of at most 28 minutes, so other jobs get a turn
-   between them. It can be stopped at any time; finished runs are kept until the binary or the thread count changes.
+5. `tests/bench/run_bench.py run` does them. Each GPU run is at most 28 minutes and is started through `gpu_run.py`, the GPU job
+   queue of the reference machine, which is not in this repository: name another launcher that takes the same arguments with `--gpu-run`. It can be stopped at any time; finished runs are kept until the binary or the thread count changes.
    Start small: `--cases aqua --meshes 12,24 --switches bl2`.
 6. `tests/bench/run_bench.py table` writes `build/bench/table.md` and `table.csv`, also while runs are missing.
 

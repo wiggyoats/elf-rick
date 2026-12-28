@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sets up a fresh Ubuntu 24.04 machine (such as a Claude Code cloud session) to build and test the port
+# Sets up a fresh Ubuntu 24.04 machine to build and test the port
 # against the committed reference logs, without the gitignored trees of the original machine.
 #   reference/scripts/setup_cloud.sh
 # What it fetches (into gitignored places):

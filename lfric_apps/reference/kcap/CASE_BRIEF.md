@@ -1,6 +1,6 @@
 # Brief: make the port run one more lfric_atm single-column case bit for bit
 
-The port (`~/game-opt/lfric-kokkos`; paths below are relative to its `lfric_apps/` folder) already runs lfric_atm's BOMEX case bit
+The port (paths below are relative to the `lfric_apps/` folder) already runs lfric_atm's BOMEX case bit
 for bit with the full physics. Read `README.md`, `ATM_PLAN.md` (including the
 "Single-column test survey"), and the latest `JOURNAL.md` entries first. Then
 read the two briefs this one builds on:

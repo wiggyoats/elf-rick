@@ -8347,3 +8347,17 @@ Commit 4b08ab98 (device-residency with everything above merged in), reference ma
 - Time against the default build, medians of four alternating runs: `glob_aqua` 25.7 s and 25.4 s, `glob_gal10` 38.0 s and 37.7 s; with the nine switches and `LFRIC_RESIDENT=1` 21.6 s and 21.3 s, 35.6 s and 35.3 s. About 1%.
 
 Not done: `LFRIC_RESIDENT=1` on several processes on the GPU (the nine switches do not fit there on 8 GB), and larger meshes than C12.
+
+## 2026-12-28 - Made ready for other readers
+
+No model code changed. What a first visitor would have met was tried on a fresh clone, and put right:
+
+- **Tests without their input.** Of the 537 tests a fresh clone registers (the kernel captures are not in git), 276 failed: 233 for want of SOCRATES's spectral files, 43 because the build had no XIOS. They are now skipped with the
+  reason (`tests/run_regression.cmake`), and only when a run stops and an input is missing. On the reference machine no case counts as missing any, so there a stop is still a failure. The counts are in `TESTING.md`,
+  "What a fresh clone runs".
+- **Licence.** `LICENCE` did not mention the code that is included from elsewhere: the maths routines ported from the GNU C Library (LGPL 2.1 or later) and from CORE-MATH (MIT). It does now, with the LGPL's text in `lfric_core`.
+- **Wrong or old statements.** `README.md` said that nothing had been run on real Met Office input; about 110 reference cases start from the suite's C12 dump. "Not built, not tested" stood beside several things of 2026-12-22 that have
+  passed since. The code is 374,000 lines, not 292,000.
+- **Documents.** A `README.md` and `LICENCE` at the top of the repository; `HPC_BENCHMARK_PROMPT.md` rewritten as `BENCHMARKING.md`.
+- **Branches.** Every branch of the port is merged. The one commit still outside, on `psy-invoke` (2026-12-18, `regression_atm_glob_gal10`), had long been in main in a later form, so that merge changes no file.
+- **Commit IDs** changed on this date (documents only, no code). The ones quoted in these documents were brought up to date.

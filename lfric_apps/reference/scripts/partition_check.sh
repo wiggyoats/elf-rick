@@ -47,8 +47,8 @@ FORTRAN=$R/install/gungho_model.fast-debug; PORT=$L/build/release/gungho_model
 export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=1 OMP_PROC_BIND=false OMPI_MCA_mpi_yield_when_idle=1
 
 if [ -z "$DRY" ]; then
-  mkdir -p "$RUNS" "$HOME/game-opt"
-  exec 9> "$HOME/game-opt/.lfric-ctest.lock"
+  mkdir -p "$RUNS"
+  exec 9> "${LFRIC_CTEST_LOCK:-$L/build/.ctest.lock}"  # (set it to share the machine with other test runs)
   flock -n 9 || { echo "waiting for the ctest lock (a test suite is running)"; flock 9; }
 fi
 

@@ -87,6 +87,10 @@ find_package(Python3 COMPONENTS Interpreter)
 if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-checksums.txt" AND Python3_FOUND)
   get_filename_component(reference_root "${LFRIC_REFERENCE_DIR}" DIRECTORY)
   get_filename_component(reference_name "${LFRIC_REFERENCE_DIR}" NAME)
+  set(lfric_have_xios OFF)
+  if(LFRIC_XIOS_DIR AND EXISTS "${LFRIC_XIOS_DIR}/lib/libxios.a")  # (as lfric_core decides)
+    set(lfric_have_xios ON)
+  endif()
   foreach(case IN ITEMS
       # Met Office regression configuration: Cartesian coordinates
       "simple_diffusion|reference_order|${reference_name}|1|1|--reference-order"
@@ -755,6 +759,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DRANKS=${case_ranks}
         -DTHREADS=${case_threads}
         -DFLAG=${case_flag}
+        -DHAVE_XIOS=${lfric_have_xios}
         -DMPIEXEC=${MPIEXEC_EXECUTABLE}
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DPYTHON=${Python3_EXECUTABLE}
@@ -768,9 +773,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
     if(case_name MATCHES "_(opt|fields|aero|bomex)_out")  # (diagnostics refused until they have been compared: unverified_diagnostics.inc, conv_gr.cpp)
       set_tests_properties(regression_${case_name} PROPERTIES ENVIRONMENT "LFRIC_UNVERIFIED=1")
     endif()
-    if(EXISTS "${case_reference}/restart_in.txt")
-      set_tests_properties(regression_${case_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED")
-    endif()
+    set_tests_properties(regression_${case_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED: ")  # (input or XIOS missing: run_regression.cmake)
     lfric_test_memory(regression_${case_name})
   endforeach()
 else()

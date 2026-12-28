@@ -52,6 +52,20 @@ foreach(data_link spec lut precalc dump ancil fastj lbc iau nudging)
 endforeach()
 
 
+# What this machine lacks of the case's input. Some of it is not in git: SOCRATES's spectral files, Met Office data that is
+# not public, and the stand-in files that reference/scripts makes. A run that stops for want of it is skipped, not failed
+# (below); where the input is present, or the run gets by without it, nothing changes.
+set(missing_input "")
+file(READ "${REFERENCE_DIR}/configuration.nml" configuration)
+foreach(data_link spec lut precalc dump ancil fastj lbc iau nudging)
+  if(IS_SYMLINK "${REFERENCE_DIR}/${data_link}" AND NOT EXISTS "${REFERENCE_DIR}/${data_link}")
+    list(APPEND missing_input "${data_link}")  # (a committed link whose target is not here)
+  elseif(data_link MATCHES "^(ancil|lbc|iau|nudging)$" AND NOT EXISTS "${REFERENCE_DIR}/${data_link}"
+         AND configuration MATCHES "(_directory *= *'${data_link}'|'${data_link}/)")
+    list(APPEND missing_input "${data_link}")  # (a git-ignored directory of stand-in files)
+  endif()
+endforeach()
+
 # --program-name=NAME (lfric_atm cases) names the checksum file and the
 # per-process logs as the Fortran program does.
 set(checksum_name "${PROGRAM}")
@@ -119,6 +133,15 @@ if(NOT run_result EQUAL 0)
     message(FATAL_ERROR "${PROGRAM} was killed (${run_result}): over its memory cap of ${MEMORY_CAP_MB} MB?")
   endif()
   file(READ "${WORK_DIR}/run.err" err)
+  if(NOT HAVE_XIOS AND configuration MATCHES "use_xios_io *= *\\.true\\.")
+    message("SKIPPED: the case writes or reads files through XIOS, and this build has none (LFRIC_XIOS_DIR)")
+    return()
+  endif()
+  if(missing_input)
+    string(REPLACE ";" ", " missing_input "${missing_input}")
+    message("SKIPPED: input that is not in the repository is missing: ${missing_input} (TESTING.md, \"What a fresh clone runs\"). The run stopped with: ${err}")
+    return()
+  endif()
   message(FATAL_ERROR "${PROGRAM} failed (${run_result}): ${err}")
 endif()
 

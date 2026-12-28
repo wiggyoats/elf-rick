@@ -2,7 +2,8 @@
 
 Every option of the configuration modules of `lfric_atm` and `gungho_model` (1472 options), beside what the port does with it. The lists of
 options, values and uses come from `tools/option_audit.py`; the conclusions were drawn by reading the Fortran's use and the port's.
-**What is marked "refused now" or "ported now" is NOT BUILT, NOT TESTED** (syntax-checked only).
+"Now" in the tables is 2026-12-22. All of it has been built since, and the full suite passes with it (2026-12-28). The "compared" column is older than
+the reference cases made on 2026-12-27, so some options marked "reading" have since been compared with the Fortran too (for example those of `glob-camembert`).
 
 | port | options | meaning |
 |---|---|---|

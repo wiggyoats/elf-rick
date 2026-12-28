@@ -11,7 +11,8 @@ UKCA, and it runs on CPUs (MPI and OpenMP) and on an NVIDIA GPU (CUDA).
 
 This is an independent, personal port, not affiliated with or endorsed by the Met
 Office. It is derived from LFRic, Crown Copyright Met Office, and like LFRic it is
-under the BSD 3-Clause Licence (see `LICENCE`). It was made from `lfric_core` commit
+under the BSD 3-Clause Licence, except the maths routines ported from the GNU C Library
+(LGPL 2.1 or later); see `LICENCE`. It was made from `lfric_core` commit
 `09be4966f7b383b80fd57ab705e015805216c19a` and `lfric_apps` commit
 `614dccfdccbef465f009b59bc2f7a64ee88bf2ce`.
 
@@ -37,11 +38,12 @@ Everything below matches the Fortran built on the reference machine, bit for bit
   - the limited-area RAL configurations on the rotated SE-UK mesh, up to 8 processes;
   - the exoplanet tasks that the available radiation data allows.
 
-  The Met Office's start dumps, ancillaries and boundary files are not public, so
-  most global and limited-area runs here start from an analytic state, at C12 to C48,
-  and the data paths (start dumps, ancillaries, LBC files, IAU increments) are checked
-  on stand-in files in the same formats. `ATM_SUITE_ROADMAP.md` gives the state of
-  every configuration.
+  The Met Office's input data is not in this repository. Of it, only the suite's C12 start
+  dump and the aerosol radiation tables were available here: about 110 of the reference
+  cases start from that dump. The other global and limited-area cases start from an
+  analytic state, at C12 to C48. Ancillaries, boundary files (LBC), nudging files, analysis
+  increments (IAU) and the regional start dump are stand-ins, made in the same formats by
+  `reference/scripts`. `ATM_SUITE_ROADMAP.md` gives the state of every configuration.
 - **On the GPU** (one RTX 3070, CUDA), 776 of the 792 tests in the last full run (2026-12-28) give the
   same bits as the CPU. The other 16 need more layers than the CUDA build allows by default or more
   memory than the card has (listed in `TESTING.md`). CUDA's `exp`, `sin` and the like differ from glibc's in the last bits, so loops that
@@ -57,7 +59,7 @@ The test suite has 773 tests, all passing on the reference machine (`TESTING.md`
 
 - **No performance result.** The test cases are small (C12 to C48), chosen to compare
   quickly, and the Fortran reference is a debug build. A like-for-like benchmark on an
-  HPC system is the next step (`HPC_BENCHMARK_PROMPT.md`). The GPU timings in
+  HPC system is the next step (`BENCHMARKING.md`). The GPU timings in
   `TESTING.md` are for orientation only.
 - **No scaling result.** Everything ran on one 8-core machine (up to 24 processes,
   oversubscribed). The MPI set-up code is simple and would not scale to large meshes.
@@ -71,14 +73,16 @@ The test suite has 773 tests, all passing on the reference machine (`TESTING.md`
 - **One GPU.** No other NVIDIA card, and no AMD or Intel GPU backend, has been tried.
 - **Input files are read through XIOS only** (as `lfric_atm` reads them: checkpoint, start dump, ancillaries, LBC, IAU
   and nudging files). The earlier NetCDF readers were removed on 2026-12-20 once the XIOS ones had been shown value for
-  value identical to them on 1 and 6 ranks. That was checked on the suite's synthetic and stand-in input files (the
-  nudging file is a stand-in); nothing has been run on real Met Office input. XIOS holds more memory than the NetCDF
+  value identical to them on 1 and 6 ranks. That was checked on the suite's C12 start dump and on stand-in files for the
+  rest (ancillaries, LBC, IAU, nudging). XIOS holds more memory than the NetCDF
   path did; that was accepted (see `JOURNAL.md`, "Reading through XIOS" and "Integration of the four branches").
   NetCDF remains where the Fortran uses it too: the time dimensions of the files (`sync_time_dimensions`), the UGRID mesh
   files, and the test comparison tools.
-- **Not ported**: anything that needs Met Office data to run as the suite runs it (real
-  start dumps, ancillaries, LBC files, data-assimilation checkpoints), and a list of
-  individual options recorded in `ATM_SUITE_ROADMAP.md` (for example the snow analysis).
+- **Not run as the suite runs it**: the 74 global and regional tasks, whose own input data is
+  missing here. Two of them also need an ocean model (`SUITE_STATUS.md`).
+- **Not ported**: some individual options (`OPTION_AUDIT.md`) and diagnostics
+  (`DIAGNOSTIC_AUDIT.md`). 70 diagnostics are ported but have not been compared with the Fortran; the
+  port writes them only when asked to with `LFRIC_UNVERIFIED=1`.
 
 ## Findings about LFRic
 
@@ -111,25 +115,26 @@ serial and OpenMP builds differ from each other.
 
 ## Build and run
 
-The code is in six repositories, as the Fortran's: this one, `lfric_apps` (the models, the
-UM physics, the interfaces to the physics libraries, the tests and the Fortran
+The code is divided as the Fortran's repositories are: `lfric_apps` (this folder: the
+models, the UM physics, the interfaces to the physics libraries, the tests and the Fortran
 reference), `lfric_core`, and the physics libraries `jules`, `socrates`, `ukca` and
-`casim`. `dependencies.yaml` pins the commit of each of the others, in the format of the
-Fortran's file. The build expects them beside this checkout, named as in the Fortran
-(`../lfric_core`, `../jules`, ...; `../elf-rick-core` etc. also work), or wherever
-`LFRIC_CORE_DIR`, `LFRIC_JULES_DIR`, `LFRIC_SOCRATES_DIR`, `LFRIC_UKCA_DIR` and
-`LFRIC_CASIM_DIR` point.
+`casim`. In `elf-rick` all six are folders side by side, which is where the build looks for
+them (`../lfric_core`, `../jules`, ...). To use a copy somewhere else, set `LFRIC_CORE_DIR`,
+`LFRIC_JULES_DIR`, `LFRIC_SOCRATES_DIR`, `LFRIC_UKCA_DIR` or `LFRIC_CASIM_DIR`.
 
 Needs a C++20 compiler, CMake 3.25 or later, Ninja, MPI and the NetCDF C library.
 Kokkos 5.3.0 and Catch2 3.8.1 are downloaded if not installed. File output needs XIOS
 (`reference/src/xios-par`); without it the port builds without file output.
 
 ```bash
-mkdir elfric && cd elfric
-git clone <url of elf-rick-apps> lfric_apps
-cd lfric_apps && tools/fetch_dependencies.py      # clones lfric_core, jules, ... beside it, at the pinned commits
+git clone https://github.com/wiggyoats/elf-rick.git
+cd elf-rick/lfric_apps
 cmake --preset release && cmake --build --preset release && ctest --preset release
 ```
+
+(Each folder can also be a repository of its own. Then `dependencies.yaml` pins the commit of
+the others, in the format of the Fortran's file, and `tools/fetch_dependencies.py` clones them
+beside this one.)
 
 Run an app from a directory holding `configuration.nml` and its mesh:
 
@@ -142,7 +147,7 @@ built (`reference/scripts`).
 
 ## Layout
 
-The repositories and what depends on what follow the Fortran. `lfric_apps` uses all the
+The folders and what depends on what follow the Fortran. `lfric_apps` uses all the
 others; the physics libraries use only `lfric_core`, and what they need from the model
 that hosts them is declared in their `host/` folder and defined here.
 
@@ -151,7 +156,7 @@ that hosts them is declared in their `host/` folder and defined here.
   output, the shared finite-element science), `applications/simple_diffusion`, and
   `support/`, the port's support library: the ported glibc libm and gfortran runtime
   routines, the Fortran helpers of the translated physics, and the `kcap` harness.
-- `lfric_apps` (this repository): `applications/` (`gungho_model`, which runs both the
+- `lfric_apps` (this folder): `applications/` (`gungho_model`, which runs both the
   dynamical core and `lfric_atm`, and `gravity_wave`), `science/gungho` (the dynamics),
   `science/physics_schemes` (the UM physics, CoMorph, the HOC boundary layer, the
   stochastic physics and the `f2c` translator), `interfaces/` (the physics kernels and the
@@ -160,8 +165,8 @@ that hosts them is declared in their `host/` folder and defined here.
   compare against. `compare.py`, `compare_nc.sh`: compare a port run with a Fortran run.
 - `jules`, `socrates`, `ukca`, `casim`: the physics libraries, each in `<name>/<name>/`.
 
-About 292,000 lines in all, most of it the `lfric_atm` physics, of which about 111,000
-lines were translated from the Fortran by the port's `f2c` tool.
+About 374,000 lines of C++ in all, most of it the `lfric_atm` physics. About 165,000 of them are in
+files that the port's `f2c` tool translated or drafted from the Fortran.
 
 Documents:
 
@@ -170,5 +175,7 @@ Documents:
 - `ATM_PLAN.md`: how the `lfric_atm` Fortran reference is built, and its first cases.
 - `JOURNAL.md`: the working log, in order, including what went wrong.
 - `UPSTREAM_ISSUES.md`: problems found in the Fortran.
-- `HPC_BENCHMARK_PROMPT.md`: instructions for benchmarking against the Fortran on an
-  HPC system.
+- `BENCHMARKING.md`: how to benchmark against the Fortran on an HPC system.
+- `SUITE_STATUS.md`, `OPTION_AUDIT.md`, `DIAGNOSTIC_AUDIT.md`: what still stops each task of the
+  suite, and what the port does with every namelist option and every diagnostic.
+- `PSY_REMAINING.md`: the loops still written by hand, outside the loop layer.
