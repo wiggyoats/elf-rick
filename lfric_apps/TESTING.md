@@ -12,9 +12,9 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 
 (in `lfric_apps`, with the other repositories beside it: README, Build and run.)
 
-The full suite had 770 tests on 2026-12-27, all passing on the reference machine (AMD
-Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, 66 minutes with other work on the machine): 442 regressions,
-236 kernel captures and 92 others. They are:
+The full suite had 773 tests on 2026-12-28, all passing on the reference machine (AMD
+Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, about an hour): 442 regressions,
+236 kernel captures and 95 others. They are:
 
 - unit tests, and the halo-exchange tests on 1, 2 and 6 processes;
 - `kcap_*`: every ported `lfric_atm` physics kernel, checked bit for bit against calls
@@ -215,7 +215,7 @@ How results stay identical on the GPU:
   `pow` and `tan` in single. They follow the FMA variants glibc picks on the reference machine. A
   kernel that needs any other libm function declares `host_libm` and its loop runs on the host; no
   kernel does at present. (The last three, in `nudging_kernels.hpp` and `skeb_kernels.hpp`, were moved to the device on
-  2026-12-22; NOT BUILT, NOT TESTED on the GPU yet.)
+  2026-12-22; the `*_nudge_*` and `*_stph*` tests pass on the GPU.)
 - **Physics.** Most of the translated physics runs on the host in a CUDA build, whatever it calls; the
   kernels moved to the device so far are listed in `ATM_SUITE_ROADMAP.md`, "GPU (CUDA) backend".
 - **Memory.** Fields live in CUDA managed memory, so the translated physics, I/O and
@@ -227,8 +227,8 @@ How results stay identical on the GPU:
 ### The 16 tests that fail on the GPU, and why
 
 These fail in the default CUDA build on this card. They are limits of that build and of 8 GB, not
-regressions, and all 16 pass on the CPU. The last full GPU gate (58d6b577, 2026-12-28) ran all 789 tests of the CUDA
-build (the CPU's, less `dev_column_lanes`, and 20 of the radiation's device code): 773 passed and these 16 failed. A failure
+regressions, and all 16 pass on the CPU. The last full GPU gate (4b08ab98, 2026-12-28) ran all 792 tests of the CUDA
+build (the CPU's, less `dev_column_lanes`, and 20 of the radiation's device code): 776 passed and these 16 failed. A failure
 outside this list needs looking into, unless it is a newer test that hits one of the two limits below.
 
 Two limits are behind them. Kernels with per-thread column arrays are compiled for a fixed number of layers, 128 on CUDA
@@ -246,7 +246,7 @@ does not fit, the run stops with "CUDA kernel launch failed: out of memory".
 | `gm_planar_robert_moist_smagorinsky_300_levels_mpi_10` | 10 | 300 | more than 128 layers | out of memory with 320 layers: cannot run on this card |
 | `gm_planar_bryan_fritsch_dry_mpi_10_ranks`, `gm_planar_bryan_fritsch_moist_mpi_10_ranks`, `gm_planar_grabowski_clark_mpi_10_ranks` | 10 | 100 | out of memory: ten processes on 8 GB | no passing GPU run is recorded |
 | `atm_lam_ral4_2T_seuk`, `atm_lam_ral4_lbcfile_2T_seuk` | 8 | 70 | out of memory: eight processes on 8 GB | pass with 80 layers |
-| `atm_lam_ral4_dump_2T_seuk` (new, 2026-12-27) | 8 | 70 | out of memory: eight processes on 8 GB | not run |
+| `atm_lam_ral4_dump_2T_seuk` (new, 2026-12-27) | 8 | 70 | out of memory: eight processes on 8 GB | passes with column scratch (below) |
 
 The other builds are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
 Do not raise the default to cover them all: with 320 layers the 5-rank cases run out of memory too.
@@ -254,8 +254,8 @@ Do not raise the default to cover them all: with 320 layers the 5-rank cases run
 `-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` (off by default) removes both limits in one build: the
 column arrays then follow the column's length at run time and live in a pool of device memory
 (`lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`; `LFRIC_COLUMN_SCRATCH_MB` in the environment caps the pool, default 64 per
-process). With it all 714 GPU tests of 2026-12-23 pass, the first 15 above included (71b0cb61). Its speed has not been compared with the default build's on a
-quiet machine. The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
+process). With it all 714 GPU tests of 2026-12-23 pass (71b0cb61), and all 16 above on 2026-12-28 (4b08ab98; the other tests were not run
+with it on that commit). It costs about 1% on one process: `glob_aqua` 25.7 s against 25.4 s, `glob_gal10` 38.0 s against 37.7 s (medians of four runs each, alternating). The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
 the kernels' side of it without a GPU: 695 of 695 pass on the reference machine. (A first run got 693: `regression_atm_glob_aqua_threads_8` and
 `regression_atm_glob_gal10_threads_8` ran out of time, 1500 s, on an overloaded machine; both have passed since.)
 
@@ -271,6 +271,17 @@ the same tests pass. The likely reason is memory (about 1.1 GB per process was s
 
 With the card nearly full a run can also be very slow, while managed memory moves to and fro: `glob_gal10` on one process with 5100 or 5300 MB held took from 68 s
 to more than 1000 s. Leave memory free, or set fewer switches.
+
+`LFRIC_RESIDENT=1` (off by default) keeps the physics fields on the device between those kernels instead of sending every argument both ways for each
+call (`lfric_core/support/resident.hpp`; `LFRIC_RESIDENT=check` tests its bookkeeping in any build, `LFRIC_RESIDENT_BYTES=1` counts what is moved). One
+process, whole test in seconds, medians of four runs each, alternating (4b08ab98, 2026-12-28); every run gave the reference's bits:
+
+| test | no switch | all nine | all nine and `LFRIC_RESIDENT=1` |
+|---|---|---|---|
+| `glob_aqua` | 25.8 | 27.0 | 21.5 |
+| `glob_gal10` | 37.7 | 40.1 | 35.3 |
+
+It has been run with the nine switches on these two and `glob_gal10_dump_ancil_murk` only, on one process.
 
 Timings on this one card are given for orientation only; they are not a performance
 result (the cases are C12, small enough that launch and synchronisation costs

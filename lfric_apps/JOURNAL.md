@@ -8220,7 +8220,9 @@ flock ~/game-opt/.lfric-ctest.lock ctest --preset release -j4 --timeout 1500    
     them). The case was compared without them.
 - **Not run:** the kernel captures (`kcap_*`, not in git); the committed opt-out cases on the start dump, so CASIM's reflectivity; anything on a GPU.
 
-## 2026-12-22 - Fields that stay on the device between the physics kernels (branch device-residency). NOT BUILT, NOT TESTED
+## 2026-12-22 - Fields that stay on the device between the physics kernels (branch device-residency)
+
+Written without a build; built and tested on 2026-12-28, all as listed under "To verify" (results in the last entry of this file).
 
 Coding only: g++ `-fsyntax-only` on the host builds of every file that uses the store's fields, and on the changed device support with stand-ins for the CUDA
 names. The CUDA side of `atm_fields.cpp` (the store's device loops) could not be checked that far. Opt-in by `LFRIC_RESIDENT=1`; without it the store
@@ -8266,7 +8268,7 @@ To verify (from `lfric_apps`), in this order:
   `ctest -R "regression_atm_glob_(aqua|gal10|gal10_dump_ancil_murk)$"`
 - the same with `LFRIC_PHYS_TIMING=1 LFRIC_RESIDENT_BYTES=1`, unset against `=1`
 
-### Review of device-residency (same day). NOT BUILT, NOT TESTED
+### Review of device-residency (same day; tested 2026-12-28)
 
 - **The access table was wrong for written fields.** It trusted the metadata, but `bl_imp2` writes `m_s` and `rhokh_bl`, `jules_imp` writes `lake_evap` and `conv_comorph` writes `m_ci`, all declared GH_READ
   (UPSTREAM_ISSUES N70, N71). The check would have stopped correct runs; with `LFRIC_RESIDENT=1` the values would still have been right. The generator now reads the dummy arguments too and
@@ -8323,3 +8325,25 @@ And before these: CoMorph's last optional outputs, and the sweeps of the pressur
 - CPU, release build: 770 of 770 tests pass (442 regressions, 236 kernel captures, 92 others).
 - GPU, default CUDA build (RTX 3070): 773 of 789 pass. 15 of the 16 failures are the known ones; the new one, `lam_ral4_dump_2T_seuk`, stops with "CUDA kernel launch
   failed: out of memory" like the two other cases on 8 processes. It is added to the list in `TESTING.md`. No GPU run of it that got as far as an answer exists yet.
+
+## 2026-12-28 - Fields on the device and column scratch: tested and timed
+
+Commit 4b08ab98 (device-residency with everything above merged in), reference machine, RTX 3070.
+
+**`LFRIC_RESIDENT`**
+
+- Unset: CPU suite 773 of 773; GPU, default build, 776 of 792, the 16 others being those of `TESTING.md`.
+- `=check` on the CPU: 183 of 183 (the cases named in the 2026-12-22 entries, and every `lfric_atm` case with the IAU, a checkpoint, a coarse mesh, diagnostics or six processes).
+- GPU with all nine device switches, `glob_aqua`, `glob_gal10` and `glob_gal10_dump_ancil_murk`: 3 of 3 with it unset, with `=check` and with `=1`.
+- Time (one process, whole test, medians of four alternating runs): `glob_aqua` 27.0 s unset, 21.5 s with `=1`; `glob_gal10` 40.1 s and 35.3 s. Without any switch 25.8 s and 37.7 s. So the nine
+  switches alone still lose to the default on C12, and with the fields kept on the device they win.
+- Moved for each step on `glob_gal10`: 32 MB to the device and 41 MB to the host, where sending every argument is 357 and 156 (`glob_aqua`: 18 and 23, of 197 and 87). The estimate on paper was 8 each way. The largest
+  are read or written by host loops: `f_arr`, `rhokm_w2`, `wetrho_in_w2`, `ngstress_w2` (1.4 to 1.5 MB each way) and the moisture fields; then about twenty PC2 increments of 0.5 MB each way. That is the next thing to look at.
+- Of the kernels, `conv_gr` is the largest with all switches on: 4.5 s on the device, against 1.9 s on the host in the default run.
+
+**`LFRIC_DYNAMIC_COLUMN_SCRATCH=ON`**
+
+- All 16 tests that fail in the default CUDA build pass, `lam_ral4_dump_2T_seuk` among them (its first GPU run to the end). The rest of the suite was not run with it on this commit.
+- Time against the default build, medians of four alternating runs: `glob_aqua` 25.7 s and 25.4 s, `glob_gal10` 38.0 s and 37.7 s; with the nine switches and `LFRIC_RESIDENT=1` 21.6 s and 21.3 s, 35.6 s and 35.3 s. About 1%.
+
+Not done: `LFRIC_RESIDENT=1` on several processes on the GPU (the nine switches do not fit there on 8 GB), and larger meshes than C12.
