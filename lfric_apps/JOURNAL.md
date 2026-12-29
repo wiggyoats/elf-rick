@@ -8361,3 +8361,10 @@ No model code changed. What a first visitor would have met was tried on a fresh 
 - **Documents.** A `README.md` and `LICENCE` at the top of the repository; `HPC_BENCHMARK_PROMPT.md` rewritten as `BENCHMARKING.md`.
 - **Branches.** Every branch of the port is merged. The one commit still outside, on `psy-invoke` (2026-12-18, `regression_atm_glob_gal10`), had long been in main in a later form, so that merge changes no file.
 - **Commit IDs** changed on this date (documents only, no code). The ones quoted in these documents were brought up to date.
+
+## 2026-12-29 - Column scratch is the default for CUDA
+
+- `LFRIC_DYNAMIC_COLUMN_SCRATCH` is now on in a CUDA build unless `LFRIC_MAX_COLUMN_LAYERS` is set, and off on the CPU as before (`lfric_core/CMakeLists.txt`). Configured and
+  checked: CPU off; CUDA on; CUDA with `LFRIC_MAX_COLUMN_LAYERS=320` off; CUDA with the option given as `OFF` off. An existing build directory keeps its cached value.
+- GPU, default CUDA build in a new directory (96583cf0, RTX 3070): **792 of 792 pass**, the 16 that failed in the old default among them. It is the first full pass of the default build; the last with the option set by hand was 714 of 714 on 2026-12-23.
+- The CPU suite was not rerun: the CPU build has the same definitions as before. The last run is 773 of 773 (12e60b15).

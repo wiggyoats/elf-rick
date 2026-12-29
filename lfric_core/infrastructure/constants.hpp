@@ -38,10 +38,9 @@ using View = Kokkos::View<D, P...>;
 // resident warp needs its own local memory for such arrays, and the CUDA runtime reserves the largest kernel's worth
 // for the whole device (about 3.5 GB at 49 kB per thread on an RTX 3070, per process, and a kernel launched when that
 // reservation fails does not run). 128 layers covers the atm and most gungho cases (the planar tall-column cases have up to 300).
-// Configure with -DLFRIC_MAX_COLUMN_LAYERS=n to change it; the regression columns of up to 300 layers (the
-// "robert_moist_smagorinsky_300_levels" case) need a separate CUDA build with 320. With LFRIC_DYNAMIC_COLUMN_SCRATCH
-// (column_scratch.hpp) those arrays are sized at run time and there is no such limit: the constant is then only what the
-// "too many layers" checks compare with, and no array may be declared with it.
+// Configure with -DLFRIC_MAX_COLUMN_LAYERS=n to change it. With LFRIC_DYNAMIC_COLUMN_SCRATCH (column_scratch.hpp), the default
+// of a CUDA build where n is not given, those arrays are sized at run time and there is no such limit: the constant is then
+// only what the "too many layers" checks compare with, and no array may be declared with it.
 #if defined(LFRIC_DYNAMIC_COLUMN_SCRATCH)
 inline constexpr int max_column_layers = 1 << 20;
 #elif defined(LFRIC_MAX_COLUMN_LAYERS)

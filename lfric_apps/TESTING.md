@@ -245,20 +245,25 @@ How results stay identical on the GPU:
 - **Order.** Sums in the Fortran's order (`--reference-order`) and loops where two cells
   write the same value run in cell order on the host, as on the CPU.
 
-### The 16 tests that fail on the GPU, and why
+### The GPU suite, and column scratch
 
-These fail in the default CUDA build on this card. They are limits of that build and of 8 GB, not
-regressions, and all 16 pass on the CPU. The last full GPU gate (4b08ab98, 2026-12-28) ran all 792 tests of the CUDA
-build (the CPU's, less `dev_column_lanes`, and 20 of the radiation's device code): 776 passed and these 16 failed. A failure
-outside this list needs looking into, unless it is a newer test that hits one of the two limits below.
+The last full GPU run (96583cf0, 2026-12-29) ran all 792 tests of the default CUDA build (the CPU's, less `dev_column_lanes`, and 20 of the
+radiation's device code): all 792 passed. A failure needs looking into.
 
-Two limits are behind them. Kernels with per-thread column arrays are compiled for a fixed number of layers, 128 on CUDA
-(`LFRIC_MAX_COLUMN_LAYERS`, `lfric_core`'s `infrastructure/constants.hpp`), and a longer column stops the run with
-"too many layers". And each process makes the CUDA runtime reserve local memory for those arrays for every
-resident thread, so the memory needed grows with the layer limit and with the number of ranks sharing the card; when it
-does not fit, the run stops with "CUDA kernel launch failed: out of memory".
+The work arrays of a kernel that are as long as a column follow the column's length at run time in a CUDA build, and live in a pool of device
+memory (`LFRIC_DYNAMIC_COLUMN_SCRATCH`; `lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`). `LFRIC_COLUMN_SCRATCH_MB` in the
+environment caps the pool, default 64 per process. It has been the default for CUDA since 2026-12-29. **A build directory configured before
+that keeps the old value in its cache:** configure it again with `-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON`, or start a new one.
 
-| tests (`regression_...`) | ranks | layers | why it fails | in another build (2026-12-18 and 2026-12-20) |
+It costs about 1% on one process: `glob_aqua` 25.7 s against 25.4 s, `glob_gal10` 38.0 s against 37.7 s (medians of four runs each, alternating).
+
+With `-DLFRIC_DYNAMIC_COLUMN_SCRATCH=OFF`, or with `LFRIC_MAX_COLUMN_LAYERS` set, which turns it off too, those arrays have a fixed length and two
+limits come back. A column longer than that length (128 layers on CUDA unless `LFRIC_MAX_COLUMN_LAYERS` says otherwise; `lfric_core`'s
+`infrastructure/constants.hpp`) stops the run with "too many layers". And each process makes the CUDA runtime reserve local memory for the arrays
+for every resident thread, so the memory needed grows with the layer limit and with the number of ranks sharing the card; when it does not fit,
+the run stops with "CUDA kernel launch failed: out of memory". On an 8 GB card with 128 layers these 16 tests then fail:
+
+| tests (`regression_...`) | ranks | layers | why it fails without column scratch | in another build (2026-12-18 and 2026-12-20) |
 |---|---|---|---|---|
 | `gm_planar_agnesi_mountain` | 1 | 200 | more than 128 layers | passes with 320 layers |
 | `gm_planar_warm3dbubble_mpi_5`, `..._mpi_5_threads_3` | 5 | 150 | more than 128 layers | pass with 160 layers, under MPS |
@@ -267,24 +272,19 @@ does not fit, the run stops with "CUDA kernel launch failed: out of memory".
 | `gm_planar_robert_moist_smagorinsky_300_levels_mpi_10` | 10 | 300 | more than 128 layers | out of memory with 320 layers: cannot run on this card |
 | `gm_planar_bryan_fritsch_dry_mpi_10_ranks`, `gm_planar_bryan_fritsch_moist_mpi_10_ranks`, `gm_planar_grabowski_clark_mpi_10_ranks` | 10 | 100 | out of memory: ten processes on 8 GB | no passing GPU run is recorded |
 | `atm_lam_ral4_2T_seuk`, `atm_lam_ral4_lbcfile_2T_seuk` | 8 | 70 | out of memory: eight processes on 8 GB | pass with 80 layers |
-| `atm_lam_ral4_dump_2T_seuk` (new, 2026-12-27) | 8 | 70 | out of memory: eight processes on 8 GB | passes with column scratch (below) |
+| `atm_lam_ral4_dump_2T_seuk` (new, 2026-12-27) | 8 | 70 | out of memory: eight processes on 8 GB | not tried |
 
-The other builds are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
-Do not raise the default to cover them all: with 320 layers the 5-rank cases run out of memory too.
+The other builds in the last column are the configure line above with `-DLFRIC_MAX_COLUMN_LAYERS=160` (or 320, 80) in a build directory of their own.
 
-`-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` (off by default) removes both limits in one build: the
-column arrays then follow the column's length at run time and live in a pool of device memory
-(`lfric_core`'s `infrastructure/column_scratch.hpp`, `column_pool.hpp`; `LFRIC_COLUMN_SCRATCH_MB` in the environment caps the pool, default 64 per
-process). With it all 714 GPU tests of 2026-12-23 pass (71b0cb61), and all 16 above on 2026-12-28 (4b08ab98; the other tests were not run
-with it on that commit). It costs about 1% on one process: `glob_aqua` 25.7 s against 25.4 s, `glob_gal10` 38.0 s against 37.7 s (medians of four runs each, alternating). The same option on a CPU build uses a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON` to check every index, tests
-the kernels' side of it without a GPU: 695 of 695 pass on the reference machine. (A first run got 693: `regression_atm_glob_aqua_threads_8` and
-`regression_atm_glob_gal10_threads_8` ran out of time, 1500 s, on an overloaded machine; both have passed since.)
+On a CPU build the option is off by default. With it on, the arrays come from a buffer per host thread, which, with `-DLFRIC_COLUMN_SCRATCH_CHECK=ON`
+to check every index, tests the kernels' side of it without a GPU: 695 of 695 pass on the reference machine (2026-12-23). (A first run got 693:
+`regression_atm_glob_aqua_threads_8` and `regression_atm_glob_gal10_threads_8` ran out of time, 1500 s, on an overloaded machine; both have passed since.)
 
 ### The optional GPU switches on a nearly full card
 
 The nine `LFRIC_*_DEVICE=1` switches (radiation, microphysics, orographic drag, spectral drag, surface, surface implicit, surface extra, second
 boundary-layer part, convection) are off by default. Each passes its tests alone, and with all nine set 156 of the 158 `regression_atm_` tests of the direct
-(not MPS) groups pass; the other two are the known `lam_ral4` ones above.
+(not MPS) groups pass; the other two are `lam_ral4` ones of the table above (measured without column scratch).
 
 **All nine with six processes do not work on an 8 GB card.** Of the 33 six-process tests that finished (145334ee, 2026-12-24) 8 passed, 12 ran into the 1500 s limit,
 6 stopped with an illegal address and 7 could not open the device, each straight after a timeout. None finished with a wrong answer. With default settings

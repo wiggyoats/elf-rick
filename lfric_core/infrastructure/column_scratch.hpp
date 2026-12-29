@@ -1,10 +1,10 @@
 // The work arrays of a kernel that are as long as a column (the Fortran's automatic arrays, `real :: x(0:nlayers)`).
 //
-// By default they are ordinary local arrays of a fixed length, max_column_layers (constants.hpp). On a CUDA device a local
+// On the CPU they are by default ordinary local arrays of a fixed length, max_column_layers (constants.hpp). On a CUDA device a local
 // array lives in the thread's local memory, which the CUDA runtime reserves for every resident thread at the size of the
 // largest kernel, so a long limit costs gigabytes in every process and a short one refuses tall columns.
 //
-// With LFRIC_DYNAMIC_COLUMN_SCRATCH (a configure option, off by default) their length follows the column at run time and
+// With LFRIC_DYNAMIC_COLUMN_SCRATCH (a configure option, on by default in a CUDA build) their length follows the column at run time and
 // their memory is one device buffer per process (column_pool.hpp): a loop is launched in batches of as many cells as the
 // buffer has room for, and a cell's slice is picked by its position in the batch, so no thread index is needed and
 // memory is used for the columns of a batch, not for every thread the card could hold. Loops that run on the host, and
@@ -20,7 +20,7 @@
 //     LFRIC_COLUMN_ARRAY(r_def, x, column_levels);  // r_def x[column_levels]
 //     LFRIC_COLUMN_ARRAY2(r_def, f, column_levels, 5);  // r_def f[column_levels][5]
 //
-// column_levels is max_column_layers by default, and with the option the column's own layers plus column_level_margin. The
+// column_levels is max_column_layers without the option, and with it the column's own layers plus column_level_margin. The
 // arrays are given back at the end of the scope of LFRIC_COLUMN_SCRATCH. They start with undefined values either way.
 // A kernel that asks for more than its column_scratch_bytes, or that declares none, stops the run with a message; with
 // LFRIC_COLUMN_SCRATCH_CHECK every index is checked as well.

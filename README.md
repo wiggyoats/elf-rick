@@ -16,7 +16,7 @@ with the Fortran, which anyone can repeat.
 | | Result |
 |---|---|
 | CPU tests | 773 of 773 pass |
-| GPU tests (RTX 3070, 8 GB) | 776 of 792 pass. The other 16 need more layers than the default CUDA build allows, or more memory than the card has; all 16 pass with `-DLFRIC_DYNAMIC_COLUMN_SCRATCH=ON` |
+| GPU tests (RTX 3070, 8 GB) | 792 of 792 pass |
 | Applications | `simple_diffusion`, `gravity_wave`, `gungho_model` and `lfric_atm` |
 | `lfric_atm` | every single-column task of the Met Office's rose-stem suite; the global and regional science configurations at low resolution, mostly on stand-in input data |
 

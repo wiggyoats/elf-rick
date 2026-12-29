@@ -306,12 +306,13 @@ Not done:
   physics kernel not in the table above. What stands in the way is `std::vector` scratch, module variables and deep call trees; the `_du` kernels
   also update dofs shared between cells, so their columns are not independent. This is the next speed lever: before the threads, the
   physics was a third of the time steps' 22 s (glob_aqua) and 34 s (glob_gal10).
-- **Cases too big for the 8 GB card or the default 128 layers**: three 10-rank planar tests run out of memory. The 8-rank LAM cases
+- **Cases too big for the 8 GB card or for 128 layers**: none since column scratch became the default for CUDA (2026-12-29, `TESTING.md`).
+  Without it three 10-rank planar tests run out of memory. The 8-rank LAM cases
   (`lam_ral4_2T_seuk`, `lam_ral4_lbcfile_2T_seuk`) pass in a build with `LFRIC_MAX_COLUMN_LAYERS=80`, the 150-layer planar cases with 160
-  and `agnesi_mountain` with 320 (2026-12-20). The 300-level 10-rank case cannot run on this card.
+  and `agnesi_mountain` with 320 (2026-12-20). The 300-level 10-rank case cannot run on this card that way.
 - **Device libm**: cbrt, sinh, cosh and the float versions of everything but exp, log, pow, tan, sin and acos are unported and must not be
   called from device kernels (`tools/check_device_libm.sh`, the ctest `lint_device_libm`).
-- **After the split**: the CUDA suite has not been rerun on the six separate repositories; it passed (apart from the 15 cases above) on
+- **After the split**: the CUDA suite has not been rerun on the six separate repositories; it passed (apart from 15 of the cases above, before column scratch) on
   the monorepo with identical trees.
 - Tried without gain: device-formed inner products (`LFRIC_DEVICE_PRODUCTS=1`: bit for bit, no faster), prefetching before the host
   physics, dropping fences between device loops, batch prefetch, skipping repeat prefetches.

@@ -44,9 +44,8 @@ Everything below matches the Fortran built on the reference machine, bit for bit
   analytic state, at C12 to C48. Ancillaries, boundary files (LBC), nudging files, analysis
   increments (IAU) and the regional start dump are stand-ins, made in the same formats by
   `reference/scripts`. `ATM_SUITE_ROADMAP.md` gives the state of every configuration.
-- **On the GPU** (one RTX 3070, CUDA), 776 of the 792 tests in the last full run (2026-12-28) give the
-  same bits as the CPU. The other 16 need more layers than the CUDA build allows by default or more
-  memory than the card has (listed in `TESTING.md`). CUDA's `exp`, `sin` and the like differ from glibc's in the last bits, so loops that
+- **On the GPU** (one RTX 3070, CUDA), all 792 tests give the same bits as the CPU (last full run
+  2026-12-29). CUDA's `exp`, `sin` and the like differ from glibc's in the last bits, so loops that
   call them use ports of glibc's own routines on the device.
   Most of the physics also still runs on the CPU in this build.
 
